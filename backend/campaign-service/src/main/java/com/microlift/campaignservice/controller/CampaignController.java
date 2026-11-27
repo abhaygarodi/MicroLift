@@ -79,8 +79,4 @@ public class CampaignController {
         return campaignService.getAllActiveCampaigns(); // Default to active for now or implement listAll
     }
 
-    @PostMapping("/fix-legacy-images")
-    public void fixLegacyImages() {
-        campaignService.fixLegacyImages();
-    }
 }

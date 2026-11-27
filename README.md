@@ -1,5 +1,12 @@
 # MicroLift - Crowdfunding Platform for Social Impact
 
+> **Status: version 2 in progress.** This branch is being rebuilt for production use
+> (hardened services, real payments, automated tests, CI/CD, Kubernetes on AWS). Sections
+> below that describe architecture, schema and API still reflect version 1 and are being
+> replaced phase by phase. See [docs/adr](docs/adr/) for the decisions taken so far,
+> [CHANGELOG.md](CHANGELOG.md) for what has changed, and [SECURITY.md](SECURITY.md) to
+> report a vulnerability. Version 1 must not be exposed to the internet.
+
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.0-brightgreen)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18.0-blue)](https://reactjs.org/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-orange)](https://www.mysql.com/)
@@ -234,99 +241,51 @@ Each microservice has its own dedicated database following the **Database Per Se
 ## 🛠️ Getting Started
 
 ### Prerequisites
-- **Java 17+** (JDK)
-- **Node.js 18+** & npm
-- **MySQL 8.0**
+- **Docker Desktop** (runs the database, the services and the web app)
 - **Git**
 
-### Installation
+For working on the code directly you also need **Java 21** and **Node.js 20+**.
 
-#### 1️⃣ Clone the Repository
+### Run it locally
+
+#### 1️⃣ Clone the repository
 ```bash
-git clone https://github.com/yourusername/microlift.git
-cd microlift
+git clone https://github.com/abhaygarodi/MicroLift.git
+cd MicroLift
 ```
 
-#### 2️⃣ Setup Databases
-Create MySQL databases:
-```sql
-CREATE DATABASE microlift_auth_db;
-CREATE DATABASE microlift_campaign_db;
-CREATE DATABASE microlift_donation_db;
-```
-
-Configure database credentials in each service's `application.properties`:
-```properties
-# backend/auth-service/src/main/resources/application.properties
-spring.datasource.url=jdbc:mysql://localhost:3306/microlift_auth_db
-spring.datasource.username=root
-spring.datasource.password=54321
-```
-
-#### 3️⃣ Configure EmailJS (Optional)
-Create a `.env` file in `frontend/`:
-```env
-VITE_EMAILJS_SERVICE_ID=your_service_id
-VITE_EMAILJS_TEMPLATE_ID=your_template_id
-VITE_EMAILJS_PUBLIC_KEY=your_public_key
-```
-
-#### 4️⃣ Start Backend Services
-
-**Using PowerShell Scripts (Recommended for Windows)**
-```powershell
-# Start all microservices in separate windows
-.\start_services_visible.ps1
-
-# Stop all services
-.\stop_services.ps1
-```
-
-**Manual Start (Cross-Platform)**
+#### 2️⃣ Create your local settings
 ```bash
-# 1. Start Discovery Server
-cd backend/discovery-server
-mvn spring-boot:run
+cp .env.example .env
+```
+Open `.env` and fill in every value. The file explains each one. It is ignored by git:
+**never commit it**, and never put a real password in a tracked file.
 
-# 2. Start API Gateway
-cd backend/api-gateway
-mvn spring-boot:run
-
-# 3. Start Auth Service
-cd backend/auth-service
-mvn spring-boot:run
-
-# 4. Start Campaign Service
-cd backend/campaign-service
-mvn spring-boot:run
-
-# 5. Start Donation Service
-cd backend/donation-service
-mvn spring-boot:run
-
-# 6. Start Media Service
-cd backend/media-service
-mvn spring-boot:run
+#### 3️⃣ Start everything
+```bash
+docker compose up --build
 ```
 
-#### 5️⃣ Start Frontend
+#### 4️⃣ Open the application
+- **Web app**: http://localhost
+- **API gateway**: http://localhost:8080
+- **Eureka dashboard**: http://localhost:8761
+
+### First administrator
+Administrator accounts cannot be created through the registration page. Set
+`MICROLIFT_BOOTSTRAP_ADMIN_EMAIL` and `MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD` in `.env`
+before the first start; the auth service creates that account once. Afterwards clear both
+values. An existing account is never changed.
+
+### Frontend in development mode
 ```bash
 cd frontend
-npm install
+cp .env.example .env
+npm ci
 npm run dev
 ```
-
-#### 6️⃣ Access Application
-- **Frontend**: http://localhost:5173
-- **API Gateway**: http://localhost:8080
-- **Eureka Dashboard**: http://localhost:8761
-
-### Default Credentials
-```
-Admin Login:
-Email: admin@microlift.com
-Password: admin123
-```
+The dev server runs on http://localhost:5173, so set
+`CORS_ALLOWED_ORIGINS=http://localhost:5173` in the root `.env`.
 
 ---
 

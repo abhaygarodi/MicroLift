@@ -44,8 +44,7 @@ public class SecurityConfig {
 						.requestMatchers("/api/auth/update-kyc").authenticated()
 
 						// Public auth endpoints (login, register) - MUST come AFTER specific rules
-						.requestMatchers("/api/auth/login", "/api/auth/register",
-								"/api/auth/upload-kyc", "/api/auth/upload-kyc-public")
+						.requestMatchers("/api/auth/login", "/api/auth/register")
 						.permitAll()
 
 						.requestMatchers("/api/campaigns/public/**").permitAll()

@@ -26,4 +26,9 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    // Playwright specs and config run in Node, not in the browser
+    files: ['tests/**/*.js', '*.config.{js,cjs}'],
+    languageOptions: { globals: globals.node },
+  },
 ])

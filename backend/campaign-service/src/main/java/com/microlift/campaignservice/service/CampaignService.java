@@ -28,6 +28,4 @@ public interface CampaignService {
     Document getDocument(Long documentId);
 
     void updateCampaignRaisedAmount(Long campaignId, Double amount);
-
-    void fixLegacyImages();
 }

@@ -9,5 +9,3 @@ public class MicroLiftApplication {
         SpringApplication.run(MicroLiftApplication.class, args);
     }
 }
-//Email: superadmin@microlift.com
-//password123

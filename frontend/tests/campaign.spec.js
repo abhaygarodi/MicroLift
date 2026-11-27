@@ -4,8 +4,8 @@ test.describe('Campaign Management', () => {
     test.beforeEach(async ({ page }) => {
         // Login as Admin (who is also a beneficiary) for simplicity, or create a specific user
         await page.goto('/login');
-        await page.fill('input[type="email"]', 'admin@gmail.com');
-        await page.fill('input[type="password"]', 'admin123');
+        await page.fill('input[type="email"]', process.env.E2E_ADMIN_EMAIL);
+        await page.fill('input[type="password"]', process.env.E2E_ADMIN_PASSWORD);
         // Solve Math CAPTCHA
         const captchaText = await page.textContent('.user-select-none');
         const parts = captchaText.match(/(\d+)\s*\+\s*(\d+)/);

@@ -28,11 +28,16 @@ public class AuthServiceImpl implements AuthService {
     private AuthenticationManager authenticationManager;
 
     @Override
-
     public AuthResponse register(RegisterRequest request) {
+        User.Role role = request.getRole() == null ? User.Role.DONOR : request.getRole();
+        if (role == User.Role.ADMIN) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Administrator accounts cannot be created through registration");
+        }
         var user = User.builder().fullName(request.getFullName()).email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword())).phoneNumber(request.getPhoneNumber())
-                .role(request.getRole()).build();
+                .role(role).build();
         repository.save(user);
         return authenticate(new LoginRequest(request.getEmail(), request.getPassword()));
     }

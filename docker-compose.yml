@@ -1,24 +1,31 @@
-version: '3.8'
+# Local development stack for the legacy (v1) services.
+# Copy .env.example to .env and fill in the values before running `docker compose up --build`.
+# This file is replaced by deploy/docker/ in Phase 1 of the v2 rebuild.
 
 services:
   mysql:
     image: mysql:8.0
     container_name: microlift-mysql
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: 54321
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: microlift_auth_db
     volumes:
       - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   discovery-server:
     build: ./backend/discovery-server
     container_name: microlift-discovery
     ports:
-      - "8761:8761"
+      - "127.0.0.1:8761:8761"
     environment:
-      - SPRING_PROFILES_ACTIVE=docker
+      - EUREKA_INSTANCE_HOSTNAME=discovery-server
 
   api-gateway:
     build: ./backend/api-gateway
@@ -29,54 +36,56 @@ services:
       - discovery-server
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost}
 
   auth-service:
     build: ./backend/auth-service
     container_name: microlift-auth
-    ports:
-      - "8081:8081"
     depends_on:
-      - mysql
-      - discovery-server
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
     environment:
-      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/microlift_auth_db?createDatabaseIfNotExist=true&useSSL=false
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/microlift_auth_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=54321
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET in .env}
+      - MICROLIFT_BOOTSTRAP_ADMIN_EMAIL=${MICROLIFT_BOOTSTRAP_ADMIN_EMAIL:-}
+      - MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD=${MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD:-}
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
 
   campaign-service:
     build: ./backend/campaign-service
     container_name: microlift-campaign
-    ports:
-      - "8082:8082"
     depends_on:
-      - mysql
-      - discovery-server
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
     environment:
-      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/microlift_campaign_db?createDatabaseIfNotExist=true&useSSL=false
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/microlift_campaign_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=54321
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
 
   donation-service:
     build: ./backend/donation-service
     container_name: microlift-donation
-    ports:
-      - "8083:8083"
     depends_on:
-      - mysql
-      - discovery-server
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
     environment:
-      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/microlift_donation_db?createDatabaseIfNotExist=true&useSSL=false
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/microlift_donation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=54321
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
 
   media-service:
     build: ./backend/media-service
     container_name: microlift-media
-    ports:
-      - "8084:8084"
     depends_on:
       - discovery-server
     environment:
@@ -85,7 +94,13 @@ services:
       - media-uploads:/app/microlift-uploads
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080/api}
+        VITE_EMAILJS_SERVICE_ID: ${VITE_EMAILJS_SERVICE_ID:-}
+        VITE_EMAILJS_TEMPLATE_ID: ${VITE_EMAILJS_TEMPLATE_ID:-}
+        VITE_EMAILJS_PUBLIC_KEY: ${VITE_EMAILJS_PUBLIC_KEY:-}
     container_name: microlift-frontend
     ports:
       - "80:80"

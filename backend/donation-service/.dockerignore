@@ -1,0 +1,9 @@
+target
+uploads
+microlift-uploads
+*.log
+.classpath
+.project
+.factorypath
+.settings
+bin

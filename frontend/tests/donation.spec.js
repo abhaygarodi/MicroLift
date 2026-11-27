@@ -4,8 +4,8 @@ test.describe('Donation Flow', () => {
     test('should login as admin and donate to a campaign', async ({ page }) => {
         // 1. Login as Admin
         await page.goto('/login');
-        await page.fill('input[type="email"]', 'admin@gmail.com');
-        await page.fill('input[type="password"]', 'admin123');
+        await page.fill('input[type="email"]', process.env.E2E_ADMIN_EMAIL);
+        await page.fill('input[type="password"]', process.env.E2E_ADMIN_PASSWORD);
 
         // Solve Login CAPTCHA
         const loginCaptcha = await page.textContent('.user-select-none');

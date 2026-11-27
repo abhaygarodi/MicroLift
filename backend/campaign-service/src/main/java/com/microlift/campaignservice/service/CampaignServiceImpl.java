@@ -145,15 +145,4 @@ public class CampaignServiceImpl implements CampaignService {
     public org.springframework.core.io.Resource loadFileAsResource(String fileName) {
         return storageService.load(fileName);
     }
-
-    @Override
-    public void fixLegacyImages() {
-        List<Campaign> campaigns = campaignRepository.findAll();
-        for (Campaign c : campaigns) {
-            String categoryName = c.getCategory() != null ? c.getCategory().name() : "random";
-            String newUrl = "https://picsum.photos/seed/" + categoryName + c.getId() + "/800/600";
-            c.setImageUrl(newUrl);
-            campaignRepository.save(c);
-        }
-    }
 }
