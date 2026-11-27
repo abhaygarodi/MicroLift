@@ -1,0 +1,15 @@
+# Architecture decision records
+
+Each file records one decision: the situation, what was chosen, and what follows from it.
+Records are never rewritten; a later record supersedes an earlier one.
+
+| No. | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-platform-baseline.md) | Spring Boot 4.1, Java 21, MySQL 8.4 | Accepted |
+| [0003](0003-identity-and-tokens.md) | Identity, tokens and where they are checked | Accepted |
+| [0004](0004-money-and-funds-consistency.md) | Money representation and funds consistency | Accepted |
+| [0005](0005-payments-razorpay.md) | Payments through Razorpay, webhook as source of truth | Accepted |
+| [0006](0006-files-and-kyc-documents.md) | Storage of media and identity documents | Accepted |
+| [0007](0007-service-discovery-and-messaging.md) | Kubernetes discovery, RabbitMQ for events | Accepted |
+| [0008](0008-delivery-pipeline-and-gitops.md) | Jenkins pipeline, Argo CD and a separate GitOps repository | Accepted |

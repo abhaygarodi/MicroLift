@@ -1,0 +1,5 @@
+# Every change needs a review from an owner of the path it touches.
+*                 @abhaygarodi
+/infra/           @abhaygarodi
+/deploy/          @abhaygarodi
+/Jenkinsfile      @abhaygarodi
