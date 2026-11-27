@@ -1,0 +1,59 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# Build output
+target/
+dist/
+build/
+out/
+.next/
+coverage/
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+
+# Dependencies
+node_modules/
+
+# Runtime data: uploaded files never belong in git
+uploads/
+microlift-uploads/
+
+# Logs and captured command output
+*.log
+*_output.txt
+startup_log*.txt
+
+# Test output
+test-results/
+playwright-report/
+blob-report/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.project
+.classpath
+.factorypath
+.settings/
+.metadata/
+bin/
+.DS_Store
+Thumbs.db
+*.sw?
