@@ -1,6 +1,8 @@
 package com.microlift.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.*;
 import java.time.LocalDateTime;
 
@@ -20,6 +22,7 @@ public class User implements org.springframework.security.core.userdetails.UserD
     private String password;
     private String phoneNumber;
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     private Role role;
     private boolean isVerified;
     private String kycDocumentUrl;

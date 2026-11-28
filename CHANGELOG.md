@@ -16,7 +16,14 @@ All notable changes are recorded here. The format follows
   to start without them.
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
+### Added
+- Flyway migrations own the database schema of the auth, campaign and donation services
+  (`V1__baseline.sql` each); Hibernate now only validates it.
+- Integration tests that start each service against an empty MySQL 8.4 in a container and
+  prove the migrations, constraints and repositories.
+
 ### Changed
+- Enum columns are text with CHECK constraints instead of MySQL native enums.
 - Backend moved to Spring Boot 4.1.3, Spring Cloud 2025.1.5 and Java 21 for every service,
   with one parent POM and a Maven wrapper.
 - Eureka discovery server removed; the gateway uses explicit routes to each service.
