@@ -245,6 +245,8 @@ Each microservice has its own dedicated database following the **Database Per Se
 - **Git**
 
 For working on the code directly you also need **Java 21** and **Node.js 20+**.
+Maven is not required: use the wrapper, `./mvnw verify` (or `mvnw.cmd verify` on Windows)
+from `backend/`.
 
 ### Run it locally
 
@@ -263,13 +265,17 @@ Open `.env` and fill in every value. The file explains each one. It is ignored b
 
 #### 3️⃣ Start everything
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
+The first build downloads dependencies and takes several minutes. `docker compose ps`
+shows every service as `healthy` when the stack is ready.
 
 #### 4️⃣ Open the application
 - **Web app**: http://localhost
 - **API gateway**: http://localhost:8080
-- **Eureka dashboard**: http://localhost:8761
+
+If port 80, 8080 or 3306 is already in use, set `WEB_PORT`, `GATEWAY_PORT` or
+`MYSQL_HOST_PORT` in `.env` (and make `CORS_ALLOWED_ORIGINS` match the web address).
 
 ### First administrator
 Administrator accounts cannot be created through the registration page. Set

@@ -4,58 +4,50 @@ server:
 spring:
   application:
     name: api-gateway
-  main:
-    web-application-type: reactive
-  codec:
-    max-in-memory-size: 50MB
   cloud:
     gateway:
-      default-filters:
-        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials Access-Control-Allow-Methods, RETAIN_FIRST
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
-            allowCredentials: true
-            maxAge: 3600
-      discovery:
-        locator:
-          enabled: true
-      routes:
-        - id: auth-service
-          uri: lb://auth-service
-          predicates:
-            - Path=/api/auth/**, /api/users/**
-        - id: admin-route
-          uri: lb://auth-service
-          predicates:
-            - Path=/api/admin/**
-        - id: campaign-service
-          uri: lb://campaign-service
-          predicates:
-            - Path=/api/campaigns/**
-        - id: donation-service
-          uri: lb://donation-service
-          predicates:
-            - Path=/api/donations/**, /api/payouts/**
-        - id: media-service
-          uri: lb://media-service
-          predicates:
-            - Path=/api/media/**
+      server:
+        webflux:
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders: "*"
+                allowCredentials: true
+                maxAge: 3600
+          # Explicit routes only. Each service is reached by its address: locally a
+          # localhost port, in containers and Kubernetes the service name.
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**, /api/admin/**
+            - id: campaign-service
+              uri: ${CAMPAIGN_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/campaigns/**
+            - id: donation-service
+              uri: ${DONATION_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/donations/**, /api/payouts/**
+            - id: media-service
+              uri: ${MEDIA_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/media/**
 
-eureka:
-  client:
-    serviceUrl:
-      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
-
-# Spring Servlet Multipart Config (Though Gateway is reactive, keeping for safety if needed by dependency)
-# Ideally Gateway doesn't need this, but to remove the error:
-# spring: (removed duplicate)
-#   servlet: ...
+# Health endpoints for container and Kubernetes probes; nothing else is exposed
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

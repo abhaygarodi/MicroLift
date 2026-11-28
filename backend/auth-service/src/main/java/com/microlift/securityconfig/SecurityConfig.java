@@ -23,8 +23,7 @@ public class SecurityConfig {
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-		http.cors(org.springframework.security.config.Customizer.withDefaults())
-				.csrf(AbstractHttpConfigurer::disable)
+		http.csrf(AbstractHttpConfigurer::disable)
 				.authorizeHttpRequests(auth -> auth
 						// OPTIONS requests MUST BE FIRST for CORS preflight
 						.requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**")
@@ -46,6 +45,8 @@ public class SecurityConfig {
 						// Public auth endpoints (login, register) - MUST come AFTER specific rules
 						.requestMatchers("/api/auth/login", "/api/auth/register")
 						.permitAll()
+
+						.requestMatchers("/actuator/health/**").permitAll()
 
 						.requestMatchers("/api/campaigns/public/**").permitAll()
 

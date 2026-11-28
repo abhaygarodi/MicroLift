@@ -17,5 +17,13 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Changed
+- Backend moved to Spring Boot 4.1.3, Spring Cloud 2025.1.5 and Java 21 for every service,
+  with one parent POM and a Maven wrapper.
+- Eureka discovery server removed; the gateway uses explicit routes to each service.
+- OpenFeign replaced by `RestClient` with connect and read timeouts.
+- Local stack runs MySQL 8.4 with one schema and one database user per service.
+- One shared backend Dockerfile; containers run as a non-root user and report health.
+- Per-service wildcard CORS removed; only the gateway answers cross-origin requests.
+- Token filter no longer prints user emails to the log.
 - Project moved from `microlift-microservices-crowdfunding-main/` to the repository root.
 - `docker-compose.yml` reads secrets from `.env` and waits for MySQL to be healthy.

@@ -1,16 +1,37 @@
 package com.microlift.donationservice.client;
 
-import org.springframework.cloud.openfeign.FeignClient;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
-@FeignClient(name = "campaign-service")
-public interface CampaignClient {
+/**
+ * Calls the campaign service over HTTP with explicit timeouts.
+ *
+ * <p>This synchronous funds update is temporary: it is replaced by an outbox and
+ * RabbitMQ in the money-path phase (see docs/adr/0004).
+ */
+@Component
+public class CampaignClient {
 
-    @PutMapping("/api/campaigns/{id}/add-funds")
-    void addFunds(@PathVariable("id") Long id, @RequestParam("amount") Double amount);
+    private final RestClient restClient;
 
-    @org.springframework.web.bind.annotation.GetMapping("/api/campaigns/{id}")
-    com.microlift.donationservice.dto.CampaignDTO getCampaignById(@PathVariable("id") Long id);
+    public CampaignClient(RestClient.Builder builder,
+            @Value("${microlift.services.campaign.url}") String baseUrl,
+            @Value("${microlift.services.campaign.connect-timeout:2s}") Duration connectTimeout,
+            @Value("${microlift.services.campaign.read-timeout:5s}") Duration readTimeout) {
+        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(readTimeout);
+        this.restClient = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
+    }
+
+    public void addFunds(Long campaignId, Double amount) {
+        restClient.put()
+                .uri("/api/campaigns/{id}/add-funds?amount={amount}", campaignId, amount)
+                .retrieve()
+                .toBodilessEntity();
+    }
 }
