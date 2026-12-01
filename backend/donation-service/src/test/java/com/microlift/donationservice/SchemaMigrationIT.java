@@ -7,27 +7,17 @@ import com.microlift.donationservice.entity.Donation;
 import com.microlift.donationservice.entity.Payout;
 import com.microlift.donationservice.repository.DonationRepository;
 import com.microlift.donationservice.repository.PayoutRepository;
+import com.microlift.donationservice.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 /**
- * Starts the whole service against an empty MySQL 8.4. The context only loads if Flyway
- * builds the schema from nothing and Hibernate then accepts it ({@code ddl-auto=validate}).
+ * The application only starts if Flyway builds the schema from nothing and Hibernate then
+ * accepts it ({@code ddl-auto=validate}), so a loaded context is the main assertion here.
  */
-@SpringBootTest
-@Testcontainers
-class SchemaMigrationIT {
-
-    @Container
-    @ServiceConnection
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
+class SchemaMigrationIT extends IntegrationTestBase {
 
     @Autowired
     private DonationRepository donations;

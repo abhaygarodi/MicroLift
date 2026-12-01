@@ -1,35 +1,53 @@
 package com.microlift.donationservice.controller;
 
-import com.microlift.donationservice.entity.Payout;
+import com.microlift.donationservice.dto.PayoutResponse;
 import com.microlift.donationservice.service.PayoutService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/payouts")
+@Tag(name = "Payouts", description = "Paying raised money out to beneficiaries")
 public class PayoutController {
 
-    @Autowired
-    private PayoutService payoutService;
+    private final PayoutService payoutService;
+
+    public PayoutController(PayoutService payoutService) {
+        this.payoutService = payoutService;
+    }
 
     @PostMapping("/request")
-    public Payout requestPayout(@RequestParam Long beneficiaryId, @RequestParam Double amount) {
-        return payoutService.createPayoutRequest(beneficiaryId, amount);
+    @Operation(summary = "Request a payout for a beneficiary")
+    public PayoutResponse requestPayout(
+            @RequestParam @Positive(message = "Beneficiary is not valid") Long beneficiaryId,
+            @RequestParam @Positive(message = "Amount must be greater than zero") Double amount) {
+        return PayoutResponse.from(payoutService.createPayoutRequest(beneficiaryId, amount));
     }
 
     @PutMapping("/{id}/approve")
-    public Payout approvePayout(@PathVariable Long id) {
-        return payoutService.approvePayout(id);
+    @Operation(summary = "Approve a pending payout")
+    public PayoutResponse approvePayout(@PathVariable Long id) {
+        return PayoutResponse.from(payoutService.approvePayout(id));
     }
 
     @GetMapping("/beneficiary/{beneficiaryId}")
-    public List<Payout> getPayoutsByBeneficiary(@PathVariable Long beneficiaryId) {
-        return payoutService.getPayoutsByBeneficiary(beneficiaryId);
+    @Operation(summary = "List the payouts of a beneficiary")
+    public List<PayoutResponse> getPayoutsByBeneficiary(@PathVariable Long beneficiaryId) {
+        return payoutService.getPayoutsByBeneficiary(beneficiaryId).stream().map(PayoutResponse::from).toList();
     }
 
     @GetMapping
-    public List<Payout> getAllPayouts() {
-        return payoutService.getAllPayouts();
+    @Operation(summary = "List all payouts")
+    public List<PayoutResponse> getAllPayouts() {
+        return payoutService.getAllPayouts().stream().map(PayoutResponse::from).toList();
     }
 }

@@ -1,11 +1,16 @@
 package com.microlift.donationservice.client;
 
+import com.microlift.common.error.ResourceNotFoundException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Calls the campaign service over HTTP with explicit timeouts.
@@ -29,9 +34,16 @@ public class CampaignClient {
     }
 
     public void addFunds(Long campaignId, Double amount) {
-        restClient.put()
-                .uri("/api/campaigns/{id}/add-funds?amount={amount}", campaignId, amount)
-                .retrieve()
-                .toBodilessEntity();
+        try {
+            restClient.put()
+                    .uri("/api/campaigns/{id}/add-funds?amount={amount}", campaignId, amount)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (HttpClientErrorException.NotFound ex) {
+            throw new ResourceNotFoundException("Campaign not found");
+        } catch (RestClientException ex) {
+            // Timeouts, refused connections and 5xx answers: the caller should retry later.
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The campaign service is not available", ex);
+        }
     }
 }

@@ -273,6 +273,7 @@ shows every service as `healthy` when the stack is ready.
 #### 4️⃣ Open the application
 - **Web app**: http://localhost
 - **API gateway**: http://localhost:8080
+- **API documentation (Swagger UI)**: http://localhost:8080/swagger-ui.html
 
 If port 80, 8080 or 3306 is already in use, set `WEB_PORT`, `GATEWAY_PORT` or
 `MYSQL_HOST_PORT` in `.env` (and make `CORS_ALLOWED_ORIGINS` match the web address).

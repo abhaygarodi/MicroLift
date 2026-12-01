@@ -3,10 +3,11 @@ package com.microlift.campaignservice.service;
 import com.microlift.campaignservice.dto.CampaignRequest;
 import com.microlift.campaignservice.entity.Campaign;
 import com.microlift.campaignservice.entity.Document;
-import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
+import org.springframework.web.multipart.MultipartFile;
 
 public interface CampaignService {
+
     Campaign createCampaign(CampaignRequest request);
 
     List<Campaign> getAllActiveCampaigns();

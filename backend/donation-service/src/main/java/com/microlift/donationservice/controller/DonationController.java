@@ -1,51 +1,53 @@
 package com.microlift.donationservice.controller;
 
-import com.microlift.donationservice.dto.DonationRequest;
-import com.microlift.donationservice.entity.Donation;
+import com.microlift.donationservice.dto.DonationResponse;
+import com.microlift.donationservice.dto.PaymentIntentRequest;
+import com.microlift.donationservice.dto.VerifyDonationRequest;
 import com.microlift.donationservice.service.DonationService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Collections;
 import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/donations")
+@Tag(name = "Donations", description = "Payments and donation history")
 public class DonationController {
 
-    @Autowired
-    private DonationService donationService;
+    private final DonationService donationService;
+
+    public DonationController(DonationService donationService) {
+        this.donationService = donationService;
+    }
 
     @PostMapping("/create-payment-intent")
-    public Map<String, Object> createPaymentIntent(@RequestBody Map<String, Object> data) {
-        Double amount = Double.parseDouble(data.get("amount").toString());
-        return Collections.singletonMap("clientSecret", donationService.createPaymentIntent(amount));
+    @Operation(summary = "Start a payment and receive its reference")
+    public Map<String, Object> createPaymentIntent(@Valid @RequestBody PaymentIntentRequest request) {
+        return Map.of("clientSecret", donationService.createPaymentIntent(request.amount()));
     }
 
     @PostMapping("/verify")
-    public Donation verifyDonation(@RequestBody Map<String, Object> data) {
-        DonationRequest request = new DonationRequest();
-        request.setAmount(Double.parseDouble(data.get("amount").toString()));
-        request.setCampaignId(Long.parseLong(data.get("campaignId").toString()));
-        request.setDonorId(Long.parseLong(data.get("donorId").toString()));
-        request.setAnonymous(Boolean.parseBoolean(data.get("isAnonymous").toString()));
-
-        String paymentId = (String) data.getOrDefault("paymentId", "txn_mock_unknown");
-        return donationService.verifyDonation(paymentId, null, null, request);
-    }
-
-    @PostMapping
-    public Donation createDonation(@RequestBody DonationRequest request) {
-        return donationService.createDonation(request);
+    @Operation(summary = "Confirm a payment and record the donation")
+    public DonationResponse verifyDonation(@Valid @RequestBody VerifyDonationRequest request) {
+        return DonationResponse.from(donationService.verifyDonation(request));
     }
 
     @GetMapping("/donor/{donorId}")
-    public List<Donation> getDonationsByDonor(@PathVariable Long donorId) {
-        return donationService.getDonationsByDonor(donorId);
+    @Operation(summary = "List the donations made by a donor")
+    public List<DonationResponse> getDonationsByDonor(@PathVariable Long donorId) {
+        return donationService.getDonationsByDonor(donorId).stream().map(DonationResponse::from).toList();
     }
 
     @GetMapping("/campaign/{campaignId}")
-    public List<Donation> getDonationsByCampaign(@PathVariable Long campaignId) {
-        return donationService.getDonationsByCampaign(campaignId);
+    @Operation(summary = "List the donations received by a campaign")
+    public List<DonationResponse> getDonationsByCampaign(@PathVariable Long campaignId) {
+        return donationService.getDonationsByCampaign(campaignId).stream().map(DonationResponse::from).toList();
     }
 }

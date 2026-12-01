@@ -6,28 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.microlift.campaignservice.entity.Campaign;
 import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.repository.CampaignRepository;
+import com.microlift.campaignservice.support.IntegrationTest;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 /**
- * Starts the whole service against an empty MySQL 8.4. The context only loads if Flyway
- * builds the schema from nothing and Hibernate then accepts it ({@code ddl-auto=validate}).
+ * The application only starts if Flyway builds the schema from nothing and Hibernate then
+ * accepts it ({@code ddl-auto=validate}), so a loaded context is the main assertion here.
  */
-@SpringBootTest
-@Testcontainers
+@IntegrationTest
 class SchemaMigrationIT {
-
-    @Container
-    @ServiceConnection
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
 
     @Autowired
     private CampaignRepository campaigns;
@@ -57,10 +48,9 @@ class SchemaMigrationIT {
     @Test
     void documentsAreStoredWithTheirCampaign() {
         Campaign campaign = campaign("Hospital bill");
-        Document document = Document.builder()
+        campaign.getDocuments().add(Document.builder()
                 .url("http://localhost/files/report.pdf").type("MEDICAL_REPORT")
-                .status(Document.Status.PENDING).campaign(campaign).build();
-        campaign.getDocuments().add(document);
+                .status(Document.Status.PENDING).campaign(campaign).build());
 
         Campaign saved = campaigns.save(campaign);
 

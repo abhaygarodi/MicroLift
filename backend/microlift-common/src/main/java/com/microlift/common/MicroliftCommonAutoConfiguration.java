@@ -1,0 +1,67 @@
+package com.microlift.common;
+
+import com.microlift.common.error.ApiExceptionHandler;
+import com.microlift.common.error.SecurityExceptionHandler;
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Wires the shared behaviour into any servlet service that depends on this module:
+ * the problem-details error format and a described OpenAPI document.
+ */
+@AutoConfiguration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+public class MicroliftCommonAutoConfiguration {
+
+    private static final String BEARER = "bearer";
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ApiExceptionHandler apiExceptionHandler() {
+        return new ApiExceptionHandler();
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.security.core.AuthenticationException")
+    static class SecurityErrors {
+
+        @Bean
+        @ConditionalOnMissingBean
+        SecurityExceptionHandler securityExceptionHandler() {
+            return new SecurityExceptionHandler();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(OpenAPI.class)
+    static class ApiDocs {
+
+        /**
+         * The server is relative, so "Try it out" in Swagger UI calls whichever host served
+         * the page (the gateway) instead of an internal service address.
+         */
+        @Bean
+        @ConditionalOnMissingBean
+        OpenAPI microliftOpenApi(@Value("${spring.application.name:service}") String serviceName) {
+            return new OpenAPI()
+                    .info(new Info().title("MicroLift " + serviceName).version("v2")
+                            .description("Errors use RFC 9457 problem details (application/problem+json)."))
+                    .servers(List.of(new Server().url("/")))
+                    .components(new Components().addSecuritySchemes(BEARER,
+                            new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme(BEARER).bearerFormat("JWT")))
+                    .addSecurityItem(new SecurityRequirement().addList(BEARER));
+        }
+    }
+}

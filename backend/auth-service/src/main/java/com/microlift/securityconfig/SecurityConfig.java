@@ -1,69 +1,61 @@
 package com.microlift.securityconfig;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+/**
+ * Who may call what in the auth service. Rules are checked top to bottom; anything not
+ * listed needs a valid token.
+ */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
-	@Autowired
-	private JwtAuthenticationFilter jwtAuthFilter;
+    private static final String ADMIN = "ROLE_ADMIN";
 
-	@Autowired
-	private AuthenticationProvider authenticationProvider;
+    private final JwtAuthenticationFilter jwtAuthFilter;
+    private final AuthenticationProvider authenticationProvider;
 
-	@Bean
-	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-		http.csrf(AbstractHttpConfigurer::disable)
-				.authorizeHttpRequests(auth -> auth
-						// OPTIONS requests MUST BE FIRST for CORS preflight
-						.requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**")
-						.permitAll()
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, AuthenticationProvider authenticationProvider) {
+        this.jwtAuthFilter = jwtAuthFilter;
+        this.authenticationProvider = authenticationProvider;
+    }
 
-						// Admin-only endpoints (most specific first)
-						.requestMatchers("/api/auth/verify-user/**", "/api/auth/kyc-files/**")
-						.hasAuthority("ROLE_ADMIN")
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                // Tokens travel in a header, not a cookie, so there is no session to forge a request against.
+                .csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(auth -> auth
+                        // The container's internal error forward must not be re-checked, or every
+                        // error raised for a logged-in caller would come back as 401.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
+                        .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
-						.requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
-						.requestMatchers(org.springframework.http.HttpMethod.DELETE,
-								"/api/admin/users/**")
-						.hasAuthority("ROLE_ADMIN")
+                        .requestMatchers("/api/admin/**").hasAuthority(ADMIN)
+                        .requestMatchers("/api/auth/verify-user/**", "/api/auth/kyc-files/**").hasAuthority(ADMIN)
 
-						// Authenticated user endpoints (BEFORE general /api/auth/**)
-						.requestMatchers("/api/auth/users/**").authenticated()
-						.requestMatchers("/api/auth/update-kyc").authenticated()
-
-						// Public auth endpoints (login, register) - MUST come AFTER specific rules
-						.requestMatchers("/api/auth/login", "/api/auth/register")
-						.permitAll()
-
-						.requestMatchers("/actuator/health/**").permitAll()
-
-						.requestMatchers("/api/campaigns/public/**").permitAll()
-
-						.requestMatchers("/api/donor/**")
-						.hasAnyAuthority("ROLE_DONOR", "ROLE_ADMIN")
-						.requestMatchers("/api/beneficiary/**")
-						.hasAnyAuthority("ROLE_BENEFICIARY", "ROLE_ADMIN")
-						.anyRequest().authenticated())
-				.sessionManagement(session -> session
-						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-				.authenticationProvider(authenticationProvider)
-				.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
-		return http.build();
-	}
-
-	@Bean
-	public org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer webSecurityCustomizer() {
-		return (web) -> web.ignoring().requestMatchers("/v3/api-docs/**", "/swagger-ui/**");
-	}
+                        .anyRequest().authenticated())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // No token or a bad token is 401; a valid token without the right role is 403.
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                        .accessDeniedHandler((request, response, denied) ->
+                                response.setStatus(HttpStatus.FORBIDDEN.value())))
+                .authenticationProvider(authenticationProvider)
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+        return http.build();
+    }
 }

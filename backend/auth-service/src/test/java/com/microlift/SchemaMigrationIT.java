@@ -5,37 +5,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.microlift.entity.User;
 import com.microlift.repository.UserRepository;
-import java.util.Base64;
+import com.microlift.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 /**
- * Starts the whole service against an empty MySQL 8.4. The context only loads if Flyway
- * builds the schema from nothing and Hibernate then accepts it ({@code ddl-auto=validate}).
+ * The application only starts if Flyway builds the schema from nothing and Hibernate then
+ * accepts it ({@code ddl-auto=validate}), so a loaded context is the main assertion here.
  */
-@SpringBootTest
-@Testcontainers
+@IntegrationTest
 class SchemaMigrationIT {
-
-    @Container
-    @ServiceConnection
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
-
-    @DynamicPropertySource
-    static void testOnlySettings(DynamicPropertyRegistry registry) {
-        // A throwaway signing key, generated for this test run only.
-        registry.add("microlift.jwt.secret", () -> Base64.getEncoder().encodeToString(new byte[48]));
-    }
 
     @Autowired
     private UserRepository users;
@@ -62,7 +44,7 @@ class SchemaMigrationIT {
     }
 
     @Test
-    void theSameEmailCannotBeRegisteredTwice() {
+    void theSameEmailCannotBeStoredTwice() {
         users.saveAndFlush(user("twice@example.com"));
 
         assertThatThrownBy(() -> users.saveAndFlush(user("twice@example.com")))

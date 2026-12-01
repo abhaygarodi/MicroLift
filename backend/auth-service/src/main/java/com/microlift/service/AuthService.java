@@ -1,12 +1,15 @@
 package com.microlift.service;
 
-import com.microlift.dto.*;
-import com.microlift.entity.User;
+import com.microlift.dto.AuthResponse;
+import com.microlift.dto.LoginRequest;
+import com.microlift.dto.RegisterRequest;
+import com.microlift.dto.UserResponse;
+import java.util.List;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
-import java.util.List;
 
 public interface AuthService {
+
     AuthResponse register(RegisterRequest request);
 
     AuthResponse authenticate(LoginRequest request);
@@ -17,11 +20,11 @@ public interface AuthService {
 
     void verifyUser(Long userId, String status);
 
-    User getUserById(Long userId);
+    UserResponse getUserById(Long userId);
 
     Resource loadKycFile(String fileName);
 
-    List<User> getAllBeneficiaries();
+    List<UserResponse> getAllBeneficiaries();
 
     void deleteUser(Long userId);
 }

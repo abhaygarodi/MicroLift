@@ -41,6 +41,49 @@ spring:
               predicates:
                 - Path=/api/media/**
 
+            # OpenAPI documents of each service, shown together in the Swagger UI below
+            - id: auth-service-docs
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api-docs/auth
+              filters:
+                - SetPath=/v3/api-docs
+            - id: campaign-service-docs
+              uri: ${CAMPAIGN_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api-docs/campaigns
+              filters:
+                - SetPath=/v3/api-docs
+            - id: donation-service-docs
+              uri: ${DONATION_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api-docs/donations
+              filters:
+                - SetPath=/v3/api-docs
+            - id: media-service-docs
+              uri: ${MEDIA_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api-docs/media
+              filters:
+                - SetPath=/v3/api-docs
+
+# API documentation: one Swagger UI at /swagger-ui.html listing every service.
+# Turn it off in production with API_DOCS_ENABLED=false.
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+    urls:
+      - name: Accounts
+        url: /api-docs/auth
+      - name: Campaigns
+        url: /api-docs/campaigns
+      - name: Donations and payouts
+        url: /api-docs/donations
+      - name: Media
+        url: /api-docs/media
+
 # Health endpoints for container and Kubernetes probes; nothing else is exposed
 management:
   endpoints:

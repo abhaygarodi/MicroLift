@@ -1,73 +1,64 @@
 package com.microlift.donationservice.service;
 
-import com.microlift.donationservice.dto.DonationRequest;
+import com.microlift.donationservice.client.CampaignClient;
+import com.microlift.donationservice.dto.VerifyDonationRequest;
 import com.microlift.donationservice.entity.Donation;
 import com.microlift.donationservice.repository.DonationRepository;
-import com.microlift.donationservice.client.CampaignClient;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
 import java.util.List;
-import java.time.LocalDateTime;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@Transactional(readOnly = true)
 public class DonationServiceImpl implements DonationService {
 
-    @Autowired
-    private DonationRepository donationRepository;
+    private static final String PAYMENT_METHOD = "MOCK_PAYMENT";
+    private static final String UNKNOWN_PAYMENT = "txn_mock_unknown";
 
-    @Autowired
-    private CampaignClient campaignClient;
+    private final DonationRepository donationRepository;
+    private final CampaignClient campaignClient;
+    private final PaymentService paymentService;
 
-    @Autowired
-    private PaymentService paymentService;
+    public DonationServiceImpl(DonationRepository donationRepository, CampaignClient campaignClient,
+            PaymentService paymentService) {
+        this.donationRepository = donationRepository;
+        this.campaignClient = campaignClient;
+        this.paymentService = paymentService;
+    }
 
     @Override
     public String createPaymentIntent(Double amount) {
         return paymentService.initiatePayment(amount);
     }
 
+    /**
+     * Records a donation once its payment is confirmed, then adds it to the campaign total.
+     * If the campaign service cannot be updated the donation is rolled back, so a donation
+     * never exists without its funds being counted.
+     */
     @Override
-    public Donation verifyDonation(String paymentId, String orderId, String signature, DonationRequest request) {
-        boolean isVerified = paymentService.verifyPayment(paymentId);
-
-        if (!isVerified) {
-            throw new RuntimeException("Payment verification failed");
+    @Transactional
+    public Donation verifyDonation(VerifyDonationRequest request) {
+        String paymentId = request.paymentId() == null || request.paymentId().isBlank()
+                ? UNKNOWN_PAYMENT : request.paymentId();
+        if (!paymentService.verifyPayment(paymentId)) {
+            throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED, "Payment could not be verified");
         }
 
-        Donation donation = Donation.builder()
-                .amount(request.getAmount())
-                .donorId(request.getDonorId())
-                .campaignId(request.getCampaignId())
-                .isAnonymous(request.isAnonymous())
-                .paymentMethod("MOCK_PAYMENT")
+        Donation donation = donationRepository.save(Donation.builder()
+                .amount(request.amount())
+                .donorId(request.donorId())
+                .campaignId(request.campaignId())
+                .isAnonymous(request.anonymous())
+                .paymentMethod(PAYMENT_METHOD)
                 .transactionId(paymentId)
                 .status(Donation.Status.SUCCESS)
-                .donatedAt(LocalDateTime.now())
-                .build();
+                .build());
 
-        Donation savedDonation = donationRepository.save(donation);
-
-        // Update Funds
-        campaignClient.addFunds(request.getCampaignId(), request.getAmount());
-
-        return savedDonation;
-    }
-
-    @Override
-    public Donation createDonation(DonationRequest request) {
-        Donation donation = Donation.builder()
-                .amount(request.getAmount())
-                .donorId(request.getDonorId())
-                .campaignId(request.getCampaignId())
-                .isAnonymous(request.isAnonymous())
-                .paymentMethod("MOCK_PAYMENT")
-                .transactionId("direct_" + java.util.UUID.randomUUID().toString())
-                .status(Donation.Status.SUCCESS)
-                .donatedAt(LocalDateTime.now())
-                .build();
-
-        campaignClient.addFunds(request.getCampaignId(), request.getAmount());
-        return donationRepository.save(donation);
+        campaignClient.addFunds(request.campaignId(), request.amount());
+        return donation;
     }
 
     @Override
