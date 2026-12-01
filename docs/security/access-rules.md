@@ -1,0 +1,87 @@
+# Access rules
+
+Who may call what. This table is enforced by code and proven by the `AccessRulesIT` test of
+each service, which calls every endpoint as each kind of caller. If you change a rule,
+change the test and this page in the same pull request.
+
+## How a request is checked
+
+1. **Gateway.** A short list of public paths passes without a token. Everything else needs
+   a valid access token, or the request stops here with `401`.
+2. **Service.** Each service verifies the token again with the auth service's public key
+   and applies its own rules. No service trusts the gateway or a user ID sent in a request.
+3. **Ownership.** Where a rule says "own", the service compares the user ID in the token
+   with the owner of the thing being changed.
+
+Access tokens are RS256 JWTs signed by the auth service. They carry the user ID (`sub`),
+the roles and the KYC status, and no personal data. `401` means no valid token; `403`
+means a valid token that is not allowed to do this.
+
+Callers: **Anyone** (no login), **User** (any signed-in user), **Owner** (the signed-in
+user the data belongs to), **Admin**.
+
+## Accounts (auth-service)
+
+| Endpoint | Anyone | User | Owner | Admin |
+|---|---|---|---|---|
+| `POST /api/auth/register`, `POST /api/auth/login` | yes | yes | yes | yes |
+| `GET /api/auth/users/{id}` | no | name only | full profile | full profile |
+| `POST /api/auth/update-kyc`, `POST /api/auth/upload-kyc` | no | no | yes | yes |
+| `POST /api/auth/verify-user/{id}` | no | no | no | yes |
+| `GET /api/auth/kyc-files/{name}` | no | no | no | yes |
+| `GET /api/admin/beneficiaries`, `DELETE /api/admin/users/{id}` | no | no | no | yes |
+
+Registration creates donors and beneficiaries only. A wrong password and an unknown email
+get the same answer, and a KYC request for someone else's email gets the same refusal
+whether or not that email exists.
+
+## Campaigns (campaign-service)
+
+| Endpoint | Anyone | User | Owner | Admin |
+|---|---|---|---|---|
+| `GET /api/campaigns/active`, `GET /api/campaigns/completed` | yes | yes | yes | yes |
+| `GET /api/campaigns/{id}` when active or completed | yes | yes | yes | yes |
+| `GET /api/campaigns/{id}` when pending or rejected | not found | not found | yes | yes |
+| `POST /api/campaigns` | no | beneficiaries, for themselves | yes | yes |
+| `GET /api/campaigns/beneficiary/{id}` | no | no | yes | yes |
+| `POST /api/campaigns/{id}/upload-document`, `GET /api/campaigns/documents/{id}` | no | no | yes | yes |
+| `GET /api/campaigns/pending` | no | no | no | yes |
+| `POST /api/campaigns/{id}/verify`, `DELETE /api/campaigns/{id}` | no | no | no | yes |
+
+Verification documents are listed only for the owner and administrators, never in the
+public view.
+
+## Donations and payouts (donation-service)
+
+| Endpoint | Anyone | User | Owner | Admin |
+|---|---|---|---|---|
+| `POST /api/donations/create-payment-intent` | no | yes | yes | yes |
+| `POST /api/donations/verify` | no | only as themselves | yes | only as themselves |
+| `GET /api/donations/donor/{id}` | no | no | yes | yes |
+| `GET /api/donations/campaign/{id}` | no | yes, anonymous donors hidden | yes | yes |
+| `GET /api/payouts/beneficiary/{id}` | no | no | yes | yes |
+| `POST /api/payouts/request`, `PUT /api/payouts/{id}/approve`, `GET /api/payouts` | no | no | no | yes |
+
+## Media (media-service)
+
+| Endpoint | Anyone | User |
+|---|---|---|
+| `GET /api/media/files/{name}` | yes | yes |
+| `POST /api/media/upload` | no | yes |
+
+File names are random and unguessable, but anyone holding a link can open the file. Identity
+documents still use this store and move to a private one in the files phase (ADR 0006).
+
+## Never reachable from outside
+
+The gateway does not route these, whoever asks:
+
+- `/internal/**` on any service (calls between services),
+- `/.well-known/jwks.json` on the auth service (its public keys),
+- services by name, and any Actuator endpoint other than health.
+
+## Not done yet
+
+Refresh tokens and logout, email verification, password reset, login throttling, rate
+limits at the gateway and an administrator audit log are the remaining parts of the
+identity phase.

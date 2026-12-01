@@ -45,7 +45,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microlift_auth?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: microlift_auth
       SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set JWT_PRIVATE_KEY in .env}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
       MICROLIFT_BOOTSTRAP_ADMIN_EMAIL: ${MICROLIFT_BOOTSTRAP_ADMIN_EMAIL:-}
       MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD: ${MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD:-}
     volumes:
@@ -67,6 +68,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microlift_campaign?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: microlift_campaign
       SPRING_DATASOURCE_PASSWORD: ${CAMPAIGN_DB_PASSWORD:?set CAMPAIGN_DB_PASSWORD in .env}
+      JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
     healthcheck:
       <<: *service-healthcheck
       test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health/readiness | grep -q UP"]
@@ -85,6 +87,7 @@ services:
       SPRING_DATASOURCE_USERNAME: microlift_donation
       SPRING_DATASOURCE_PASSWORD: ${DONATION_DB_PASSWORD:?set DONATION_DB_PASSWORD in .env}
       CAMPAIGN_SERVICE_URL: http://campaign-service:8082
+      JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
     healthcheck:
       <<: *service-healthcheck
       test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/readiness | grep -q UP"]
@@ -97,6 +100,7 @@ services:
         SERVICE: media-service
     environment:
       MEDIA_PUBLIC_BASE_URL: http://localhost:${GATEWAY_PORT:-8080}
+      JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
     volumes:
       - media-files:/app/microlift-uploads
     healthcheck:
@@ -125,6 +129,7 @@ services:
       CAMPAIGN_SERVICE_URL: http://campaign-service:8082
       DONATION_SERVICE_URL: http://donation-service:8083
       MEDIA_SERVICE_URL: http://media-service:8084
+      JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
     healthcheck:
       <<: *service-healthcheck

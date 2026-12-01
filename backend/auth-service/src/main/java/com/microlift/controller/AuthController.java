@@ -1,5 +1,6 @@
 package com.microlift.controller;
 
+import com.microlift.common.security.CurrentUser;
 import com.microlift.dto.AuthResponse;
 import com.microlift.dto.KycUpdateRequest;
 import com.microlift.dto.LoginRequest;
@@ -14,13 +15,14 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -43,31 +45,24 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Sign in and receive a bearer token")
+    @Operation(summary = "Sign in and receive an access token")
     @SecurityRequirements
     public AuthResponse authenticate(@Valid @RequestBody LoginRequest request) {
         return authService.authenticate(request);
     }
 
     @PostMapping(value = "/upload-kyc", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Upload a KYC document for a user")
-    public void uploadKyc(@RequestParam("email") String email,
+    @Operation(summary = "Upload a KYC document for your own account (administrators: any account)")
+    public void uploadKyc(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam("email") String email,
             @RequestParam("file") MultipartFile file) {
-        authService.uploadKyc(email, file);
-    }
-
-    @PostMapping(value = "/upload-kyc-public", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Upload a KYC document for a user (multipart parts)", deprecated = true)
-    public void uploadKycPublic(
-            @RequestPart("email") String email,
-            @RequestPart("file") MultipartFile file) {
-        authService.uploadKyc(email, file);
+        authService.uploadKyc(CurrentUser.from(jwt), email, file);
     }
 
     @PostMapping("/update-kyc")
-    @Operation(summary = "Record the address of an uploaded KYC document")
-    public void updateKyc(@Valid @RequestBody KycUpdateRequest request) {
-        authService.updateKycUrl(request.getEmail(), request.getKycUrl());
+    @Operation(summary = "Record an uploaded KYC document for your own account (administrators: any account)")
+    public void updateKyc(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody KycUpdateRequest request) {
+        authService.updateKycUrl(CurrentUser.from(jwt), request.getEmail(), request.getKycUrl());
     }
 
     @PostMapping("/verify-user/{userId}")
@@ -78,9 +73,9 @@ public class AuthController {
     }
 
     @GetMapping("/users/{userId}")
-    @Operation(summary = "Read a user")
-    public UserResponse getUser(@PathVariable Long userId) {
-        return authService.getUserById(userId);
+    @Operation(summary = "Read a user: the full profile for yourself or an administrator, otherwise the name only")
+    public UserResponse getUser(@AuthenticationPrincipal Jwt jwt, @PathVariable Long userId) {
+        return authService.getUser(CurrentUser.from(jwt), userId);
     }
 
     @GetMapping("/kyc-files/{fileName:.+}")

@@ -4,19 +4,23 @@ import com.microlift.campaignservice.dto.CampaignRequest;
 import com.microlift.campaignservice.dto.CampaignResponse;
 import com.microlift.campaignservice.dto.DocumentResponse;
 import com.microlift.campaignservice.entity.Campaign;
+import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.service.CampaignService;
+import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,76 +39,93 @@ public class CampaignController {
     }
 
     @PostMapping
-    @Operation(summary = "Create a campaign; it starts as PENDING until an administrator approves it")
-    public CampaignResponse createCampaign(@Valid @RequestBody CampaignRequest request) {
-        return CampaignResponse.from(campaignService.createCampaign(request));
+    @Operation(summary = "Create a campaign for yourself; it starts as PENDING until an administrator approves it")
+    public CampaignResponse createCampaign(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CampaignRequest request) {
+        // The beneficiary in the request must be the caller: nobody can raise money in another's name.
+        CurrentUser.from(jwt).requireSelfOrAdmin(request.getBeneficiaryId());
+        return CampaignResponse.withDocuments(campaignService.createCampaign(request));
     }
 
     @GetMapping("/active")
     @Operation(summary = "List campaigns that are open for donations")
+    @SecurityRequirements
     public List<CampaignResponse> getAllActiveCampaigns() {
-        return toResponses(campaignService.getAllActiveCampaigns());
-    }
-
-    @GetMapping("/{id}")
-    @Operation(summary = "Read a campaign")
-    public CampaignResponse getCampaignById(@PathVariable Long id) {
-        return CampaignResponse.from(campaignService.getCampaignById(id));
-    }
-
-    @GetMapping("/beneficiary/{beneficiaryId}")
-    @Operation(summary = "List the campaigns of a beneficiary")
-    public List<CampaignResponse> getCampaignsByBeneficiary(@PathVariable Long beneficiaryId) {
-        return toResponses(campaignService.getCampaignsByBeneficiary(beneficiaryId));
-    }
-
-    @GetMapping("/pending")
-    @Operation(summary = "List campaigns waiting for approval")
-    public List<CampaignResponse> getPendingCampaigns() {
-        return toResponses(campaignService.getPendingCampaigns());
+        return publicViews(campaignService.getAllActiveCampaigns());
     }
 
     @GetMapping("/completed")
     @Operation(summary = "List campaigns that reached their goal")
+    @SecurityRequirements
     public List<CampaignResponse> getCompletedCampaigns() {
-        return toResponses(campaignService.getCompletedCampaigns());
+        return publicViews(campaignService.getCompletedCampaigns());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Read a campaign. Its documents are listed only for its owner and administrators")
+    @SecurityRequirements
+    public CampaignResponse getCampaignById(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        Campaign campaign = campaignService.getCampaignById(id);
+        if (jwt != null) {
+            CurrentUser caller = CurrentUser.from(jwt);
+            if (caller.isAdmin() || caller.is(campaign.getBeneficiaryId())) {
+                return CampaignResponse.withDocuments(campaign);
+            }
+        }
+        // A campaign that is not approved yet, or was rejected, does not exist for the public.
+        if (campaign.getStatus() != Campaign.Status.ACTIVE && campaign.getStatus() != Campaign.Status.COMPLETED) {
+            throw new ResourceNotFoundException("Campaign not found");
+        }
+        return CampaignResponse.publicView(campaign);
+    }
+
+    @GetMapping("/beneficiary/{beneficiaryId}")
+    @Operation(summary = "List your own campaigns (administrators: any beneficiary)")
+    public List<CampaignResponse> getCampaignsByBeneficiary(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long beneficiaryId) {
+        CurrentUser.from(jwt).requireSelfOrAdmin(beneficiaryId);
+        return campaignService.getCampaignsByBeneficiary(beneficiaryId).stream()
+                .map(CampaignResponse::withDocuments).toList();
+    }
+
+    @GetMapping("/pending")
+    @Operation(summary = "List campaigns waiting for approval (administrators)")
+    public List<CampaignResponse> getPendingCampaigns() {
+        return campaignService.getPendingCampaigns().stream().map(CampaignResponse::withDocuments).toList();
     }
 
     @PostMapping("/{id}/verify")
-    @Operation(summary = "Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED")
+    @Operation(summary = "Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED (administrators)")
     public CampaignResponse verifyCampaign(@PathVariable Long id, @RequestParam String status) {
-        return CampaignResponse.from(campaignService.verifyCampaign(id, status));
-    }
-
-    @PutMapping("/{id}/add-funds")
-    @Operation(summary = "Add a donated amount to the campaign total (called by the donation service)")
-    public void addFunds(@PathVariable Long id,
-            @RequestParam @Positive(message = "Amount must be greater than zero") Double amount) {
-        campaignService.updateCampaignRaisedAmount(id, amount);
+        return CampaignResponse.withDocuments(campaignService.verifyCampaign(id, status));
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a campaign")
+    @Operation(summary = "Delete a campaign (administrators)")
     public void deleteCampaign(@PathVariable Long id) {
         campaignService.deleteCampaign(id);
     }
 
     @PostMapping(value = "/{id}/upload-document", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Attach a document to a campaign")
+    @Operation(summary = "Attach a document to your own campaign")
     public CampaignResponse uploadDocument(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id,
             @RequestParam @NotBlank(message = "Document type is required") String documentType,
             @RequestParam MultipartFile file) {
-        return CampaignResponse.from(campaignService.uploadDocument(id, documentType, file));
+        CurrentUser.from(jwt).requireSelfOrAdmin(campaignService.getCampaignById(id).getBeneficiaryId());
+        return CampaignResponse.withDocuments(campaignService.uploadDocument(id, documentType, file));
     }
 
     @GetMapping("/documents/{documentId}")
-    @Operation(summary = "Read a campaign document record")
-    public DocumentResponse getDocument(@PathVariable Long documentId) {
-        return DocumentResponse.from(campaignService.getDocument(documentId));
+    @Operation(summary = "Read a document record of your own campaign")
+    public DocumentResponse getDocument(@AuthenticationPrincipal Jwt jwt, @PathVariable Long documentId) {
+        Document document = campaignService.getDocument(documentId);
+        Long owner = document.getCampaign() == null ? null : document.getCampaign().getBeneficiaryId();
+        CurrentUser.from(jwt).requireSelfOrAdmin(owner);
+        return DocumentResponse.from(document);
     }
 
-    private static List<CampaignResponse> toResponses(List<Campaign> campaigns) {
-        return campaigns.stream().map(CampaignResponse::from).toList();
+    private static List<CampaignResponse> publicViews(List<Campaign> campaigns) {
+        return campaigns.stream().map(CampaignResponse::publicView).toList();
     }
 }

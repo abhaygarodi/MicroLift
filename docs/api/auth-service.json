@@ -6,6 +6,10 @@
           "email": {
             "type": "string"
           },
+          "expiresIn": {
+            "format": "int64",
+            "type": "integer"
+          },
           "fullName": {
             "type": "string"
           },
@@ -267,7 +271,7 @@
           }
         },
         "security": [],
-        "summary": "Sign in and receive a bearer token",
+        "summary": "Sign in and receive an access token",
         "tags": [
           "Accounts"
         ]
@@ -323,7 +327,7 @@
             "description": "OK"
           }
         },
-        "summary": "Record the address of an uploaded KYC document",
+        "summary": "Record an uploaded KYC document for your own account (administrators: any account)",
         "tags": [
           "Accounts"
         ]
@@ -365,44 +369,7 @@
             "description": "OK"
           }
         },
-        "summary": "Upload a KYC document for a user",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/auth/upload-kyc-public": {
-      "post": {
-        "deprecated": true,
-        "operationId": "uploadKycPublic",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "properties": {
-                  "email": {
-                    "type": "string"
-                  },
-                  "file": {
-                    "format": "binary",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "email",
-                  "file"
-                ],
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "summary": "Upload a KYC document for a user (multipart parts)",
+        "summary": "Upload a KYC document for your own account (administrators: any account)",
         "tags": [
           "Accounts"
         ]
@@ -434,7 +401,7 @@
             "description": "OK"
           }
         },
-        "summary": "Read a user",
+        "summary": "Read a user: the full profile for yourself or an administrator, otherwise the name only",
         "tags": [
           "Accounts"
         ]

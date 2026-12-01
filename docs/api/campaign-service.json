@@ -179,7 +179,7 @@
             "description": "OK"
           }
         },
-        "summary": "Create a campaign; it starts as PENDING until an administrator approves it",
+        "summary": "Create a campaign for yourself; it starts as PENDING until an administrator approves it",
         "tags": [
           "Campaigns"
         ]
@@ -203,6 +203,7 @@
             "description": "OK"
           }
         },
+        "security": [],
         "summary": "List campaigns that are open for donations",
         "tags": [
           "Campaigns"
@@ -238,7 +239,7 @@
             "description": "OK"
           }
         },
-        "summary": "List the campaigns of a beneficiary",
+        "summary": "List your own campaigns (administrators: any beneficiary)",
         "tags": [
           "Campaigns"
         ]
@@ -262,6 +263,7 @@
             "description": "OK"
           }
         },
+        "security": [],
         "summary": "List campaigns that reached their goal",
         "tags": [
           "Campaigns"
@@ -294,7 +296,7 @@
             "description": "OK"
           }
         },
-        "summary": "Read a campaign document record",
+        "summary": "Read a document record of your own campaign",
         "tags": [
           "Campaigns"
         ]
@@ -318,7 +320,7 @@
             "description": "OK"
           }
         },
-        "summary": "List campaigns waiting for approval",
+        "summary": "List campaigns waiting for approval (administrators)",
         "tags": [
           "Campaigns"
         ]
@@ -343,7 +345,7 @@
             "description": "OK"
           }
         },
-        "summary": "Delete a campaign",
+        "summary": "Delete a campaign (administrators)",
         "tags": [
           "Campaigns"
         ]
@@ -373,42 +375,8 @@
             "description": "OK"
           }
         },
-        "summary": "Read a campaign",
-        "tags": [
-          "Campaigns"
-        ]
-      }
-    },
-    "/api/campaigns/{id}/add-funds": {
-      "put": {
-        "operationId": "addFunds",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "amount",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "format": "double",
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "summary": "Add a donated amount to the campaign total (called by the donation service)",
+        "security": [],
+        "summary": "Read a campaign. Its documents are listed only for its owner and administrators",
         "tags": [
           "Campaigns"
         ]
@@ -467,7 +435,7 @@
             "description": "OK"
           }
         },
-        "summary": "Attach a document to a campaign",
+        "summary": "Attach a document to your own campaign",
         "tags": [
           "Campaigns"
         ]
@@ -507,7 +475,7 @@
             "description": "OK"
           }
         },
-        "summary": "Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED",
+        "summary": "Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED (administrators)",
         "tags": [
           "Campaigns"
         ]

@@ -38,23 +38,26 @@ class SchemaMigrationIT extends IntegrationTestBase {
 
     @Test
     void aDonationCanBeStoredAndFoundByDonorAndCampaign() {
+        long donorId = newId();
+        long campaignId = newId();
         Donation saved = donations.save(Donation.builder()
-                .amount(250.0).donorId(11L).campaignId(22L).isAnonymous(true)
+                .amount(250.0).donorId(donorId).campaignId(campaignId).isAnonymous(true)
                 .transactionId("test-txn-1").paymentMethod("TEST").status(Donation.Status.SUCCESS).build());
 
         assertThat(saved.getDonatedAt()).isNotNull();
-        assertThat(donations.findByDonorId(11L)).extracting(Donation::getId).contains(saved.getId());
-        assertThat(donations.findByCampaignId(22L)).extracting(Donation::getId).contains(saved.getId());
+        assertThat(donations.findByDonorId(donorId)).extracting(Donation::getId).containsExactly(saved.getId());
+        assertThat(donations.findByCampaignId(campaignId)).extracting(Donation::getId).containsExactly(saved.getId());
     }
 
     @Test
     void aNewPayoutStartsPending() {
-        Payout saved = payouts.save(Payout.builder().beneficiaryId(33L).amount(1000.0).build());
+        long beneficiaryId = newId();
+        Payout saved = payouts.save(Payout.builder().beneficiaryId(beneficiaryId).amount(1000.0).build());
 
         Payout found = payouts.findById(saved.getId()).orElseThrow();
         assertThat(found.getStatus()).isEqualTo(Payout.Status.PENDING);
         assertThat(found.getCreatedAt()).isNotNull();
-        assertThat(payouts.findByBeneficiaryId(33L)).hasSize(1);
+        assertThat(payouts.findByBeneficiaryId(beneficiaryId)).hasSize(1);
     }
 
     @Test

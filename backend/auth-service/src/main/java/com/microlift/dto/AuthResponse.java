@@ -11,7 +11,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class AuthResponse {
     private Long id;
+    /** The access token. Send it as {@code Authorization: Bearer <token>}. */
     private String token;
+    /** Seconds until the access token expires. */
+    private long expiresIn;
     private String email;
     private String fullName;
     private String role;

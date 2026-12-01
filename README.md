@@ -301,6 +301,7 @@ On Windows use `mvnw.cmd` in place of `./mvnw`.
   service. Add a new `V<n>__description.sql`; never edit one that has been merged.
 - Shared behaviour (error format, validation, API docs) lives in `backend/microlift-common`.
 - API specifications are in [docs/api](docs/api/).
+- Who may call each endpoint is in [docs/security/access-rules.md](docs/security/access-rules.md).
 
 ### Frontend in development mode
 ```bash

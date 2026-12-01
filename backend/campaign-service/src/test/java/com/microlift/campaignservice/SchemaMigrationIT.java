@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.microlift.campaignservice.entity.Campaign;
 import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.repository.CampaignRepository;
-import com.microlift.campaignservice.support.IntegrationTest;
+import com.microlift.campaignservice.support.IntegrationTestBase;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,8 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * The application only starts if Flyway builds the schema from nothing and Hibernate then
  * accepts it ({@code ddl-auto=validate}), so a loaded context is the main assertion here.
  */
-@IntegrationTest
-class SchemaMigrationIT {
+class SchemaMigrationIT extends IntegrationTestBase {
 
     @Autowired
     private CampaignRepository campaigns;
@@ -71,6 +70,6 @@ class SchemaMigrationIT {
         return Campaign.builder()
                 .title(title).description("Test campaign").category(Campaign.Category.EDUCATION)
                 .goalAmount(40000.0).location("Pune").endDate(LocalDate.now().plusDays(30))
-                .beneficiaryId(7L).build();
+                .beneficiaryId(newUserId()).build();
     }
 }

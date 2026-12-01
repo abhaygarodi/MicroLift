@@ -1,0 +1,101 @@
+package com.microlift.donationservice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.microlift.common.security.TestTokens;
+import com.microlift.donationservice.support.IntegrationTestBase;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+/**
+ * Who may call what in the donation service. Each endpoint is called as nobody, as the
+ * donor the request is about, as a different donor, as the beneficiary the payouts belong
+ * to and as an administrator.
+ */
+class AccessRulesIT extends IntegrationTestBase {
+
+    private long donorId;
+    private long beneficiaryId;
+    private Map<String, String> callers;
+
+    @BeforeEach
+    void people() {
+        donorId = newId();
+        beneficiaryId = newId();
+        callers = new LinkedHashMap<>();
+        callers.put("anonymous", null);
+        callers.put("donor", donor(donorId));
+        callers.put("other donor", donor(newId()));
+        callers.put("beneficiary", TestTokens.token(beneficiaryId, "BENEFICIARY"));
+        callers.put("admin", ADMIN);
+    }
+
+    @Test
+    void everyEndpointAnswersEachKindOfCallerAsDesigned() {
+        long campaignId = newId();
+        Object pendingPayout = post("/api/payouts/request?beneficiaryId=" + beneficiaryId + "&amount=10", null, ADMIN)
+                .getBody().get("id");
+        SoftAssertions rules = new SoftAssertions();
+
+        //                                                              anonymous donor other-donor beneficiary admin
+        expect(rules, "POST /api/donations/create-payment-intent",
+                c -> post("/api/donations/create-payment-intent", Map.of("amount", 10), c), 401, 200, 200, 200, 200);
+        expect(rules, "POST /api/donations/verify (for the donor)",
+                c -> post("/api/donations/verify", donation(donorId, campaignId, 10, false, "pay_rule"), c),
+                401, 200, 403, 403, 403);
+        expect(rules, "GET  /api/donations/donor/{donor}",
+                c -> getList("/api/donations/donor/" + donorId, c), 401, 200, 403, 403, 200);
+        expect(rules, "GET  /api/donations/campaign/{id}",
+                c -> getList("/api/donations/campaign/" + campaignId, c), 401, 200, 200, 200, 200);
+        expect(rules, "POST /api/payouts/request",
+                c -> post("/api/payouts/request?beneficiaryId=" + beneficiaryId + "&amount=10", null, c),
+                401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/payouts/beneficiary/{beneficiary}",
+                c -> getList("/api/payouts/beneficiary/" + beneficiaryId, c), 401, 403, 403, 200, 200);
+        expect(rules, "GET  /api/payouts", c -> getList("/api/payouts", c), 401, 403, 403, 403, 200);
+        expect(rules, "PUT  /api/payouts/{id}/approve",
+                c -> put("/api/payouts/" + pendingPayout + "/approve", c), 401, 403, 403, 403, 200);
+
+        rules.assertAll();
+    }
+
+    @Test
+    void aDonationCannotBeRecordedInSomeoneElsesName() {
+        long victim = newId();
+        long campaignId = newId();
+
+        ResponseEntity<Map<String, Object>> response = post("/api/donations/verify",
+                donation(victim, campaignId, 999, false, "pay_forged"), callers.get("other donor"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(CAMPAIGN_SERVICE.callsFor(campaignId)).isEmpty();
+        assertThat(getList("/api/donations/donor/" + victim, ADMIN).getBody()).isEmpty();
+    }
+
+    @Test
+    void tokensThatAreExpiredForgedOrFromAnotherIssuerAreRefused() {
+        for (String bad : List.of(TestTokens.expiredToken(1, "ADMIN"), TestTokens.forgedToken(1, "ADMIN"),
+                TestTokens.tokenFromAnotherIssuer(1, "ADMIN"), "not-a-token")) {
+            assertThat(getList("/api/payouts", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+    }
+
+    private interface Call {
+        ResponseEntity<?> as(String token);
+    }
+
+    private void expect(SoftAssertions rules, String endpoint, Call call, int... expected) {
+        int index = 0;
+        for (Map.Entry<String, String> caller : callers.entrySet()) {
+            rules.assertThat(call.as(caller.getValue()).getStatusCode().value())
+                    .as("%s as %s", endpoint, caller.getKey())
+                    .isEqualTo(expected[index++]);
+        }
+    }
+}

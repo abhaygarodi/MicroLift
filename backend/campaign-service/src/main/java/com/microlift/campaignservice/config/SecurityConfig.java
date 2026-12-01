@@ -1,0 +1,34 @@
+package com.microlift.campaignservice.config;
+
+import com.microlift.common.security.CurrentUser;
+import com.microlift.common.security.ServiceSecurity;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+
+/**
+ * Who may call what in the campaign service. Rules are checked top to bottom; anything not
+ * listed needs a valid token. Ownership (a beneficiary acting on their own campaign) is
+ * checked in the controller, where the campaign is known.
+ */
+@Configuration
+public class SecurityConfig {
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ServiceSecurity security) throws Exception {
+        return security.build(http, auth -> auth
+                // Browsing is public: the list of open and funded campaigns and a single campaign.
+                .requestMatchers(HttpMethod.GET,
+                        "/api/campaigns/active", "/api/campaigns/completed", "/api/campaigns/{id:\\d+}").permitAll()
+
+                .requestMatchers(HttpMethod.GET, "/api/campaigns/pending").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.POST, "/api/campaigns/*/verify").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.DELETE, "/api/campaigns/*").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.POST, "/api/campaigns")
+                        .hasAnyRole(CurrentUser.BENEFICIARY, CurrentUser.ADMIN)
+
+                .anyRequest().authenticated());
+    }
+}

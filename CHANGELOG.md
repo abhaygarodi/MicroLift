@@ -7,6 +7,24 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- Every service now checks the caller. Campaign, donation and media endpoints, which
+  accepted any request, require a valid access token and enforce roles and ownership.
+  See `docs/security/access-rules.md`.
+- Access tokens are RS256 JWTs signed with a private key that only the auth service holds
+  (`JWT_PRIVATE_KEY`); other services verify them with its published public key. Tokens
+  carry the user ID, roles and KYC status, and no longer the email. The shared HMAC secret
+  (`JWT_SECRET`) and the jjwt library are gone.
+- The gateway refuses any request without a valid token except a short list of public
+  paths, and answers CORS itself for the web app's address only.
+- Users can act only on their own campaigns, donations, payouts and KYC. Campaign approval,
+  deletion and payouts are for administrators.
+- The funds update between services moved to `/internal/campaigns/{id}/funds`, which the
+  gateway does not route. `PUT /api/campaigns/{id}/add-funds` is removed.
+- Anonymous donors stay hidden from everyone but themselves and administrators;
+  verification documents and unapproved campaigns are hidden from the public; another
+  user's profile shows the name only.
+- Login gives the same answer, in the same time, for a wrong password and an unknown email.
+- Uploading a new KYC document resets the account to unverified until it is reviewed.
 - User responses no longer contain the password hash or security internals.
 - Removed `POST /api/donations`, which recorded a successful donation with no payment.
 - Uploaded files are stored under generated names; file names can no longer escape the
@@ -22,6 +40,9 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Access-rule tests: each service is called on every endpoint as an anonymous caller, a
+  donor, the owner, another user and an administrator, and as holders of expired, forged
+  and foreign tokens. Gateway security tests cover public paths, token checks and CORS.
 - Checkstyle runs in every build and fails it on a violation (`backend/config/checkstyle`).
 - OpenAPI specifications committed under `docs/api`.
 - `microlift-common` module shared by the servlet services: one error format (RFC 9457

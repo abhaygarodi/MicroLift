@@ -160,7 +160,7 @@
             "description": "OK"
           }
         },
-        "summary": "List the donations received by a campaign",
+        "summary": "List the donations a campaign received; anonymous donors stay hidden",
         "tags": [
           "Donations"
         ]
@@ -227,7 +227,7 @@
             "description": "OK"
           }
         },
-        "summary": "List the donations made by a donor",
+        "summary": "List your own donations (administrators: any donor)",
         "tags": [
           "Donations"
         ]
@@ -258,7 +258,7 @@
             "description": "OK"
           }
         },
-        "summary": "Confirm a payment and record the donation",
+        "summary": "Confirm a payment and record the donation as your own",
         "tags": [
           "Donations"
         ]
@@ -282,7 +282,7 @@
             "description": "OK"
           }
         },
-        "summary": "List all payouts",
+        "summary": "List all payouts (administrators)",
         "tags": [
           "Payouts"
         ]
@@ -317,7 +317,7 @@
             "description": "OK"
           }
         },
-        "summary": "List the payouts of a beneficiary",
+        "summary": "List your own payouts (administrators: any beneficiary)",
         "tags": [
           "Payouts"
         ]
@@ -360,7 +360,7 @@
             "description": "OK"
           }
         },
-        "summary": "Request a payout for a beneficiary",
+        "summary": "Request a payout for a beneficiary (administrators)",
         "tags": [
           "Payouts"
         ]
@@ -392,7 +392,7 @@
             "description": "OK"
           }
         },
-        "summary": "Approve a pending payout",
+        "summary": "Approve a pending payout (administrators)",
         "tags": [
           "Payouts"
         ]

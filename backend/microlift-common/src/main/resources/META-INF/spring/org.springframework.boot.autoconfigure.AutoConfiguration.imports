@@ -1,1 +1,2 @@
 com.microlift.common.MicroliftCommonAutoConfiguration
+com.microlift.common.security.MicroliftSecurityAutoConfiguration

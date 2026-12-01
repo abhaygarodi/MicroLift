@@ -2,6 +2,7 @@ package com.microlift.service;
 
 import com.microlift.common.error.ConflictException;
 import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.security.CurrentUser;
 import com.microlift.dto.AuthResponse;
 import com.microlift.dto.LoginRequest;
 import com.microlift.dto.RegisterRequest;
@@ -9,7 +10,7 @@ import com.microlift.dto.UserResponse;
 import com.microlift.entity.KycStatus;
 import com.microlift.entity.User;
 import com.microlift.repository.UserRepository;
-import com.microlift.securityconfig.JwtService;
+import com.microlift.security.TokenService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.MalformedURLException;
@@ -24,10 +25,10 @@ import java.util.UUID;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -41,15 +42,15 @@ public class AuthServiceImpl implements AuthService {
 
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
-    private final AuthenticationManager authenticationManager;
+    private final TokenService tokenService;
+    /** Compared against when the email is unknown, so both failures take the same time. */
+    private final String unknownUserHash;
 
-    public AuthServiceImpl(UserRepository repository, PasswordEncoder passwordEncoder, JwtService jwtService,
-            AuthenticationManager authenticationManager) {
+    public AuthServiceImpl(UserRepository repository, PasswordEncoder passwordEncoder, TokenService tokenService) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
-        this.authenticationManager = authenticationManager;
+        this.tokenService = tokenService;
+        this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     @Override
@@ -62,28 +63,28 @@ public class AuthServiceImpl implements AuthService {
         if (repository.existsByEmail(request.getEmail())) {
             throw new ConflictException("An account with this email already exists");
         }
-        var user = User.builder().fullName(request.getFullName()).email(request.getEmail())
+        User user = repository.save(User.builder().fullName(request.getFullName()).email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword())).phoneNumber(request.getPhoneNumber())
-                .role(role).build();
-        repository.save(user);
-        return authenticate(new LoginRequest(request.getEmail(), request.getPassword()));
+                .role(role).build());
+        return signedIn(user);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public AuthResponse authenticate(LoginRequest request) {
-        // Throws an AuthenticationException (answered with 401) when the credentials are wrong.
-        authenticationManager
-                .authenticate(new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
-        var user = findByEmail(request.getEmail());
-        var jwtToken = jwtService.generateToken(user);
-        return AuthResponse.builder().id(user.getId()).token(jwtToken).email(user.getEmail())
-                .fullName(user.getFullName())
-                .role(user.getRole().name()).isVerified(user.isVerified()).kycStatus(user.getKycStatus()).build();
+        User user = repository.findByEmail(request.getEmail()).orElse(null);
+        String storedHash = user == null ? unknownUserHash : user.getPassword();
+        boolean passwordMatches = passwordEncoder.matches(request.getPassword(), storedHash);
+        if (user == null || !passwordMatches) {
+            // One answer for both cases, so a caller cannot learn which emails have accounts.
+            throw new BadCredentialsException("Invalid email or password");
+        }
+        return signedIn(user);
     }
 
     @Override
-    public void uploadKyc(String email, MultipartFile file) {
-        var user = findByEmail(email);
+    public void uploadKyc(CurrentUser caller, String email, MultipartFile file) {
+        User user = accountOwnedBy(caller, email);
         // The stored name is generated: the name sent by the client is never used as a path.
         String storedName = UUID.randomUUID() + "." + allowedExtension(file);
         try (InputStream in = file.getInputStream()) {
@@ -95,21 +96,24 @@ public class AuthServiceImpl implements AuthService {
         }
         user.setKycDocumentUrl(UPLOAD_DIR + "/" + storedName);
         user.setKycStatus(KycStatus.PENDING.name());
+        user.setVerified(false);
         repository.save(user);
     }
 
     @Override
-    public void updateKycUrl(String email, String kycUrl) {
-        var user = findByEmail(email);
+    public void updateKycUrl(CurrentUser caller, String email, String kycUrl) {
+        User user = accountOwnedBy(caller, email);
         user.setKycDocumentUrl(kycUrl);
         user.setKycStatus(KycStatus.PENDING.name());
+        // A new document has not been reviewed yet, whatever the old one was.
+        user.setVerified(false);
         repository.save(user);
     }
 
     @Override
     public void verifyUser(Long userId, String status) {
         KycStatus kycStatus = KycStatus.parse(status);
-        var user = findById(userId);
+        User user = findById(userId);
         user.setKycStatus(kycStatus.name());
         user.setVerified(kycStatus == KycStatus.VERIFIED);
         repository.save(user);
@@ -117,8 +121,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(readOnly = true)
-    public UserResponse getUserById(Long userId) {
-        return UserResponse.from(findById(userId));
+    public UserResponse getUser(CurrentUser caller, Long userId) {
+        User user = findById(userId);
+        return caller.isAdmin() || caller.is(userId) ? UserResponse.from(user) : UserResponse.publicView(user);
     }
 
     @Override
@@ -151,12 +156,31 @@ public class AuthServiceImpl implements AuthService {
         repository.deleteById(userId);
     }
 
-    private User findById(Long userId) {
-        return repository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    private AuthResponse signedIn(User user) {
+        TokenService.IssuedToken token = tokenService.issue(user);
+        return AuthResponse.builder().id(user.getId()).token(token.value()).expiresIn(token.expiresInSeconds())
+                .email(user.getEmail()).fullName(user.getFullName())
+                .role(user.getRole().name()).isVerified(user.isVerified()).kycStatus(user.getKycStatus()).build();
     }
 
-    private User findByEmail(String email) {
-        return repository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    /**
+     * Finds the account a KYC request is about. Administrators may name any account. Anyone
+     * else may only name their own, and gets the same refusal whether or not the other
+     * email exists.
+     */
+    private User accountOwnedBy(CurrentUser caller, String email) {
+        if (caller.isAdmin()) {
+            return repository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        }
+        User own = findById(caller.id());
+        if (email == null || !own.getEmail().equalsIgnoreCase(email.trim())) {
+            throw new AccessDeniedException("You can only change your own KYC documents.");
+        }
+        return own;
+    }
+
+    private User findById(Long userId) {
+        return repository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     private static Path uploadDirectory() {

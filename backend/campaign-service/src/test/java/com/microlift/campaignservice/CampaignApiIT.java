@@ -2,49 +2,26 @@ package com.microlift.campaignservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.microlift.campaignservice.support.IntegrationTest;
+import com.microlift.campaignservice.support.IntegrationTestBase;
+import com.microlift.common.security.TestTokens;
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.RestClient;
 
 /** Calls the running campaign service over HTTP, the way the gateway does. */
-@IntegrationTest
-class CampaignApiIT {
-
-    private static final ParameterizedTypeReference<Map<String, Object>> JSON = new ParameterizedTypeReference<>() {
-    };
-    private static final ParameterizedTypeReference<List<Map<String, Object>>> JSON_LIST =
-            new ParameterizedTypeReference<>() {
-            };
-
-    @Value("${local.server.port}")
-    private int port;
-
-    private RestClient http;
-
-    @BeforeEach
-    void client() {
-        // Error statuses are returned, not thrown, so tests can assert on them.
-        http = RestClient.builder().baseUrl("http://localhost:" + port)
-                .defaultStatusHandler(status -> true, (request, response) -> { })
-                .build();
-    }
+class CampaignApiIT extends IntegrationTestBase {
 
     @Test
-    void aCampaignIsCreatedPendingAndListsItsDocuments() {
-        Map<String, Object> request = validCampaign("Books for class 10");
+    void aCampaignIsCreatedPendingAndItsOwnerSeesItsDocuments() {
+        long owner = newUserId();
+        Map<String, Object> request = validCampaign("Books for class 10", owner);
         request.put("documentUrls", List.of("http://localhost/files/fee-letter.pdf"));
 
-        ResponseEntity<Map<String, Object>> created = post("/api/campaigns", request);
+        ResponseEntity<Map<String, Object>> created = post("/api/campaigns", request, beneficiary(owner));
 
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(created.getBody())
@@ -60,12 +37,31 @@ class CampaignApiIT {
     }
 
     @Test
+    void verificationDocumentsAreNeverShownToThePublic() {
+        long owner = newUserId();
+        Map<String, Object> request = validCampaign("Private papers", owner);
+        request.put("documentUrls", List.of("http://localhost/files/id-card.pdf"));
+        Object id = post("/api/campaigns", request, beneficiary(owner)).getBody().get("id");
+        post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
+
+        assertThat(documentsOf(get("/api/campaigns/" + id, null))).isEmpty();
+        assertThat(documentsOf(get("/api/campaigns/" + id, TestTokens.token(newUserId(), "DONOR")))).isEmpty();
+        assertThat(documentsOf(get("/api/campaigns/" + id, beneficiary(owner)))).hasSize(1);
+        assertThat(documentsOf(get("/api/campaigns/" + id, ADMIN))).hasSize(1);
+        assertThat(getList("/api/campaigns/active", null).getBody())
+                .filteredOn(campaign -> id.equals(campaign.get("id")))
+                .singleElement()
+                .satisfies(campaign -> assertThat((List<?>) campaign.get("documents")).isEmpty());
+    }
+
+    @Test
     void anInvalidCampaignIsRejectedFieldByField() {
-        Map<String, Object> request = validCampaign("");
+        long owner = newUserId();
+        Map<String, Object> request = validCampaign("", owner);
         request.put("goalAmount", -100);
         request.put("endDate", LocalDate.now().minusDays(1).toString());
 
-        ResponseEntity<Map<String, Object>> response = post("/api/campaigns", request);
+        ResponseEntity<Map<String, Object>> response = post("/api/campaigns", request, beneficiary(owner));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
@@ -77,15 +73,16 @@ class CampaignApiIT {
 
     @Test
     void anUnknownCategoryIsABadRequest() {
-        Map<String, Object> request = validCampaign("Bad category");
+        long owner = newUserId();
+        Map<String, Object> request = validCampaign("Bad category", owner);
         request.put("category", "LOTTERY");
 
-        assertThat(post("/api/campaigns", request).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post("/api/campaigns", request, beneficiary(owner)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void aMissingCampaignIsNotFound() {
-        ResponseEntity<Map<String, Object>> response = http.get().uri("/api/campaigns/999999").retrieve().toEntity(JSON);
+        ResponseEntity<Map<String, Object>> response = get("/api/campaigns/999999", null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).containsEntry("detail", "Campaign not found");
@@ -93,100 +90,78 @@ class CampaignApiIT {
 
     @Test
     void approvalMovesACampaignFromPendingToThePublicList() {
-        Object id = post("/api/campaigns", validCampaign("Dialysis for Ramesh")).getBody().get("id");
+        Object id = createCampaign("Dialysis for Ramesh", newUserId());
 
-        assertThat(idsIn("/api/campaigns/pending")).contains(id);
-        assertThat(idsIn("/api/campaigns/active")).doesNotContain(id);
+        assertThat(idsIn("/api/campaigns/pending", ADMIN)).contains(id);
+        assertThat(idsIn("/api/campaigns/active", null)).doesNotContain(id);
+        assertThat(get("/api/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
-        assertThat(post("/api/campaigns/" + id + "/verify?status=PUBLISHED", null).getStatusCode())
+        assertThat(post("/api/campaigns/" + id + "/verify?status=PUBLISHED", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null).getBody())
+        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getBody())
                 .containsEntry("status", "ACTIVE");
 
-        assertThat(idsIn("/api/campaigns/active")).contains(id);
-        assertThat(idsIn("/api/campaigns/pending")).doesNotContain(id);
+        assertThat(idsIn("/api/campaigns/active", null)).contains(id);
+        assertThat(idsIn("/api/campaigns/pending", ADMIN)).doesNotContain(id);
+        assertThat(get("/api/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
     void fundsAddUpAndReachingTheGoalCompletesTheCampaign() {
-        Map<String, Object> request = validCampaign("Laptop for Farhan");
+        long owner = newUserId();
+        Map<String, Object> request = validCampaign("Laptop for Farhan", owner);
         request.put("goalAmount", 1000);
-        Object id = post("/api/campaigns", request).getBody().get("id");
-        post("/api/campaigns/" + id + "/verify?status=ACTIVE", null);
+        Object id = post("/api/campaigns", request, beneficiary(owner)).getBody().get("id");
+        post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
+        String donor = TestTokens.token(newUserId(), "DONOR");
 
-        assertThat(addFunds(id, "-50")).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(addFunds(id, "400")).isEqualTo(HttpStatus.OK);
-        assertThat(campaign(id)).containsEntry("raisedAmount", 400.0).containsEntry("status", "ACTIVE");
+        assertThat(addFunds(id, "-50", donor)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(addFunds(id, "400", donor)).isEqualTo(HttpStatus.OK);
+        assertThat(get("/api/campaigns/" + id, null).getBody())
+                .containsEntry("raisedAmount", 400.0).containsEntry("status", "ACTIVE");
 
-        assertThat(addFunds(id, "600")).isEqualTo(HttpStatus.OK);
-        assertThat(campaign(id)).containsEntry("raisedAmount", 1000.0).containsEntry("status", "COMPLETED");
-        assertThat(idsIn("/api/campaigns/completed")).contains(id);
+        assertThat(addFunds(id, "600", donor)).isEqualTo(HttpStatus.OK);
+        assertThat(get("/api/campaigns/" + id, null).getBody())
+                .containsEntry("raisedAmount", 1000.0).containsEntry("status", "COMPLETED");
+        assertThat(idsIn("/api/campaigns/completed", null)).contains(id);
+        assertThat(addFunds(999999, "10", donor)).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
     void aCampaignCanBeDeletedOnce() {
-        Object id = post("/api/campaigns", validCampaign("To be removed")).getBody().get("id");
+        Object id = createCampaign("To be removed", newUserId());
 
-        assertThat(delete("/api/campaigns/" + id)).isEqualTo(HttpStatus.OK);
-        assertThat(delete("/api/campaigns/" + id)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(delete("/api/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(delete("/api/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
-    void campaignsOfABeneficiaryAreListed() {
-        Map<String, Object> request = validCampaign("Mine");
-        request.put("beneficiaryId", 4242);
-        Object id = post("/api/campaigns", request).getBody().get("id");
+    void campaignsOfABeneficiaryAreListedForThem() {
+        long owner = newUserId();
+        Object id = createCampaign("Mine", owner);
 
-        assertThat(idsIn("/api/campaigns/beneficiary/4242")).containsExactly(id);
+        assertThat(idsIn("/api/campaigns/beneficiary/" + owner, beneficiary(owner))).containsExactly(id);
     }
 
     @Test
-    void removedAndUndocumentedEndpointsAreGone() {
-        assertThat(post("/api/campaigns/fix-legacy-images", null).getStatusCode().is4xxClientError()).isTrue();
+    void theDocumentationListsThePublicApiAndNotTheInternalOne() {
+        ResponseEntity<Map<String, Object>> docs = get("/v3/api-docs", null);
 
-        ResponseEntity<Map<String, Object>> docs = http.get().uri("/v3/api-docs").retrieve().toEntity(JSON);
         assertThat(docs.getStatusCode()).isEqualTo(HttpStatus.OK);
         @SuppressWarnings("unchecked")
         Map<String, Object> paths = (Map<String, Object>) docs.getBody().get("paths");
         assertThat(paths).containsKeys("/api/campaigns", "/api/campaigns/active", "/api/campaigns/{id}/verify")
-                .doesNotContainKeys("/api/campaigns/all", "/api/campaigns/fix-legacy-images");
+                .doesNotContainKeys("/api/campaigns/all", "/api/campaigns/fix-legacy-images",
+                        "/api/campaigns/{id}/add-funds", "/internal/campaigns/{id}/funds");
     }
 
-    private static Map<String, Object> validCampaign(String title) {
-        Map<String, Object> request = new HashMap<>();
-        request.put("title", title);
-        request.put("description", "Created by an integration test.");
-        request.put("category", "EDUCATION");
-        request.put("goalAmount", 40000);
-        request.put("location", "Pune");
-        request.put("endDate", LocalDate.now().plusDays(30).toString());
-        request.put("beneficiaryId", 7);
-        return request;
+    private HttpStatus addFunds(Object id, String amount, String token) {
+        return HttpStatus.valueOf(put("/internal/campaigns/" + id + "/funds?amount=" + amount, token)
+                .getStatusCode().value());
     }
 
-    private ResponseEntity<Map<String, Object>> post(String path, Object body) {
-        RestClient.RequestBodySpec request = http.post().uri(path).contentType(MediaType.APPLICATION_JSON);
-        if (body != null) {
-            request.body(body);
-        }
-        return request.retrieve().toEntity(JSON);
-    }
-
-    private Map<String, Object> campaign(Object id) {
-        return http.get().uri("/api/campaigns/" + id).retrieve().toEntity(JSON).getBody();
-    }
-
-    private List<Object> idsIn(String path) {
-        return http.get().uri(path).retrieve().toEntity(JSON_LIST).getBody().stream()
-                .map(campaign -> campaign.get("id")).toList();
-    }
-
-    private HttpStatus addFunds(Object id, String amount) {
-        return HttpStatus.valueOf(http.put().uri("/api/campaigns/" + id + "/add-funds?amount=" + amount)
-                .retrieve().toBodilessEntity().getStatusCode().value());
-    }
-
-    private HttpStatus delete(String path) {
-        return HttpStatus.valueOf(http.delete().uri(path).retrieve().toBodilessEntity().getStatusCode().value());
+    @SuppressWarnings("unchecked")
+    private static List<Object> documentsOf(ResponseEntity<Map<String, Object>> campaign) {
+        return (List<Object>) campaign.getBody().get("documents");
     }
 }

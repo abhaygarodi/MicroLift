@@ -1,5 +1,6 @@
 package com.microlift.service;
 
+import com.microlift.common.security.CurrentUser;
 import com.microlift.dto.AuthResponse;
 import com.microlift.dto.LoginRequest;
 import com.microlift.dto.RegisterRequest;
@@ -14,13 +15,16 @@ public interface AuthService {
 
     AuthResponse authenticate(LoginRequest request);
 
-    void uploadKyc(String email, MultipartFile file);
+    /** Stores a KYC document for the account with this email; only its owner or an administrator may. */
+    void uploadKyc(CurrentUser caller, String email, MultipartFile file);
 
-    void updateKycUrl(String email, String kycUrl);
+    /** Records an uploaded KYC document for the account with this email; only its owner or an administrator may. */
+    void updateKycUrl(CurrentUser caller, String email, String kycUrl);
 
     void verifyUser(Long userId, String status);
 
-    UserResponse getUserById(Long userId);
+    /** The full profile for the user themself or an administrator; otherwise the name only. */
+    UserResponse getUser(CurrentUser caller, Long userId);
 
     Resource loadKycFile(String fileName);
 

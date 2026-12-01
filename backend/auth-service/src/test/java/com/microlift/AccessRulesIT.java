@@ -1,0 +1,118 @@
+package com.microlift;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.microlift.common.security.TestTokens;
+import com.microlift.entity.User;
+import com.microlift.support.IntegrationTestBase;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+/**
+ * Who may call what in the auth service. Each endpoint is called as nobody, as a donor, as
+ * the beneficiary the request is about, as a different beneficiary and as an administrator.
+ */
+class AccessRulesIT extends IntegrationTestBase {
+
+    private User owner;
+    private User otherBeneficiary;
+    private Map<String, String> callers;
+
+    @BeforeEach
+    void people() {
+        owner = user(User.Role.BENEFICIARY);
+        otherBeneficiary = user(User.Role.BENEFICIARY);
+        callers = new LinkedHashMap<>();
+        callers.put("anonymous", null);
+        callers.put("donor", tokenFor(user(User.Role.DONOR)));
+        callers.put("owner", tokenFor(owner));
+        callers.put("other", tokenFor(otherBeneficiary));
+        callers.put("admin", tokenFor(user(User.Role.ADMIN)));
+    }
+
+    @Test
+    void everyEndpointAnswersEachKindOfCallerAsDesigned() {
+        SoftAssertions rules = new SoftAssertions();
+        Map<String, Object> kyc = Map.of("email", owner.getEmail(), "kycUrl", "http://localhost/files/id.pdf");
+
+        //                                                        anonymous donor owner other admin
+        expect(rules, "GET  /api/admin/beneficiaries", c -> getList("/api/admin/beneficiaries", c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/auth/verify-user/{id}",
+                c -> post("/api/auth/verify-user/" + owner.getId() + "?status=PENDING", null, c), 401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/auth/kyc-files/{name}",
+                c -> get("/api/auth/kyc-files/none.pdf", c), 401, 403, 403, 403, 404);
+        expect(rules, "GET  /api/auth/users/{id}",
+                c -> get("/api/auth/users/" + owner.getId(), c), 401, 200, 200, 200, 200);
+        expect(rules, "POST /api/auth/update-kyc",
+                c -> post("/api/auth/update-kyc", kyc, c), 401, 403, 200, 403, 200);
+        expect(rules, "DELETE /api/admin/users/{id}",
+                c -> delete("/api/admin/users/" + otherBeneficiary.getId(), c), 401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/anything-else", c -> get("/api/not-a-real-endpoint", c), 401, 404, 404, 404, 404);
+
+        rules.assertAll();
+    }
+
+    @Test
+    void anotherUsersProfileShowsTheirNameOnly() {
+        Map<String, Object> seenByOther = get("/api/auth/users/" + owner.getId(), callers.get("other")).getBody();
+        Map<String, Object> seenByOwner = get("/api/auth/users/" + owner.getId(), callers.get("owner")).getBody();
+        Map<String, Object> seenByAdmin = get("/api/auth/users/" + owner.getId(), callers.get("admin")).getBody();
+
+        assertThat(seenByOther).containsEntry("fullName", owner.getFullName());
+        assertThat(seenByOther.get("email")).isNull();
+        assertThat(seenByOther.get("username")).isNull();
+        assertThat(seenByOther.get("phoneNumber")).isNull();
+        assertThat(seenByOther.get("kycStatus")).isNull();
+        assertThat(seenByOther.get("kycDocumentUrl")).isNull();
+        assertThat(seenByOwner).containsEntry("email", owner.getEmail());
+        assertThat(seenByAdmin).containsEntry("email", owner.getEmail());
+    }
+
+    @Test
+    void aUserCannotLearnWhetherAnotherEmailExistsThroughKyc() {
+        String donor = callers.get("donor");
+
+        HttpStatus existing = status(post("/api/auth/update-kyc",
+                Map.of("email", owner.getEmail(), "kycUrl", "http://localhost/files/x.pdf"), donor));
+        HttpStatus missing = status(post("/api/auth/update-kyc",
+                Map.of("email", "no-such-user@example.com", "kycUrl", "http://localhost/files/x.pdf"), donor));
+
+        assertThat(existing).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(missing).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void tokensThatAreExpiredForgedOrFromAnotherIssuerAreRefused() {
+        // Signed by a key this service does not hold, so none of them may be accepted.
+        assertThat(status(get("/api/admin/beneficiaries", TestTokens.token(1, "ADMIN")))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(status(get("/api/admin/beneficiaries", TestTokens.expiredToken(1, "ADMIN"))))
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(status(get("/api/admin/beneficiaries", "not-a-token"))).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        ResponseEntity<Map<String, Object>> refused = get("/api/admin/beneficiaries", "not-a-token");
+        assertThat(refused.getHeaders().getFirst("WWW-Authenticate")).startsWith("Bearer");
+        assertThat(refused.getBody()).containsEntry("title", "Unauthorized").containsEntry("status", 401);
+    }
+
+    private interface Call {
+        ResponseEntity<?> as(String token);
+    }
+
+    private void expect(SoftAssertions rules, String endpoint, Call call, int... expected) {
+        int index = 0;
+        for (Map.Entry<String, String> caller : callers.entrySet()) {
+            rules.assertThat(call.as(caller.getValue()).getStatusCode().value())
+                    .as("%s as %s", endpoint, caller.getKey())
+                    .isEqualTo(expected[index++]);
+        }
+    }
+
+    private static HttpStatus status(ResponseEntity<?> response) {
+        return HttpStatus.valueOf(response.getStatusCode().value());
+    }
+}

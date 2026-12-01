@@ -4,8 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.microlift.entity.User;
-import com.microlift.repository.UserRepository;
-import com.microlift.support.IntegrationTest;
+import com.microlift.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -16,11 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * The application only starts if Flyway builds the schema from nothing and Hibernate then
  * accepts it ({@code ddl-auto=validate}), so a loaded context is the main assertion here.
  */
-@IntegrationTest
-class SchemaMigrationIT {
-
-    @Autowired
-    private UserRepository users;
+class SchemaMigrationIT extends IntegrationTestBase {
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -35,19 +30,24 @@ class SchemaMigrationIT {
 
     @Test
     void aUserCanBeStoredAndReadBack() {
-        User saved = users.save(user("store@example.com"));
+        User saved = user(User.Role.DONOR);
 
-        User found = users.findByEmail("store@example.com").orElseThrow();
+        User found = users.findByEmail(saved.getEmail()).orElseThrow();
         assertThat(found.getId()).isEqualTo(saved.getId());
         assertThat(found.getRole()).isEqualTo(User.Role.DONOR);
         assertThat(found.getCreatedAt()).isNotNull();
+        assertThat(found.toString()).doesNotContain(found.getPassword());
     }
 
     @Test
     void theSameEmailCannotBeStoredTwice() {
-        users.saveAndFlush(user("twice@example.com"));
+        User first = user(User.Role.DONOR);
+        User duplicate = new User();
+        duplicate.setEmail(first.getEmail());
+        duplicate.setPassword("encoded-value");
+        duplicate.setRole(User.Role.DONOR);
 
-        assertThatThrownBy(() -> users.saveAndFlush(user("twice@example.com")))
+        assertThatThrownBy(() -> users.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -57,14 +57,5 @@ class SchemaMigrationIT {
                 "INSERT INTO users (email, password, role) VALUES ('root@example.com', 'x', 'ROOT')"))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("ck_users_role");
-    }
-
-    private static User user(String email) {
-        User user = new User();
-        user.setEmail(email);
-        user.setFullName("Test User");
-        user.setPassword("encoded-value");
-        user.setRole(User.Role.DONOR);
-        return user;
     }
 }

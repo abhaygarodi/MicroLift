@@ -21,7 +21,21 @@ public record CampaignResponse(
         List<DocumentResponse> documents,
         LocalDateTime createdAt) {
 
-    public static CampaignResponse from(Campaign campaign) {
+    /** For the beneficiary who owns the campaign and for administrators: includes its documents. */
+    public static CampaignResponse withDocuments(Campaign campaign) {
+        return of(campaign, campaign.getDocuments() == null ? List.of()
+                : campaign.getDocuments().stream().map(DocumentResponse::from).toList());
+    }
+
+    /**
+     * For everyone else. Verification documents are identity and medical papers, so the
+     * public view never lists them.
+     */
+    public static CampaignResponse publicView(Campaign campaign) {
+        return of(campaign, List.of());
+    }
+
+    private static CampaignResponse of(Campaign campaign, List<DocumentResponse> documents) {
         return new CampaignResponse(
                 campaign.getId(),
                 campaign.getTitle(),
@@ -34,8 +48,7 @@ public record CampaignResponse(
                 campaign.getEndDate(),
                 campaign.getStatus() == null ? null : campaign.getStatus().name(),
                 campaign.getBeneficiaryId(),
-                campaign.getDocuments() == null ? List.of()
-                        : campaign.getDocuments().stream().map(DocumentResponse::from).toList(),
+                documents,
                 campaign.getCreatedAt());
     }
 }
