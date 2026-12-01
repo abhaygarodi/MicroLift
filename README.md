@@ -284,6 +284,24 @@ Administrator accounts cannot be created through the registration page. Set
 before the first start; the auth service creates that account once. Afterwards clear both
 values. An existing account is never changed.
 
+### Working on the backend
+All commands run from `backend/` and need only Java 21 (Maven comes from the wrapper).
+Docker must be running for the integration tests, which start MySQL 8.4 in a container.
+
+| Command | What it does |
+|---|---|
+| `./mvnw verify` | Code rules (Checkstyle), unit tests and integration tests for every service |
+| `./mvnw verify -DskipITs` | The same without the integration tests (no Docker needed) |
+| `./mvnw -pl auth-service -am verify` | One service and what it depends on |
+| `./mvnw validate` | Code rules only |
+
+On Windows use `mvnw.cmd` in place of `./mvnw`.
+
+- Database changes are Flyway migrations in `src/main/resources/db/migration` of each
+  service. Add a new `V<n>__description.sql`; never edit one that has been merged.
+- Shared behaviour (error format, validation, API docs) lives in `backend/microlift-common`.
+- API specifications are in [docs/api](docs/api/).
+
 ### Frontend in development mode
 ```bash
 cd frontend

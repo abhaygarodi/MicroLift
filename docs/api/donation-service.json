@@ -1,0 +1,422 @@
+{
+  "components": {
+    "schemas": {
+      "DonationResponse": {
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "anonymous": {
+            "type": "boolean"
+          },
+          "campaignId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "donatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "donorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentMethod": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transactionId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PaymentIntentRequest": {
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "type": "object"
+      },
+      "PayoutResponse": {
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "beneficiaryId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "processedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transactionReference": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VerifyDonationRequest": {
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "type": "number"
+          },
+          "campaignId": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "donorId": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "isAnonymous": {
+            "type": "boolean"
+          },
+          "paymentId": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "campaignId",
+          "donorId"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Errors use RFC 9457 problem details (application/problem+json).",
+    "title": "MicroLift donation-service",
+    "version": "v2"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/donations/campaign/{campaignId}": {
+      "get": {
+        "operationId": "getDonationsByCampaign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaignId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DonationResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List the donations received by a campaign",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/donations/create-payment-intent": {
+      "post": {
+        "operationId": "createPaymentIntent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentIntentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Start a payment and receive its reference",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/donations/donor/{donorId}": {
+      "get": {
+        "operationId": "getDonationsByDonor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "donorId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DonationResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List the donations made by a donor",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/donations/verify": {
+      "post": {
+        "operationId": "verifyDonation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyDonationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Confirm a payment and record the donation",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/payouts": {
+      "get": {
+        "operationId": "getAllPayouts",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List all payouts",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    },
+    "/api/payouts/beneficiary/{beneficiaryId}": {
+      "get": {
+        "operationId": "getPayoutsByBeneficiary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "beneficiaryId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List the payouts of a beneficiary",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    },
+    "/api/payouts/request": {
+      "post": {
+        "operationId": "requestPayout",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "beneficiaryId",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "amount",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Request a payout for a beneficiary",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    },
+    "/api/payouts/{id}/approve": {
+      "put": {
+        "operationId": "approvePayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Approve a pending payout",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "description": "Paying raised money out to beneficiaries",
+      "name": "Payouts"
+    },
+    {
+      "description": "Payments and donation history",
+      "name": "Donations"
+    }
+  ]
+}

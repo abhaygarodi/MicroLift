@@ -1,9 +1,24 @@
 package com.microlift.campaignservice.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -57,10 +72,12 @@ public class Campaign {
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
-        if (raisedAmount == null)
+        if (raisedAmount == null) {
             raisedAmount = 0.0;
-        if (status == null)
+        }
+        if (status == null) {
             status = Status.PENDING;
+        }
     }
 
     public enum Category {

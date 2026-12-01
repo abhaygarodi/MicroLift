@@ -22,6 +22,8 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Checkstyle runs in every build and fails it on a violation (`backend/config/checkstyle`).
+- OpenAPI specifications committed under `docs/api`.
 - `microlift-common` module shared by the servlet services: one error format (RFC 9457
   problem details), input validation and OpenAPI documentation.
 - API documentation: each service publishes `/v3/api-docs`, and the gateway serves one
