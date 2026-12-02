@@ -12,14 +12,20 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 
 /**
  * Starts the real gateway with every service replaced by one stub. The stub also publishes
@@ -32,16 +38,32 @@ class GatewaySecurityIT {
     private static final String WEB_APP = "https://app.microlift.example";
     private static final Backend BACKEND = Backend.start();
 
+    /** A real Redis for the request counters and the cancelled-token list. */
+    @SuppressWarnings("resource")
+    private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
+
+    static {
+        REDIS.start();
+    }
+
     @DynamicPropertySource
     static void everythingPointsAtTheStub(DynamicPropertyRegistry registry) {
         for (String service : List.of("AUTH", "CAMPAIGN", "DONATION", "MEDIA")) {
             registry.add(service + "_SERVICE_URL", BACKEND::baseUrl);
         }
         registry.add("CORS_ALLOWED_ORIGINS", () -> WEB_APP);
+        registry.add("REDIS_HOST", REDIS::getHost);
+        registry.add("REDIS_PORT", () -> REDIS.getMappedPort(6379));
+        // As behind a load balancer: the client address comes from X-Forwarded-For, which
+        // lets each test below appear as a different visitor.
+        registry.add("TRUSTED_PROXY_HOPS", () -> 1);
     }
 
     @Value("${local.server.port}")
     private int port;
+
+    @Autowired
+    private ReactiveStringRedisTemplate redis;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -115,6 +137,56 @@ class GatewaySecurityIT {
     }
 
     @Test
+    void aTokenCancelledAtLogoutIsRefusedWhileOthersStillWork() throws Exception {
+        String cancelled = TestTokens.token(21, "DONOR");
+        String untouched = TestTokens.token(21, "DONOR");
+        redis.opsForValue().set("microlift:denylist:jti:" + TestTokens.idOf(cancelled), "1", Duration.ofMinutes(5)).block();
+
+        HttpResponse<String> refused = send("GET", "/api/donations/donor/21", cancelled);
+
+        assertThat(refused.statusCode()).isEqualTo(401);
+        assertThat(refused.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(
+                header -> assertThat(header).contains("revoked"));
+        assertThat(send("GET", "/api/donations/donor/21", untouched).statusCode()).isEqualTo(200);
+        assertThat(BACKEND.calls).hasSize(1);
+    }
+
+    @Test
+    void everyTokenOfADeletedAccountIsRefused() throws Exception {
+        String ofDeletedUser = TestTokens.token(22, "BENEFICIARY");
+        String ofAnotherUser = TestTokens.token(23, "BENEFICIARY");
+        long now = Instant.now().getEpochSecond();
+        redis.opsForValue().set("microlift:denylist:user:22", String.valueOf(now), Duration.ofMinutes(5)).block();
+        // A cut-off far in the past cancels nothing issued since.
+        redis.opsForValue().set("microlift:denylist:user:23", String.valueOf(now - 3600), Duration.ofMinutes(5)).block();
+
+        assertThat(send("GET", "/api/campaigns/beneficiary/22", ofDeletedUser).statusCode()).isEqualTo(401);
+        assertThat(send("GET", "/api/campaigns/beneficiary/23", ofAnotherUser).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void signInAttemptsFromOneAddressAreLimited() throws Exception {
+        List<Integer> statuses = new ArrayList<>();
+        for (int attempt = 0; attempt < 25; attempt++) {
+            statuses.add(sendFrom("203.0.113.9", "POST", "/api/auth/login").statusCode());
+        }
+
+        // The budget is ten at once, refilled at one per second.
+        assertThat(statuses.subList(0, 10)).containsOnly(200);
+        assertThat(statuses).contains(429);
+        assertThat(statuses.stream().filter(status -> status == 200).count()).isLessThan(20);
+        // A different visitor is not affected, and the general limit is far higher.
+        assertThat(sendFrom("203.0.113.10", "POST", "/api/auth/login").statusCode()).isEqualTo(200);
+        assertThat(sendFrom("203.0.113.9", "GET", "/api/campaigns/active").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void theRefreshEndpointIsPublicButCountedWithSignIn() throws Exception {
+        assertThat(sendFrom("203.0.113.20", "POST", "/api/auth/refresh").statusCode()).isEqualTo(200);
+        assertThat(BACKEND.calls).containsExactly("POST /api/auth/refresh [null]");
+    }
+
+    @Test
     void apiDocumentationOfEachServiceIsReachableThroughTheGateway() throws Exception {
         assertThat(send("GET", "/api-docs/auth", null).statusCode()).isEqualTo(200);
 
@@ -130,6 +202,17 @@ class GatewaySecurityIT {
             request.header("Authorization", "Bearer " + token);
         }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** A request as it arrives through a load balancer that saw the given client address. */
+    private HttpResponse<String> sendFrom(String clientAddress, String method, String path)
+            throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .method(method, "GET".equals(method)
+                        ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString("{}"))
+                .header("Content-Type", "application/json")
+                .header("X-Forwarded-For", clientAddress)
+                .build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> preflight(String origin) throws IOException, InterruptedException {

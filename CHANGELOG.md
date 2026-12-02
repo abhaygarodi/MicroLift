@@ -7,6 +7,14 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- Sessions: sign-in returns a refresh token (stored only as a hash) next to the access
+  token. `POST /api/auth/refresh` rotates it; reusing an old one ends the whole session.
+  `POST /api/auth/logout` cancels the access token at once and ends the session.
+- Cancelled access tokens are listed in Redis and refused by the gateway. Deleting an
+  account cancels all of its tokens.
+- Five failed sign-ins for an email address lock it for 15 minutes (`429`).
+- The gateway rate-limits every route, with a much smaller budget for sign-in,
+  registration and token renewal.
 - Every service now checks the caller. Campaign, donation and media endpoints, which
   accepted any request, require a valid access token and enforce roles and ownership.
   See `docs/security/access-rules.md`.
@@ -40,6 +48,9 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Redis in the local stack (`redis:7-alpine`, no persistence) for cancelled tokens,
+  failed-login counts and request counters.
+- `V2__refresh_tokens.sql` in the auth service.
 - Access-rule tests: each service is called on every endpoint as an anonymous caller, a
   donor, the owner, another user and an administrator, and as holders of expired, forged
   and foreign tokens. Gateway security tests cover public paths, token checks and CORS.

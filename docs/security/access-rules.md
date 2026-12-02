@@ -80,8 +80,34 @@ The gateway does not route these, whoever asks:
 - `/.well-known/jwks.json` on the auth service (its public keys),
 - services by name, and any Actuator endpoint other than health.
 
+## Sessions
+
+| Step | What happens |
+|---|---|
+| Sign in or register | The answer holds an access token (15 minutes) and a refresh token (14 days). |
+| `POST /api/auth/refresh` | The refresh token is exchanged for a new access token and a **new** refresh token. Each refresh token works once. |
+| An old refresh token is used again | After a 20-second grace period (two browser tabs renewing together) this means a copy was stolen: the whole session is ended and both parties must sign in again. |
+| `POST /api/auth/logout` | The access token in use is cancelled at once and the session of the given refresh token is ended. Other devices stay signed in. |
+| An account is deleted | Its sessions end and every access token it holds is cancelled. |
+
+Refresh tokens are 256 random bits, stored only as a SHA-256 hash. Cancelled access tokens
+are listed in Redis until they would have expired, and the gateway refuses them. If Redis
+is unreachable the gateway lets requests through, so a cancelled access token may work for
+up to its remaining lifetime; sessions still end because refresh tokens live in the database.
+
+## Limits on guessing and flooding
+
+| Limit | Default | Setting |
+|---|---|---|
+| Failed sign-ins per email address before a lockout | 5, then locked for 15 minutes (`429`, `Retry-After`) | `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_WINDOW` |
+| Sign-in, registration and renewal requests per client address | 10 at once, refilled at 1 per second | `RATE_LIMIT_LOGIN_BURST`, `RATE_LIMIT_LOGIN_PER_SECOND` |
+| All other requests per signed-in user, or per address for visitors | 40 at once, refilled at 20 per second | `RATE_LIMIT_BURST`, `RATE_LIMIT_PER_SECOND` |
+
+Behind a load balancer set `TRUSTED_PROXY_HOPS=1` on the gateway so the client address is
+read from `X-Forwarded-For`; with the default `0` that header is ignored, because a client
+could put anything in it.
+
 ## Not done yet
 
-Refresh tokens and logout, email verification, password reset, login throttling, rate
-limits at the gateway and an administrator audit log are the remaining parts of the
-identity phase.
+Email verification, password reset and an administrator audit log are the remaining parts
+of the identity phase.

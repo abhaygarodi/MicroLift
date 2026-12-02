@@ -4,6 +4,8 @@ import com.microlift.common.security.CurrentUser;
 import com.microlift.dto.AuthResponse;
 import com.microlift.dto.KycUpdateRequest;
 import com.microlift.dto.LoginRequest;
+import com.microlift.dto.LogoutRequest;
+import com.microlift.dto.RefreshRequest;
 import com.microlift.dto.RegisterRequest;
 import com.microlift.dto.UserResponse;
 import com.microlift.service.AuthService;
@@ -49,6 +51,20 @@ public class AuthController {
     @SecurityRequirements
     public AuthResponse authenticate(@Valid @RequestBody LoginRequest request) {
         return authService.authenticate(request);
+    }
+
+    @PostMapping("/refresh")
+    @Operation(summary = "Exchange a refresh token for a new access token and a new refresh token")
+    @SecurityRequirements
+    public AuthResponse refresh(@Valid @RequestBody RefreshRequest request) {
+        return authService.refresh(request.refreshToken());
+    }
+
+    @PostMapping("/logout")
+    @Operation(summary = "Sign out: cancels the access token in use and the session of the given refresh token")
+    public void logout(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody(required = false) LogoutRequest request) {
+        authService.logout(jwt.getId(), jwt.getExpiresAt(), request == null ? null : request.refreshToken());
     }
 
     @PostMapping(value = "/upload-kyc", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -58,6 +58,15 @@ public final class TestTokens {
         return new JWKSet(TRUSTED_KEY.toPublicJWK()).toString();
     }
 
+    /** The unique ID ({@code jti}) inside a token, which is what a logout cancels. */
+    public static String idOf(String token) {
+        try {
+            return SignedJWT.parse(token).getJWTClaimsSet().getJWTID();
+        } catch (java.text.ParseException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
     /** A valid token for the given user. Roles are plain names such as {@code "ADMIN"}. */
     public static String token(long userId, String... roles) {
         return sign(TRUSTED_KEY, userId, JwtClaims.DEFAULT_ISSUER, Instant.now().plusSeconds(300), roles);

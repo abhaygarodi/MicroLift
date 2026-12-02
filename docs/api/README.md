@@ -34,7 +34,7 @@ Commit the result together with the code change that caused it.
 
 ## Known gaps
 
-Still to come: `/api/v1` versioning and pagination (with the new web app), and refresh
-tokens, logout, email verification and password reset (the rest of the identity phase).
+Still to come: `/api/v1` versioning and pagination (with the new web app), and email
+verification and password reset (the rest of the identity phase).
 
 Who may call each endpoint is listed in [docs/security/access-rules.md](../security/access-rules.md).

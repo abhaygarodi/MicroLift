@@ -10,6 +10,10 @@ import com.microlift.dto.UserResponse;
 import com.microlift.entity.KycStatus;
 import com.microlift.entity.User;
 import com.microlift.repository.UserRepository;
+import com.microlift.security.InvalidRefreshTokenException;
+import com.microlift.security.LoginAttemptService;
+import com.microlift.security.RefreshTokenService;
+import com.microlift.security.TokenDenylist;
 import com.microlift.security.TokenService;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -43,13 +48,20 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final RefreshTokenService refreshTokens;
+    private final TokenDenylist denylist;
+    private final LoginAttemptService loginAttempts;
     /** Compared against when the email is unknown, so both failures take the same time. */
     private final String unknownUserHash;
 
-    public AuthServiceImpl(UserRepository repository, PasswordEncoder passwordEncoder, TokenService tokenService) {
+    public AuthServiceImpl(UserRepository repository, PasswordEncoder passwordEncoder, TokenService tokenService,
+            RefreshTokenService refreshTokens, TokenDenylist denylist, LoginAttemptService loginAttempts) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
+        this.refreshTokens = refreshTokens;
+        this.denylist = denylist;
+        this.loginAttempts = loginAttempts;
         this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -70,16 +82,36 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public AuthResponse authenticate(LoginRequest request) {
+        loginAttempts.requireNotLocked(request.getEmail());
         User user = repository.findByEmail(request.getEmail()).orElse(null);
         String storedHash = user == null ? unknownUserHash : user.getPassword();
         boolean passwordMatches = passwordEncoder.matches(request.getPassword(), storedHash);
         if (user == null || !passwordMatches) {
             // One answer for both cases, so a caller cannot learn which emails have accounts.
+            loginAttempts.recordFailure(request.getEmail());
             throw new BadCredentialsException("Invalid email or password");
         }
+        loginAttempts.recordSuccess(request.getEmail());
         return signedIn(user);
+    }
+
+    @Override
+    @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
+    public AuthResponse refresh(String refreshToken) {
+        RefreshTokenService.Rotation rotation = refreshTokens.rotate(refreshToken);
+        // The account may have been deleted since the token was issued.
+        User user = repository.findById(rotation.userId())
+                .orElseThrow(() -> new InvalidRefreshTokenException("The refresh token is not valid"));
+        return response(user, rotation.newRefreshToken());
+    }
+
+    @Override
+    public void logout(String accessTokenId, Instant accessTokenExpiresAt, String refreshToken) {
+        denylist.revoke(accessTokenId, accessTokenExpiresAt);
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            refreshTokens.revokeFamilyOf(refreshToken);
+        }
     }
 
     @Override
@@ -154,11 +186,19 @@ public class AuthServiceImpl implements AuthService {
             throw new ResourceNotFoundException("User not found");
         }
         repository.deleteById(userId);
+        // Refresh tokens go with the account (database cascade); cancel live access tokens too.
+        denylist.revokeAllFor(userId);
     }
 
+    /** A fresh login: a new access token and the first refresh token of a new session. */
     private AuthResponse signedIn(User user) {
+        return response(user, refreshTokens.issue(user.getId()));
+    }
+
+    private AuthResponse response(User user, String refreshToken) {
         TokenService.IssuedToken token = tokenService.issue(user);
         return AuthResponse.builder().id(user.getId()).token(token.value()).expiresIn(token.expiresInSeconds())
+                .refreshToken(refreshToken).refreshExpiresIn(refreshTokens.lifetimeSeconds())
                 .email(user.getEmail()).fullName(user.getFullName())
                 .role(user.getRole().name()).isVerified(user.isVerified()).kycStatus(user.getKycStatus()).build();
     }

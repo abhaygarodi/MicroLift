@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,8 +19,13 @@ import com.microlift.dto.RegisterRequest;
 import com.microlift.dto.UserResponse;
 import com.microlift.entity.User;
 import com.microlift.repository.UserRepository;
+import com.microlift.security.InvalidRefreshTokenException;
+import com.microlift.security.LoginAttemptService;
+import com.microlift.security.RefreshTokenService;
+import com.microlift.security.TokenDenylist;
 import com.microlift.security.TokenService;
 import java.lang.reflect.RecordComponent;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,14 +54,89 @@ class AuthServiceImplTest {
     @Mock
     private TokenService tokenService;
 
+    @Mock
+    private RefreshTokenService refreshTokens;
+
+    @Mock
+    private TokenDenylist denylist;
+
+    @Mock
+    private LoginAttemptService loginAttempts;
+
     private AuthServiceImpl authService;
 
     @BeforeEach
     void setUp() {
         lenient().when(passwordEncoder.encode(anyString())).thenReturn("encoded-value");
         lenient().when(tokenService.issue(any())).thenReturn(new TokenService.IssuedToken("token", 900));
+        lenient().when(refreshTokens.issue(any())).thenReturn("refresh-token");
+        lenient().when(refreshTokens.lifetimeSeconds()).thenReturn(1_209_600L);
         lenient().when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        authService = new AuthServiceImpl(repository, passwordEncoder, tokenService);
+        authService = new AuthServiceImpl(repository, passwordEncoder, tokenService, refreshTokens, denylist,
+                loginAttempts);
+    }
+
+    @Test
+    void signingInStartsASessionAndCountsFailuresPerAddress() {
+        User stored = user(5L, "dana@example.com", User.Role.DONOR);
+        stored.setPassword("stored-hash");
+        when(repository.findByEmail("dana@example.com")).thenReturn(Optional.of(stored));
+        when(passwordEncoder.matches("right", "stored-hash")).thenReturn(true);
+
+        AuthResponse response = authService.authenticate(new LoginRequest("dana@example.com", "right"));
+
+        assertThat(response.getRefreshToken()).isEqualTo("refresh-token");
+        assertThat(response.getRefreshExpiresIn()).isEqualTo(1_209_600L);
+        verify(loginAttempts).recordSuccess("dana@example.com");
+        verify(refreshTokens).issue(5L);
+
+        assertThatThrownBy(() -> authService.authenticate(new LoginRequest("dana@example.com", "wrong")))
+                .isInstanceOf(BadCredentialsException.class);
+        verify(loginAttempts).recordFailure("dana@example.com");
+        verify(loginAttempts, times(2)).requireNotLocked("dana@example.com");
+    }
+
+    @Test
+    void renewingASessionIssuesANewPairForTheSameUser() {
+        User stored = user(5L, "dana@example.com", User.Role.DONOR);
+        when(refreshTokens.rotate("old")).thenReturn(new RefreshTokenService.Rotation(5L, "new"));
+        when(repository.findById(5L)).thenReturn(Optional.of(stored));
+
+        AuthResponse response = authService.refresh("old");
+
+        assertThat(response.getToken()).isEqualTo("token");
+        assertThat(response.getRefreshToken()).isEqualTo("new");
+        assertThat(response.getId()).isEqualTo(5L);
+    }
+
+    @Test
+    void aSessionOfADeletedAccountCannotBeRenewed() {
+        when(refreshTokens.rotate("old")).thenReturn(new RefreshTokenService.Rotation(5L, "new"));
+        when(repository.findById(5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.refresh("old")).isInstanceOf(InvalidRefreshTokenException.class);
+    }
+
+    @Test
+    void signingOutCancelsTheAccessTokenAndTheSession() {
+        Instant expiresAt = Instant.parse("2026-12-01T10:15:00Z");
+
+        authService.logout("token-id", expiresAt, "refresh-token");
+        authService.logout("other-id", expiresAt, null);
+
+        verify(denylist).revoke("token-id", expiresAt);
+        verify(denylist).revoke("other-id", expiresAt);
+        verify(refreshTokens).revokeFamilyOf("refresh-token");
+    }
+
+    @Test
+    void deletingAnAccountCancelsItsAccessTokens() {
+        when(repository.existsById(9L)).thenReturn(true);
+
+        authService.deleteUser(9L);
+
+        verify(repository).deleteById(9L);
+        verify(denylist).revokeAllFor(9L);
     }
 
     @Test
