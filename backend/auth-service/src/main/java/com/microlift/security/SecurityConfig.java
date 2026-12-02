@@ -32,7 +32,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ServiceSecurity security) throws Exception {
         return security.build(http, auth -> auth
-                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/refresh")
+                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/refresh",
+                        "/api/auth/verify-email", "/api/auth/forgot-password", "/api/auth/reset-password")
                         .permitAll()
                 // Public keys only: other services download them to verify tokens.
                 .requestMatchers(HttpMethod.GET, JWKS_PATH).permitAll()

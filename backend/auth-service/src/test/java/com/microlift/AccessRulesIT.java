@@ -50,6 +50,11 @@ class AccessRulesIT extends IntegrationTestBase {
                 c -> get("/api/auth/users/" + owner.getId(), c), 401, 200, 200, 200, 200);
         expect(rules, "POST /api/auth/update-kyc",
                 c -> post("/api/auth/update-kyc", kyc, c), 401, 403, 200, 403, 200);
+        expect(rules, "GET  /api/admin/audit", c -> get("/api/admin/audit", c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/auth/resend-verification",
+                c -> post("/api/auth/resend-verification", null, c), 401, 202, 202, 202, 202);
+        expect(rules, "POST /api/auth/logout", c -> post("/api/auth/logout", null, c), 401, 200, 200, 200, 200);
+        // Last of the rows about people: it removes the "other" beneficiary.
         expect(rules, "DELETE /api/admin/users/{id}",
                 c -> delete("/api/admin/users/" + otherBeneficiary.getId(), c), 401, 403, 403, 403, 200);
         expect(rules, "GET  /api/anything-else", c -> get("/api/not-a-real-endpoint", c), 401, 404, 404, 404, 404);

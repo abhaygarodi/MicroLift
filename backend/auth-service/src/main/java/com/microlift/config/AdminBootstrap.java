@@ -59,6 +59,8 @@ public class AdminBootstrap implements ApplicationRunner {
         admin.setRole(User.Role.ADMIN);
         admin.setVerified(true);
         admin.setKycStatus("VERIFIED");
+        // The operator supplied this address, so it is taken as confirmed.
+        admin.setEmailVerifiedAt(java.time.Instant.now());
         userRepository.save(admin);
         log.info("Bootstrap administrator created; remove the bootstrap variables from the environment");
     }

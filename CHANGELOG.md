@@ -7,6 +7,15 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- Email verification: registration emails a single-use confirmation link;
+  `POST /api/auth/verify-email` confirms the address and `emailVerified` is reported at
+  sign-in.
+- Password reset by emailed link (`forgot-password`, `reset-password`) and password change
+  for signed-in users. Both sign out every device and tell the user by email. The answer to
+  `forgot-password` never reveals whether an address has an account.
+- Administrator audit trail: KYC decisions, account deletions, KYC document views, campaign
+  approvals and deletions and payout actions are recorded with the actor. The auth service
+  stores its entries in `audit_events` and serves them at `GET /api/admin/audit`.
 - Sessions: sign-in returns a refresh token (stored only as a hash) next to the access
   token. `POST /api/auth/refresh` rotates it; reusing an old one ends the whole session.
   `POST /api/auth/logout` cancels the access token at once and ends the session.
@@ -48,6 +57,8 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Mailpit in the local stack: every email is caught and readable at http://localhost:8025.
+- `V3__email_verification_password_reset_audit.sql` in the auth service.
 - Redis in the local stack (`redis:7-alpine`, no persistence) for cancelled tokens,
   failed-login counts and request counters.
 - `V2__refresh_tokens.sql` in the auth service.

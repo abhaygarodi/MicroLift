@@ -14,6 +14,7 @@ public record UserResponse(
         String fullName,
         String email,
         String username,
+        boolean emailVerified,
         String phoneNumber,
         String role,
         boolean verified,
@@ -28,6 +29,7 @@ public record UserResponse(
                 user.getFullName(),
                 user.getEmail(),
                 user.getEmail(),
+                user.getEmailVerifiedAt() != null,
                 user.getPhoneNumber(),
                 user.getRole() == null ? null : user.getRole().name(),
                 user.isVerified(),
@@ -41,6 +43,7 @@ public record UserResponse(
      * seeing who donated. No contact details, role or KYC data.
      */
     public static UserResponse publicView(User user) {
-        return new UserResponse(user.getId(), user.getFullName(), null, null, null, null, false, null, null, null);
+        return new UserResponse(user.getId(), user.getFullName(), null, null, false, null, null, false, null, null,
+                null);
     }
 }

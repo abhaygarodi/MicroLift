@@ -6,6 +6,9 @@
           "email": {
             "type": "string"
           },
+          "emailVerified": {
+            "type": "boolean"
+          },
           "expiresIn": {
             "format": "int64",
             "type": "integer"
@@ -43,6 +46,38 @@
         },
         "type": "object"
       },
+      "ChangePassword": {
+        "properties": {
+          "currentPassword": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "newPassword": {
+            "maxLength": 72,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object"
+      },
+      "ForgotPassword": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
       "KycUpdateRequest": {
         "properties": {
           "email": {
@@ -59,6 +94,19 @@
         "required": [
           "email",
           "kycUrl"
+        ],
+        "type": "object"
+      },
+      "LinkToken": {
+        "properties": {
+          "token": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
         ],
         "type": "object"
       },
@@ -141,6 +189,25 @@
         ],
         "type": "object"
       },
+      "ResetPassword": {
+        "properties": {
+          "newPassword": {
+            "maxLength": 72,
+            "minLength": 8,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "newPassword",
+          "token"
+        ],
+        "type": "object"
+      },
       "UserResponse": {
         "properties": {
           "createdAt": {
@@ -149,6 +216,9 @@
           },
           "email": {
             "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
           },
           "fullName": {
             "type": "string"
@@ -194,6 +264,53 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/audit": {
+      "get": {
+        "operationId": "getAuditTrail",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Read what administrators did to accounts, newest first",
+        "tags": [
+          "Administration"
+        ]
+      }
+    },
     "/api/admin/beneficiaries": {
       "get": {
         "operationId": "getBeneficiaries",
@@ -237,9 +354,58 @@
             "description": "OK"
           }
         },
-        "summary": "Delete a user",
+        "summary": "Delete a user; ends their sessions",
         "tags": [
           "Administration"
+        ]
+      }
+    },
+    "/api/auth/change-password": {
+      "post": {
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Change your password; signs out every device, including this one",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/auth/forgot-password": {
+      "post": {
+        "operationId": "forgotPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        },
+        "security": [],
+        "summary": "Email a password-reset link. The answer is the same whether or not the address has an account",
+        "tags": [
+          "Accounts"
         ]
       }
     },
@@ -269,7 +435,7 @@
             "description": "OK"
           }
         },
-        "summary": "Download a KYC document (administrators)",
+        "summary": "Download a KYC document (administrators); each download is recorded",
         "tags": [
           "Accounts"
         ]
@@ -301,7 +467,7 @@
           }
         },
         "security": [],
-        "summary": "Sign in and receive an access token",
+        "summary": "Sign in and receive an access token and a refresh token",
         "tags": [
           "Accounts"
         ]
@@ -388,7 +554,46 @@
           }
         },
         "security": [],
-        "summary": "Create a donor or beneficiary account and sign in",
+        "summary": "Create a donor or beneficiary account, sign in, and email a confirmation link",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/auth/resend-verification": {
+      "post": {
+        "operationId": "resendVerification",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        },
+        "summary": "Email a new confirmation link to your own address",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Set a new password with the token from the emailed link; signs out every device",
         "tags": [
           "Accounts"
         ]
@@ -492,6 +697,31 @@
         ]
       }
     },
+    "/api/auth/verify-email": {
+      "post": {
+        "operationId": "verifyEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Confirm an email address with the token from the emailed link",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
     "/api/auth/verify-user/{userId}": {
       "post": {
         "operationId": "verifyUser",
@@ -538,12 +768,12 @@
   ],
   "tags": [
     {
-      "description": "Registration, login and KYC",
-      "name": "Accounts"
+      "description": "User management and the audit trail, for administrators",
+      "name": "Administration"
     },
     {
-      "description": "User management for administrators",
-      "name": "Administration"
+      "description": "Registration, sessions, email verification, passwords and KYC",
+      "name": "Accounts"
     }
   ]
 }

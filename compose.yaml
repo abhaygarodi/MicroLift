@@ -45,6 +45,18 @@ services:
       timeout: 3s
       retries: 20
 
+  mailpit:
+    # Catches every email the stack sends, so nothing leaves your machine.
+    # Read them at http://localhost:8025 (or MAIL_UI_PORT).
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAIL_UI_PORT:-8025}:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
   auth-service:
     <<: *service-defaults
     build:
@@ -56,6 +68,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microlift_auth?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: microlift_auth
@@ -66,6 +80,11 @@ services:
       LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
       LOGIN_LOCK_WINDOW: ${LOGIN_LOCK_WINDOW:-15m}
       REDIS_HOST: redis
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-MicroLift <no-reply@microlift.local>}
+      # Links in emails point at the web app as your browser reaches it.
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:${WEB_PORT:-80}}
       MICROLIFT_BOOTSTRAP_ADMIN_EMAIL: ${MICROLIFT_BOOTSTRAP_ADMIN_EMAIL:-}
       MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD: ${MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD:-}
     volumes:

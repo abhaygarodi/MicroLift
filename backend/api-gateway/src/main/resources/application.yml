@@ -22,12 +22,13 @@ spring:
           # Explicit routes only. Each service is reached by its address: locally a
           # localhost port, in containers and Kubernetes the service name.
           routes:
-            # Sign-in, registration and token renewal: a small budget per client address,
-            # because these are where passwords and tokens get guessed.
+            # Sign-in, registration, token renewal and the emailed-link endpoints: a small
+            # budget per client address, because these are where passwords and tokens get
+            # guessed and where emails get triggered.
             - id: auth-credentials
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/auth/login, /api/auth/register, /api/auth/refresh
+                - Path=/api/auth/login, /api/auth/register, /api/auth/refresh, /api/auth/verify-email, /api/auth/forgot-password, /api/auth/reset-password, /api/auth/resend-verification
               filters:
                 - name: RequestRateLimiter
                   args:

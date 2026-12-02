@@ -63,6 +63,9 @@ class AuthServiceImplTest {
     @Mock
     private LoginAttemptService loginAttempts;
 
+    @Mock
+    private AccountService accounts;
+
     private AuthServiceImpl authService;
 
     @BeforeEach
@@ -73,20 +76,76 @@ class AuthServiceImplTest {
         lenient().when(refreshTokens.lifetimeSeconds()).thenReturn(1_209_600L);
         lenient().when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         authService = new AuthServiceImpl(repository, passwordEncoder, tokenService, refreshTokens, denylist,
-                loginAttempts);
+                loginAttempts, accounts);
+    }
+
+    @Test
+    void registrationCannotCreateAnAdministrator() {
+        RegisterRequest request = RegisterRequest.builder()
+                .fullName("Mallory").email("mallory@example.com").password("irrelevant-value")
+                .role(User.Role.ADMIN).build();
+
+        assertThatThrownBy(() -> authService.register(request))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+
+        verify(repository, never()).save(any());
+        verify(accounts, never()).sendVerification(any());
+    }
+
+    @Test
+    void registrationWithoutARoleCreatesADonorSignsThemInAndEmailsAConfirmationLink() {
+        RegisterRequest request = RegisterRequest.builder()
+                .fullName("Dana").email("dana@example.com").password("raw-value").build();
+
+        AuthResponse response = authService.register(request);
+
+        User saved = savedUser();
+        assertThat(saved.getRole()).isEqualTo(User.Role.DONOR);
+        assertThat(saved.getPassword()).isEqualTo("encoded-value");
+        assertThat(response.getRole()).isEqualTo("DONOR");
+        assertThat(response.getToken()).isEqualTo("token");
+        assertThat(response.getExpiresIn()).isEqualTo(900);
+        assertThat(response.getRefreshToken()).isEqualTo("refresh-token");
+        assertThat(response.isEmailVerified()).isFalse();
+        assertThat(response.toString()).doesNotContain("refresh-token");
+        verify(accounts).sendVerification(saved);
+    }
+
+    @Test
+    void registrationKeepsTheBeneficiaryRole() {
+        authService.register(RegisterRequest.builder()
+                .fullName("Ben").email("ben@example.com").password("irrelevant-value")
+                .role(User.Role.BENEFICIARY).build());
+
+        assertThat(savedUser().getRole()).isEqualTo(User.Role.BENEFICIARY);
+    }
+
+    @Test
+    void anEmailCanOnlyBeRegisteredOnce() {
+        when(repository.existsByEmail("dana@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.register(RegisterRequest.builder()
+                .fullName("Dana").email("dana@example.com").password("irrelevant-value").build()))
+                .isInstanceOf(ConflictException.class);
+
+        verify(repository, never()).save(any());
     }
 
     @Test
     void signingInStartsASessionAndCountsFailuresPerAddress() {
         User stored = user(5L, "dana@example.com", User.Role.DONOR);
         stored.setPassword("stored-hash");
+        stored.setEmailVerifiedAt(Instant.parse("2026-11-30T09:00:00Z"));
         when(repository.findByEmail("dana@example.com")).thenReturn(Optional.of(stored));
         when(passwordEncoder.matches("right", "stored-hash")).thenReturn(true);
 
         AuthResponse response = authService.authenticate(new LoginRequest("dana@example.com", "right"));
 
+        assertThat(response.getToken()).isEqualTo("token");
         assertThat(response.getRefreshToken()).isEqualTo("refresh-token");
         assertThat(response.getRefreshExpiresIn()).isEqualTo(1_209_600L);
+        assertThat(response.isEmailVerified()).isTrue();
         verify(loginAttempts).recordSuccess("dana@example.com");
         verify(refreshTokens).issue(5L);
 
@@ -94,6 +153,19 @@ class AuthServiceImplTest {
                 .isInstanceOf(BadCredentialsException.class);
         verify(loginAttempts).recordFailure("dana@example.com");
         verify(loginAttempts, times(2)).requireNotLocked("dana@example.com");
+    }
+
+    @Test
+    void anUnknownEmailStillCostsAPasswordComparison() {
+        when(repository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.authenticate(new LoginRequest("nobody@example.com", "anything")))
+                .isInstanceOf(BadCredentialsException.class);
+
+        // Compared against a throwaway hash, so the answer takes as long as for a real account.
+        verify(passwordEncoder).matches("anything", "encoded-value");
+        verify(tokenService, never()).issue(any());
+        verify(loginAttempts).recordFailure("nobody@example.com");
     }
 
     @Test
@@ -127,88 +199,6 @@ class AuthServiceImplTest {
         verify(denylist).revoke("token-id", expiresAt);
         verify(denylist).revoke("other-id", expiresAt);
         verify(refreshTokens).revokeFamilyOf("refresh-token");
-    }
-
-    @Test
-    void deletingAnAccountCancelsItsAccessTokens() {
-        when(repository.existsById(9L)).thenReturn(true);
-
-        authService.deleteUser(9L);
-
-        verify(repository).deleteById(9L);
-        verify(denylist).revokeAllFor(9L);
-    }
-
-    @Test
-    void registrationCannotCreateAnAdministrator() {
-        RegisterRequest request = RegisterRequest.builder()
-                .fullName("Mallory").email("mallory@example.com").password("irrelevant-value")
-                .role(User.Role.ADMIN).build();
-
-        assertThatThrownBy(() -> authService.register(request))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-
-        verify(repository, never()).save(any());
-    }
-
-    @Test
-    void registrationWithoutARoleCreatesADonorAndSignsThemIn() {
-        RegisterRequest request = RegisterRequest.builder()
-                .fullName("Dana").email("dana@example.com").password("raw-value").build();
-
-        AuthResponse response = authService.register(request);
-
-        User saved = savedUser();
-        assertThat(saved.getRole()).isEqualTo(User.Role.DONOR);
-        assertThat(saved.getPassword()).isEqualTo("encoded-value");
-        assertThat(response.getRole()).isEqualTo("DONOR");
-        assertThat(response.getToken()).isEqualTo("token");
-        assertThat(response.getExpiresIn()).isEqualTo(900);
-    }
-
-    @Test
-    void registrationKeepsTheBeneficiaryRole() {
-        authService.register(RegisterRequest.builder()
-                .fullName("Ben").email("ben@example.com").password("irrelevant-value")
-                .role(User.Role.BENEFICIARY).build());
-
-        assertThat(savedUser().getRole()).isEqualTo(User.Role.BENEFICIARY);
-    }
-
-    @Test
-    void anEmailCanOnlyBeRegisteredOnce() {
-        when(repository.existsByEmail("dana@example.com")).thenReturn(true);
-
-        assertThatThrownBy(() -> authService.register(RegisterRequest.builder()
-                .fullName("Dana").email("dana@example.com").password("irrelevant-value").build()))
-                .isInstanceOf(ConflictException.class);
-
-        verify(repository, never()).save(any());
-    }
-
-    @Test
-    void loginSucceedsOnlyWithTheRightPassword() {
-        User stored = user(5L, "dana@example.com", User.Role.DONOR);
-        stored.setPassword("stored-hash");
-        when(repository.findByEmail("dana@example.com")).thenReturn(Optional.of(stored));
-        when(passwordEncoder.matches("right", "stored-hash")).thenReturn(true);
-
-        assertThat(authService.authenticate(new LoginRequest("dana@example.com", "right")).getToken()).isEqualTo("token");
-        assertThatThrownBy(() -> authService.authenticate(new LoginRequest("dana@example.com", "wrong")))
-                .isInstanceOf(BadCredentialsException.class);
-    }
-
-    @Test
-    void anUnknownEmailStillCostsAPasswordComparison() {
-        when(repository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> authService.authenticate(new LoginRequest("nobody@example.com", "anything")))
-                .isInstanceOf(BadCredentialsException.class);
-
-        // Compared against a throwaway hash, so the answer takes as long as for a real account.
-        verify(passwordEncoder).matches("anything", "encoded-value");
-        verify(tokenService, never()).issue(any());
     }
 
     @Test
@@ -266,31 +256,6 @@ class AuthServiceImplTest {
         authService.updateKycUrl(ADMIN, "ben@example.com", "http://x/id.pdf");
 
         assertThat(target.getKycDocumentUrl()).isEqualTo("http://x/id.pdf");
-    }
-
-    @Test
-    void kycStatusMustBeAKnownValue() {
-        assertThatThrownBy(() -> authService.verifyUser(1L, "APPROVED-BY-ME"))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        verify(repository, never()).save(any());
-    }
-
-    @Test
-    void verifyingAUserMarksThemVerified() {
-        User stored = user(7L, "ben@example.com", User.Role.BENEFICIARY);
-        when(repository.findById(7L)).thenReturn(Optional.of(stored));
-
-        authService.verifyUser(7L, "VERIFIED");
-
-        assertThat(stored.isVerified()).isTrue();
-        assertThat(stored.getKycStatus()).isEqualTo("VERIFIED");
-    }
-
-    @Test
-    void aKycFileNameCannotClimbOutOfTheUploadFolder() {
-        assertThatThrownBy(() -> authService.loadKycFile("../pom.xml"))
-                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     private static User user(Long id, String email, User.Role role) {

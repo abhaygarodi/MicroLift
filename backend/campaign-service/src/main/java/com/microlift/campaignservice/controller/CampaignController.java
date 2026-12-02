@@ -6,6 +6,7 @@ import com.microlift.campaignservice.dto.DocumentResponse;
 import com.microlift.campaignservice.entity.Campaign;
 import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.service.CampaignService;
+import com.microlift.common.audit.AuditLog;
 import com.microlift.common.error.ResourceNotFoundException;
 import com.microlift.common.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,9 +34,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class CampaignController {
 
     private final CampaignService campaignService;
+    private final AuditLog audit;
 
-    public CampaignController(CampaignService campaignService) {
+    public CampaignController(CampaignService campaignService, AuditLog audit) {
         this.campaignService = campaignService;
+        this.audit = audit;
     }
 
     @PostMapping
@@ -95,14 +98,18 @@ public class CampaignController {
 
     @PostMapping("/{id}/verify")
     @Operation(summary = "Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED (administrators)")
-    public CampaignResponse verifyCampaign(@PathVariable Long id, @RequestParam String status) {
-        return CampaignResponse.withDocuments(campaignService.verifyCampaign(id, status));
+    public CampaignResponse verifyCampaign(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+            @RequestParam String status) {
+        Campaign campaign = campaignService.verifyCampaign(id, status);
+        audit.record(CurrentUser.from(jwt), "CAMPAIGN_STATUS_CHANGED", "CAMPAIGN", id, campaign.getStatus().name());
+        return CampaignResponse.withDocuments(campaign);
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a campaign (administrators)")
-    public void deleteCampaign(@PathVariable Long id) {
+    public void deleteCampaign(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         campaignService.deleteCampaign(id);
+        audit.record(CurrentUser.from(jwt), "CAMPAIGN_DELETED", "CAMPAIGN", id, null);
     }
 
     @PostMapping(value = "/{id}/upload-document", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

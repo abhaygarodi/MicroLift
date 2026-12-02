@@ -107,7 +107,34 @@ Behind a load balancer set `TRUSTED_PROXY_HOPS=1` on the gateway so the client a
 read from `X-Forwarded-For`; with the default `0` that header is ignored, because a client
 could put anything in it.
 
-## Not done yet
+## Email links
 
-Email verification, password reset and an administrator audit log are the remaining parts
-of the identity phase.
+| Endpoint | Who | What it does |
+|---|---|---|
+| `POST /api/auth/register` | Anyone | Also emails a confirmation link (valid 24 hours). |
+| `POST /api/auth/verify-email` | Anyone holding the link | Confirms the address. |
+| `POST /api/auth/resend-verification` | Signed-in user | Emails a new confirmation link; the earlier one stops working. |
+| `POST /api/auth/forgot-password` | Anyone | Emails a reset link (valid 30 minutes) if the address has an account. The answer is always `202`, so it cannot be used to find out who has an account. |
+| `POST /api/auth/reset-password` | Anyone holding the link | Sets a new password and signs out every device. |
+| `POST /api/auth/change-password` | Signed-in user, with the current password | Sets a new password and signs out every device. |
+
+Each link holds a single-use token of 256 random bits, stored only as a hash. A link of one
+kind cannot be used for the other. At most three emails of each kind go to an address per
+hour. After any password change the user is told by email.
+
+Signing in does not yet require a confirmed address; `emailVerified` is reported so the
+web app can ask for it. Whether to require it before donating or raising funds is a product
+decision still to be made.
+
+## Audit trail
+
+Every administrator action is recorded with who did it, when, and to what: KYC decisions,
+account deletions, each time a KYC document is opened, campaign approvals and deletions,
+payout requests and approvals. Entries hold identifiers and outcomes, never personal data.
+
+- Every service writes its entries to the `microlift.audit` logger, which log shipping keeps.
+- The auth service also stores its entries in the `audit_events` table, in the same
+  transaction as the action, and serves them to administrators at `GET /api/admin/audit`.
+
+Rows in `audit_events` are only ever inserted. The actor is stored as a number rather than
+a link to the account, so the trail outlives the account that acted.

@@ -16,6 +16,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
@@ -41,6 +42,8 @@ public class User {
     private String kycDocumentUrl;
     private String kycStatus; // PENDING, VERIFIED, REJECTED
     private LocalDateTime createdAt;
+    /** When the user proved they own the email address; null until then. */
+    private Instant emailVerifiedAt;
 
     @PrePersist
     protected void onCreate() {

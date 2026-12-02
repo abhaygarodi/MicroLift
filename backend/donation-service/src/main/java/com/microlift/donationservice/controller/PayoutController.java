@@ -1,5 +1,6 @@
 package com.microlift.donationservice.controller;
 
+import com.microlift.common.audit.AuditLog;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.donationservice.dto.PayoutResponse;
 import com.microlift.donationservice.service.PayoutService;
@@ -23,23 +24,32 @@ import org.springframework.web.bind.annotation.RestController;
 public class PayoutController {
 
     private final PayoutService payoutService;
+    private final AuditLog audit;
 
-    public PayoutController(PayoutService payoutService) {
+    public PayoutController(PayoutService payoutService, AuditLog audit) {
         this.payoutService = payoutService;
+        this.audit = audit;
     }
 
     @PostMapping("/request")
     @Operation(summary = "Request a payout for a beneficiary (administrators)")
     public PayoutResponse requestPayout(
+            @AuthenticationPrincipal Jwt jwt,
             @RequestParam @Positive(message = "Beneficiary is not valid") Long beneficiaryId,
             @RequestParam @Positive(message = "Amount must be greater than zero") Double amount) {
-        return PayoutResponse.from(payoutService.createPayoutRequest(beneficiaryId, amount));
+        PayoutResponse payout = PayoutResponse.from(payoutService.createPayoutRequest(beneficiaryId, amount));
+        audit.record(CurrentUser.from(jwt), "PAYOUT_REQUESTED", "PAYOUT", payout.id(),
+                "beneficiaryId=" + beneficiaryId + " amount=" + amount);
+        return payout;
     }
 
     @PutMapping("/{id}/approve")
     @Operation(summary = "Approve a pending payout (administrators)")
-    public PayoutResponse approvePayout(@PathVariable Long id) {
-        return PayoutResponse.from(payoutService.approvePayout(id));
+    public PayoutResponse approvePayout(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        PayoutResponse payout = PayoutResponse.from(payoutService.approvePayout(id));
+        audit.record(CurrentUser.from(jwt), "PAYOUT_APPROVED", "PAYOUT", id,
+                "beneficiaryId=" + payout.beneficiaryId() + " amount=" + payout.amount());
+        return payout;
     }
 
     @GetMapping("/beneficiary/{beneficiaryId}")

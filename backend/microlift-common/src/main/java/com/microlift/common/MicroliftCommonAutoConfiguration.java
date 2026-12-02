@@ -1,5 +1,8 @@
 package com.microlift.common;
 
+import com.microlift.common.audit.AuditLog;
+import com.microlift.common.audit.AuditSink;
+import com.microlift.common.audit.LoggingAuditSink;
 import com.microlift.common.error.ApiExceptionHandler;
 import com.microlift.common.error.SecurityExceptionHandler;
 import io.swagger.v3.oas.models.Components;
@@ -31,6 +34,19 @@ public class MicroliftCommonAutoConfiguration {
     @ConditionalOnMissingBean
     public ApiExceptionHandler apiExceptionHandler() {
         return new ApiExceptionHandler();
+    }
+
+    /** Every service writes its audit trail to the log stream; a service may add more sinks. */
+    @Bean
+    @ConditionalOnMissingBean
+    public LoggingAuditSink loggingAuditSink() {
+        return new LoggingAuditSink();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AuditLog auditLog(List<AuditSink> sinks) {
+        return new AuditLog(sinks);
     }
 
     @Configuration(proxyBeanMethods = false)
