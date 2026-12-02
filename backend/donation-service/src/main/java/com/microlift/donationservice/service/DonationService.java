@@ -42,6 +42,7 @@ public class DonationService {
 
     private static final Logger log = LoggerFactory.getLogger(DonationService.class);
     private static final int MAX_KEY_LENGTH = 80;
+    private static final int MAX_TITLE_LENGTH = 255;
 
     private final DonationRepository donations;
     private final OutboxEventRepository outbox;
@@ -100,6 +101,7 @@ public class DonationService {
                 .amountMinor(amountMinor).currency(Paise.CURRENCY)
                 .donorId(donor.id()).campaignId(request.campaignId()).isAnonymous(request.anonymous())
                 .status(Donation.Status.PENDING).gateway(gateway.name()).idempotencyKey(key)
+                .beneficiaryId(campaign.beneficiaryId()).campaignTitle(shortened(campaign.title()))
                 .build());
         // If the provider cannot create the order, the exception rolls the pending row back.
         donation.setGatewayOrderId(gateway.createOrder(amountMinor, Paise.CURRENCY, "donation-" + donation.getId()).id());
@@ -249,7 +251,8 @@ public class DonationService {
     private void announce(String type, Donation donation) {
         Instant now = Instant.now();
         DonationEvent event = new DonationEvent(UUID.randomUUID().toString(), type, now, donation.getId(),
-                donation.getCampaignId(), donation.getAmountMinor(), donation.getCurrency());
+                donation.getCampaignId(), donation.getAmountMinor(), donation.getCurrency(), donation.getDonorId(),
+                donation.getBeneficiaryId(), donation.getCampaignTitle(), donation.isAnonymous());
         outbox.save(new OutboxEvent(event.eventId(), type, json.writeValueAsString(event), now));
     }
 
@@ -267,6 +270,10 @@ public class DonationService {
             throw new IllegalArgumentException("Idempotency-Key is too long");
         }
         return key;
+    }
+
+    private static String shortened(String title) {
+        return title == null || title.length() <= MAX_TITLE_LENGTH ? title : title.substring(0, MAX_TITLE_LENGTH);
     }
 
     private static String rupees(long minor) {

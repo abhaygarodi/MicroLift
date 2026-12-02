@@ -59,6 +59,11 @@ Browser                Gateway   donation-service          Razorpay        Rabbi
   the same transaction. A publisher sends waiting rows to RabbitMQ and marks them sent only
   when the broker confirms it stored the message in a queue. If the broker is down the rows
   wait; nothing is lost.
+- **Emails.** The auth service, which is the one that knows names and addresses, receives
+  the same event on its own queue and sends a receipt to the donor and a notice to the
+  beneficiary (naming the donor unless the donation is anonymous). Each event is recorded
+  under its ID first, so a repeated delivery sends nothing. The receipt states what was
+  received; it is not a tax receipt.
 - **Total.** The campaign service records each event under its ID in
   `campaign_contributions` and, only if that row is new, adds the amount with a single
   `UPDATE ... SET raised = raised + ?`. Reaching the goal completes the campaign. A message
@@ -155,12 +160,14 @@ real, but no money moves. It is for a developer's machine and for tests:
 |---|---|---|
 | Rows in `outbox_events` with `published_at IS NULL` for more than a minute | donation database | The broker is unreachable or has no queue; totals are falling behind |
 | Messages in `campaign.donation-events.dlq` | RabbitMQ | An event could not be applied; a total is missing an amount |
+| Messages in `auth.donation-mail.dlq` | RabbitMQ | An event could not be turned into emails; someone did not get their receipt |
 | Log lines "does not match donation" or "Partial refund" | donation service | A payment needs a person to look |
 | `PENDING` donations older than an hour | donation database | The catch-up job is not running, or the provider is not answering it |
 | Log line "Pending donations settled: N captured" with N often above zero | donation service | Webhooks are not arriving; check the webhook address and secret |
 
 ## Not built yet
 
-The nightly comparison of ledger, totals and Razorpay settlements, and donation emails. These are the remaining parts of the
+The nightly comparison of ledger, totals and Razorpay settlements, and emails about
+refunds and payouts. These are the remaining parts of the
 money-path phase. Bank transfers for payouts are made by hand and recorded; sending them
 through the provider's payout API is a later decision.

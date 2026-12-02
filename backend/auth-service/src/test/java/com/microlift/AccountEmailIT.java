@@ -3,8 +3,7 @@ package com.microlift;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.microlift.entity.User;
-import com.microlift.support.IntegrationTestBase;
-import com.microlift.support.MySqlContainerConfig;
+import com.microlift.support.MailIntegrationTestBase;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -12,24 +11,16 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.RestClient;
-import org.testcontainers.containers.GenericContainer;
 
 /**
  * Email verification and password reset, end to end: the service sends real emails to a
  * mail catcher and the test follows the links in them, as a user would.
  */
-class AccountEmailIT extends IntegrationTestBase {
+class AccountEmailIT extends MailIntegrationTestBase {
 
     private static final Pattern LINK_TOKEN = Pattern.compile("token=([A-Za-z0-9_-]{20,})");
-
-    @Autowired
-    @Qualifier("mailpit")
-    private GenericContainer<?> mailpit;
 
     @Test
     void aNewUserConfirmsTheirAddressThroughTheEmailedLink() {
@@ -254,20 +245,6 @@ class AccountEmailIT extends IntegrationTestBase {
         return matcher.group(1);
     }
 
-    /** Emails are sent after the request has been answered, so the test waits for them. */
-    private String waitForMail(String to, String subjectStart) {
-        Instant deadline = Instant.now().plusSeconds(20);
-        while (Instant.now().isBefore(deadline)) {
-            for (Map<String, Object> mail : mailsTo(to)) {
-                if (String.valueOf(mail.get("Subject")).startsWith(subjectStart)) {
-                    return textOf(mail);
-                }
-            }
-            pause(Duration.ofMillis(250));
-        }
-        throw new AssertionError("No email '" + subjectStart + "' arrived for " + to);
-    }
-
     private String waitForNewToken(String to, String subjectStart, String oldToken) {
         Instant deadline = Instant.now().plusSeconds(20);
         while (Instant.now().isBefore(deadline)) {
@@ -282,31 +259,5 @@ class AccountEmailIT extends IntegrationTestBase {
             pause(Duration.ofMillis(250));
         }
         throw new AssertionError("No second email '" + subjectStart + "' arrived for " + to);
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> mailsTo(String to) {
-        Map<String, Object> found = mailpit().get().uri("/api/v1/search?query={query}", "to:" + to)
-                .retrieve().body(Map.class);
-        return found == null || found.get("messages") == null ? List.of() : (List<Map<String, Object>>) found.get("messages");
-    }
-
-    @SuppressWarnings("unchecked")
-    private String textOf(Map<String, Object> mail) {
-        Map<String, Object> full = mailpit().get().uri("/api/v1/message/{id}", mail.get("ID")).retrieve().body(Map.class);
-        return String.valueOf(full.get("Text"));
-    }
-
-    private RestClient mailpit() {
-        return RestClient.create("http://" + mailpit.getHost() + ":" + mailpit.getMappedPort(MySqlContainerConfig.MAILPIT_HTTP));
-    }
-
-    private static void pause(Duration duration) {
-        try {
-            Thread.sleep(duration.toMillis());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 }

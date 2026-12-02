@@ -68,6 +68,6 @@ public class CampaignClient {
     }
 
     /** What the campaign service says about a campaign a donor wants to give to. */
-    public record DonatableCampaign(Long id, String status, boolean openForDonations, Long beneficiaryId) {
+    public record DonatableCampaign(Long id, String status, boolean openForDonations, Long beneficiaryId, String title) {
     }
 }

@@ -87,6 +87,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       mailpit:
         condition: service_started
     environment:
@@ -99,6 +101,10 @@ services:
       LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
       LOGIN_LOCK_WINDOW: ${LOGIN_LOCK_WINDOW:-15m}
       REDIS_HOST: redis
+      # Captured donations arrive from the broker; this service sends the emails about them.
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: microlift
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       MAIL_FROM: ${MAIL_FROM:-MicroLift <no-reply@microlift.local>}

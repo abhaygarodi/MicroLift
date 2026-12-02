@@ -57,6 +57,9 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Donation emails: when a donation is captured the donor gets a receipt and the beneficiary
+  a notice, sent by the auth service from the `donation.captured` event. An anonymous donor
+  is not named to the beneficiary, and a repeated event sends nothing twice.
 - A catch-up job for donations stuck in `PENDING`: it asks the payment provider what
   happened to each order, captures what was paid and closes what nobody paid after an hour.
 - Payouts belong to a campaign and can never exceed the money it has: captured donations,

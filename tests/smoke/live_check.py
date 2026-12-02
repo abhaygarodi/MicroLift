@@ -483,6 +483,18 @@ check("a KYC decision is recorded with who made it",
       status == 200 and len(recorded) == 1 and recorded[0].get("actorId") == admin.get("id")
       and recorded[0].get("detail") == "VERIFIED", "HTTP %s, %d entries" % (status, len(recorded)))
 
+# ---- emails about the donations made above: a receipt for the donor, a notice for the beneficiary ----
+receipt = mail_text(donor_email, "Thank you for your donation to Smoke campaign " + stamp)
+check("the donor gets a receipt for the donation by email",
+      "your donation of" in receipt and "Smoke campaign " + stamp in receipt, "found" if receipt else "no email")
+notice = mail_text(ben_email, "Your campaign received a donation of")
+check("the beneficiary is told by email that the campaign received a donation",
+      "Smoke campaign " + stamp in notice and "from Smoke Donor" in notice, "found" if notice else "no email")
+status, body = call_once("GET", MAILPIT + "/api/v1/search?query=" + urllib.parse.quote("to:" + donor_email))
+receipts = [m for m in (json.loads(body).get("messages") or []) if m.get("Subject", "").startswith("Thank you for your")] \
+    if status == 200 else []
+check("one receipt per donation, also though one was confirmed twice", len(receipts) == 2, "%d receipts" % len(receipts))
+
 # ---- a second administrator is invited, chooses a password, and completes the payout ----
 admin2_email = "admin2-%s@example.com" % stamp
 status, body = call("POST", GATEWAY + "/api/admin/administrators", {"fullName": "Second Admin", "email": admin2_email},

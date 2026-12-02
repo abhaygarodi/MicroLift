@@ -63,7 +63,8 @@ public final class CampaignServiceStub {
                 String state = id == UNAPPROVED_CAMPAIGN ? "PENDING" : open ? "ACTIVE" : "COMPLETED";
                 byte[] body = ("{\"id\":" + id + ",\"status\":\"" + state
                         + "\",\"openForDonations\":" + open + ",\"beneficiaryId\":" + owner
-                        + ",\"endDate\":\"2099-12-31\"}").getBytes(StandardCharsets.UTF_8);
+                        + ",\"endDate\":\"2099-12-31\",\"title\":\"Campaign " + id + "\"}")
+                        .getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);

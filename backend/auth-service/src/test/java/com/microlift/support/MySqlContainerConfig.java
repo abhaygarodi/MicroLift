@@ -6,9 +6,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 /**
- * Real MySQL 8.4, Redis and a mail catcher for integration tests, started with the test
+ * Real MySQL 8.4, Redis, RabbitMQ and a mail catcher for integration tests, started with the test
  * application and wired in.
  */
 @TestConfiguration(proxyBeanMethods = false)
@@ -27,6 +28,12 @@ public class MySqlContainerConfig {
     @ServiceConnection(name = "redis")
     GenericContainer<?> redis() {
         return new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
+    }
+
+    @Bean
+    @ServiceConnection
+    RabbitMQContainer rabbit() {
+        return new RabbitMQContainer("rabbitmq:4-alpine");
     }
 
     /** Mailpit accepts every email over SMTP and lets a test read it back over HTTP. */

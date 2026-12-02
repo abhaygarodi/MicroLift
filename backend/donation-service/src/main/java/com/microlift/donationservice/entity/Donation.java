@@ -49,6 +49,11 @@ public class Donation {
 
     private boolean isAnonymous;
 
+    /** Whose campaign it was and what it was called when the donation was started; used for the emails. */
+    private Long beneficiaryId;
+
+    private String campaignTitle;
+
     private String paymentMethod;
 
     @Enumerated(EnumType.STRING)
