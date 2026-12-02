@@ -9,18 +9,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.microlift.common.audit.AuditLog;
+import com.microlift.common.error.ConflictException;
 import com.microlift.common.error.ResourceNotFoundException;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.entity.User;
+import com.microlift.entity.UserToken;
+import com.microlift.mail.AccountMail;
 import com.microlift.repository.UserRepository;
+import com.microlift.security.OneTimeTokenService;
 import com.microlift.security.TokenDenylist;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class AdminUserServiceTest {
@@ -35,6 +42,15 @@ class AdminUserServiceTest {
 
     @Mock
     private AuditLog audit;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private OneTimeTokenService oneTimeTokens;
+
+    @Mock
+    private ApplicationEventPublisher events;
 
     @InjectMocks
     private AdminUserService service;
@@ -92,6 +108,46 @@ class AdminUserServiceTest {
 
         verify(users, never()).deleteById(any());
         verifyNoInteractions(audit, denylist);
+    }
+
+    @Test
+    void invitingAnAdministratorCreatesTheAccountWithAPasswordNobodyKnowsAndEmailsALink() {
+        when(users.existsByEmail("new.admin@example.com")).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("hash-of-a-random-value");
+        when(users.save(any(User.class))).thenAnswer(call -> {
+            User saved = call.getArgument(0);
+            saved.setId(31L);
+            return saved;
+        });
+        when(oneTimeTokens.issue(31L, UserToken.Purpose.PASSWORD_RESET, AdminUserService.ADMIN_INVITE_LIFETIME))
+                .thenReturn("one-time-token");
+
+        service.inviteAdministrator(ADMIN, " New Admin ", " new.admin@example.com ");
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(users).save(saved.capture());
+        assertThat(saved.getValue().getRole()).isEqualTo(User.Role.ADMIN);
+        assertThat(saved.getValue().getEmail()).isEqualTo("new.admin@example.com");
+        assertThat(saved.getValue().getFullName()).isEqualTo("New Admin");
+        assertThat(saved.getValue().getPassword()).isEqualTo("hash-of-a-random-value");
+        ArgumentCaptor<CharSequence> throwaway = ArgumentCaptor.forClass(CharSequence.class);
+        verify(passwordEncoder).encode(throwaway.capture());
+        // 256 random bits, and within the 72 bytes BCrypt accepts.
+        assertThat(throwaway.getValue().length()).isBetween(43, 72);
+        verify(events).publishEvent(
+                new AccountMail(AccountMail.Kind.ADMIN_INVITE, "new.admin@example.com", "New Admin", "one-time-token"));
+        verify(audit).record(ADMIN, "ADMIN_INVITED", "USER", 31L, null);
+    }
+
+    @Test
+    void anExistingAccountIsNeverTurnedIntoAnAdministratorByAnInvitation() {
+        when(users.existsByEmail("donor@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.inviteAdministrator(ADMIN, "Donor", "donor@example.com"))
+                .isInstanceOf(ConflictException.class);
+
+        verify(users, never()).save(any());
+        verifyNoInteractions(audit, events, oneTimeTokens);
     }
 
     @Test

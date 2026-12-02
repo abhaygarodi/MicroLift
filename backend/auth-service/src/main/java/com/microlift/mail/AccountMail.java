@@ -8,7 +8,7 @@ public record AccountMail(Kind kind, String toAddress, String fullName, String t
 
     /** Which email to send. */
     public enum Kind {
-        VERIFY_EMAIL, RESET_PASSWORD, PASSWORD_CHANGED
+        VERIFY_EMAIL, RESET_PASSWORD, PASSWORD_CHANGED, ADMIN_INVITE
     }
 
     /** Never print the token or the address. */

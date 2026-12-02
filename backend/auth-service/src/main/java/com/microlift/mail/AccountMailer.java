@@ -56,6 +56,7 @@ public class AccountMailer {
             case VERIFY_EMAIL -> "Confirm your email address for MicroLift";
             case RESET_PASSWORD -> "Reset your MicroLift password";
             case PASSWORD_CHANGED -> "Your MicroLift password was changed";
+            case ADMIN_INVITE -> "You have been made a MicroLift administrator";
         };
     }
 
@@ -75,6 +76,12 @@ public class AccountMailer {
             case PASSWORD_CHANGED -> "The password of your MicroLift account was just changed, and you were signed"
                     + " out on every device.\n\nIf this was not you, reset your password now at "
                     + webBaseUrl + "/forgot-password and contact support.\n";
+            case ADMIN_INVITE -> "An administrator of MicroLift has created an administrator account for this"
+                    + " email address. Open this link to choose your password:\n\n"
+                    + webBaseUrl + "/reset-password?token=" + mail.token() + "\n\n"
+                    + "The link works once and expires in 24 hours. Until you choose a password nobody can sign"
+                    + " in to the account. If you were not expecting this, do not open the link and tell the"
+                    + " MicroLift team.\n";
         };
     }
 }

@@ -51,6 +51,12 @@ class AccessRulesIT extends IntegrationTestBase {
         expect(rules, "POST /api/auth/update-kyc",
                 c -> post("/api/auth/update-kyc", kyc, c), 401, 403, 200, 403, 200);
         expect(rules, "GET  /api/admin/audit", c -> get("/api/admin/audit", c), 401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/admin/administrators",
+                c -> getList("/api/admin/administrators", c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/admin/administrators",
+                c -> post("/api/admin/administrators",
+                        Map.of("fullName", "Second Admin", "email", "second-admin@it.example.com"), c),
+                401, 403, 403, 403, 201);
         expect(rules, "POST /api/auth/resend-verification",
                 c -> post("/api/auth/resend-verification", null, c), 401, 202, 202, 202, 202);
         expect(rules, "POST /api/auth/logout", c -> post("/api/auth/logout", null, c), 401, 200, 200, 200, 200);

@@ -78,6 +78,26 @@
         ],
         "type": "object"
       },
+      "InviteAdministrator": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "fullName": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "fullName"
+        ],
+        "type": "object"
+      },
       "KycUpdateRequest": {
         "properties": {
           "email": {
@@ -264,6 +284,60 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/administrators": {
+      "get": {
+        "operationId": "getAdministrators",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List administrators",
+        "tags": [
+          "Administration"
+        ]
+      },
+      "post": {
+        "description": "Creates the account and emails a single-use link, valid 24 hours, to choose a password.",
+        "operationId": "inviteAdministrator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteAdministrator"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "Invite another administrator",
+        "tags": [
+          "Administration"
+        ]
+      }
+    },
     "/api/admin/audit": {
       "get": {
         "operationId": "getAuditTrail",

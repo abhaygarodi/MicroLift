@@ -187,6 +187,58 @@ class AccountEmailIT extends IntegrationTestBase {
         assertThat(get("/api/admin/audit?size=5000", adminToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void anInvitedAdministratorChoosesTheirOwnPasswordFromTheEmailedLink() {
+        User admin = user(User.Role.ADMIN);
+        String adminToken = tokenFor(admin);
+        String email = "invited-admin@example.com";
+
+        ResponseEntity<Map<String, Object>> invited = post("/api/admin/administrators",
+                Map.of("fullName", "Invited Admin", "email", email), adminToken);
+
+        assertThat(invited.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(invited.getBody()).containsEntry("role", "ADMIN").containsEntry("email", email)
+                .doesNotContainKey("password");
+        // Nobody can sign in to the account until its owner has chosen a password.
+        assertThat(login(email, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(login(email, "").getStatusCode()).isNotEqualTo(HttpStatus.OK);
+
+        String mail = waitForMail(email, "You have been made a MicroLift administrator");
+        assertThat(mail).contains("https://app.microlift.example/reset-password?token=").contains("Hello Invited Admin");
+        assertThat(post("/api/auth/reset-password",
+                Map.of("token", tokenIn(mail), "newPassword", "Chosen-by-me-77"), null).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        Map<String, Object> session = login(email, "Chosen-by-me-77").getBody();
+        assertThat(session).containsEntry("role", "ADMIN").containsEntry("emailVerified", true);
+        assertThat(getList("/api/admin/administrators", (String) session.get("token")).getBody())
+                .extracting(item -> item.get("email")).contains(email, admin.getEmail());
+
+        // The invitation is in the audit trail under the inviting administrator.
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items =
+                (List<Map<String, Object>>) get("/api/admin/audit?size=200", adminToken).getBody().get("items");
+        assertThat(items)
+                .filteredOn(item -> "ADMIN_INVITED".equals(item.get("action")))
+                .extracting(item -> item.get("targetId"), item -> ((Number) item.get("actorId")).longValue())
+                .contains(org.assertj.core.groups.Tuple.tuple(String.valueOf(invited.getBody().get("id")), admin.getId()));
+    }
+
+    @Test
+    void anAdministratorCannotBeInvitedOverAnExistingAccountOrWithABadAddress() {
+        String adminToken = tokenFor(user(User.Role.ADMIN));
+        User donor = user(User.Role.DONOR);
+
+        assertThat(post("/api/admin/administrators",
+                Map.of("fullName", "Taken", "email", donor.getEmail()), adminToken).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        assertThat(post("/api/admin/administrators",
+                Map.of("fullName", "", "email", "not-an-email"), adminToken).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        // The existing account is untouched: still a donor, still signs in with its own password.
+        assertThat(login(donor.getEmail(), PASSWORD).getBody()).containsEntry("role", "DONOR");
+    }
+
     private ResponseEntity<Map<String, Object>> register(String email) {
         return post("/api/auth/register",
                 Map.of("fullName", "Test Person", "email", email, "password", PASSWORD, "role", "DONOR"), null);

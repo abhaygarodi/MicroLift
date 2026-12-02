@@ -49,6 +49,23 @@ public final class AccountRequests {
         }
     }
 
+    /** A new administrator. They choose their own password from an emailed link. */
+    public record InviteAdministrator(
+            @NotBlank(message = "Full name is required")
+            @Size(max = 255, message = "Full name is too long")
+            String fullName,
+
+            @NotBlank(message = "Email is required")
+            @Email(message = "Email is not valid")
+            @Size(max = 255, message = "Email is too long")
+            String email) {
+
+        @Override
+        public String toString() {
+            return "InviteAdministrator[email=***]";
+        }
+    }
+
     public record ChangePassword(
             @NotBlank(message = "Current password is required")
             String currentPassword,
