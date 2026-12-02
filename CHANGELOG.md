@@ -93,6 +93,8 @@ All notable changes are recorded here. The format follows
 - A stand-in payment provider (`PAYMENT_GATEWAY=fake`) for local development and tests. It
   signs the way Razorpay does, moves no money, and refuses to start under a production
   profile.
+- A broker outage drill in `tests/smoke`: donations made while RabbitMQ is stopped are
+  counted exactly once after it returns.
 - Live checks in `tests/smoke`: one script that exercises the running stack through the
   gateway (accounts, campaigns, payments, emails, access rules, sessions).
 - `V2__money_path.sql` in the donation service and

@@ -23,3 +23,15 @@ if every check passed.
   `MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD` of an existing administrator.
 - It leaves test users, a campaign and donations behind and trips the sign-in rate limit on
   purpose. Run it on a local stack only, never against production.
+
+## Broker outage drill
+
+`broker_outage_check.py` stops the local RabbitMQ container, makes donations, starts the
+broker again and checks that the campaign total catches up to exactly the sum of the
+donations: nothing lost, nothing counted twice.
+
+```bash
+python tests/smoke/broker_outage_check.py
+```
+
+It needs Docker on the same machine, because it stops and starts the container itself.
