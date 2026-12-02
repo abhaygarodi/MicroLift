@@ -37,6 +37,9 @@ class TokenServiceTest {
         assertThat(jwt.getHeaders()).containsEntry("alg", "RS256").containsKey("kid");
         assertThat(ChronoUnit.SECONDS.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(900);
         assertThat(jwt.getClaims()).doesNotContainKeys("email", "name", "password");
+        // The issue time in milliseconds lets the gateway tell this token from one cancelled a moment earlier.
+        long issuedAtMillis = ((Number) jwt.getClaim("iat_ms")).longValue();
+        assertThat(issuedAtMillis / 1000).isEqualTo(jwt.getIssuedAt().getEpochSecond());
     }
 
     @Test

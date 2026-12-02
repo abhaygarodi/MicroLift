@@ -95,6 +95,7 @@ public final class TestTokens {
                     .expirationTime(Date.from(expiresAt))
                     .claim(JwtClaims.ROLES, List.of(roles))
                     .claim(JwtClaims.KYC, "VERIFIED")
+                    .claim(JwtClaims.ISSUED_AT_MILLIS, System.currentTimeMillis())
                     .build();
             SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
             jwt.sign(new RSASSASigner(key));

@@ -31,6 +31,10 @@ public class TokenDenylistFilter implements WebFilter {
 
     static final String TOKEN_KEY = "microlift:denylist:jti:";
     static final String USER_KEY = "microlift:denylist:user:";
+    /** The claim holding the issue time in milliseconds (JwtClaims.ISSUED_AT_MILLIS in the services). */
+    static final String ISSUED_AT_MILLIS = "iat_ms";
+    /** Stored cancellation times below this are whole seconds, written before milliseconds were used. */
+    private static final long SMALLEST_MILLIS_VALUE = 100_000_000_000L;
 
     private static final Logger log = LoggerFactory.getLogger(TokenDenylistFilter.class);
 
@@ -67,12 +71,27 @@ public class TokenDenylistFilter implements WebFilter {
                 });
     }
 
-    private static boolean issuedAtOrBefore(Jwt token, String epochSecond) {
+    /**
+     * Was the token issued at or before the moment all of its user's tokens were cancelled?
+     * Both moments are compared in milliseconds. Where only whole seconds are known the
+     * doubt goes against the token: it counts as issued at the start of its second, and a
+     * cancellation stored in seconds counts as made at the end of that second.
+     */
+    static boolean issuedAtOrBefore(Jwt token, String storedCancellation) {
+        long cancelledAt;
         try {
-            return token.getIssuedAt() == null || token.getIssuedAt().getEpochSecond() <= Long.parseLong(epochSecond);
+            cancelledAt = Long.parseLong(storedCancellation);
         } catch (NumberFormatException e) {
             return false;
         }
+        if (cancelledAt < SMALLEST_MILLIS_VALUE) {
+            cancelledAt = cancelledAt * 1000 + 999;
+        }
+        Object issuedAtMillis = token.getClaim(ISSUED_AT_MILLIS);
+        if (issuedAtMillis instanceof Number precise) {
+            return precise.longValue() <= cancelledAt;
+        }
+        return token.getIssuedAt() == null || token.getIssuedAt().toEpochMilli() <= cancelledAt;
     }
 
     private static Mono<Void> refuse(ServerWebExchange exchange) {

@@ -45,6 +45,7 @@ public class TokenService {
                 .expiresAt(now.plus(accessTokenLifetime))
                 .claim(JwtClaims.ROLES, List.of(user.getRole().name()))
                 .claim(JwtClaims.KYC, user.getKycStatus() == null ? NO_KYC : user.getKycStatus())
+                .claim(JwtClaims.ISSUED_AT_MILLIS, now.toEpochMilli())
                 .build();
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
         String value = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

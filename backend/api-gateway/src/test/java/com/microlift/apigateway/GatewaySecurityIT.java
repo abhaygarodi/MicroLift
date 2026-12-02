@@ -165,6 +165,20 @@ class GatewaySecurityIT {
     }
 
     @Test
+    void aTokenIssuedRightAfterAllWereCancelledWorksEvenWithinTheSameSecond() throws Exception {
+        // What happens at a password reset: every token is cancelled, then the user signs in again at once.
+        String before = TestTokens.token(24, "DONOR");
+        Thread.sleep(5);
+        redis.opsForValue().set("microlift:denylist:user:24", String.valueOf(System.currentTimeMillis()),
+                Duration.ofMinutes(5)).block();
+        Thread.sleep(5);
+        String after = TestTokens.token(24, "DONOR");
+
+        assertThat(send("GET", "/api/donations/donor/24", before).statusCode()).isEqualTo(401);
+        assertThat(send("GET", "/api/donations/donor/24", after).statusCode()).isEqualTo(200);
+    }
+
+    @Test
     void signInAttemptsFromOneAddressAreLimited() throws Exception {
         List<Integer> statuses = new ArrayList<>();
         for (int attempt = 0; attempt < 25; attempt++) {

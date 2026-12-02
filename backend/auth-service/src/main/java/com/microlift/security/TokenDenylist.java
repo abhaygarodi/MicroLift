@@ -63,10 +63,14 @@ public class TokenDenylist {
         write(TOKEN_KEY + tokenId, "1", remaining);
     }
 
-    /** Stops every access token a user holds right now from being accepted. */
+    /**
+     * Stops every access token a user holds right now from being accepted. The moment is
+     * stored in milliseconds: a token issued after it, even within the same second (signing
+     * in straight after a password reset), is a new token and must work.
+     */
     public void revokeAllFor(Long userId) {
         // One extra minute covers the clock difference the token validators allow.
-        write(USER_KEY + userId, String.valueOf(clock.instant().getEpochSecond()), accessTokenLifetime.plusMinutes(1));
+        write(USER_KEY + userId, String.valueOf(clock.instant().toEpochMilli()), accessTokenLifetime.plusMinutes(1));
     }
 
     private void write(String key, String value, Duration timeToLive) {
