@@ -39,20 +39,31 @@ class AccessRulesIT extends IntegrationTestBase {
     @Test
     void everyEndpointAnswersEachKindOfCallerAsDesigned() {
         long campaignId = newId();
+        String donorToken = donor(donorId);
+        Map<String, Object> paid = pay(startDonation(campaignId, 5_000, donorToken).getBody().get("orderId"), donorToken);
         Object pendingPayout = post("/api/payouts/request?beneficiaryId=" + beneficiaryId + "&amount=10", null, ADMIN)
                 .getBody().get("id");
+        String unsigned = paymentNotification("payment.captured", "pay_x", "order_x", 5_000, "captured");
         SoftAssertions rules = new SoftAssertions();
 
         //                                                              anonymous donor other-donor beneficiary admin
-        expect(rules, "POST /api/donations/create-payment-intent",
-                c -> post("/api/donations/create-payment-intent", Map.of("amount", 10), c), 401, 200, 200, 200, 200);
-        expect(rules, "POST /api/donations/verify (for the donor)",
-                c -> post("/api/donations/verify", donation(donorId, campaignId, 10, false, "pay_rule"), c),
-                401, 200, 403, 403, 403);
+        expect(rules, "POST /api/donations/orders",
+                c -> startDonation(campaignId, 5_000, c), 401, 200, 200, 200, 200);
+        expect(rules, "POST /api/donations/confirm (the donor's order)",
+                c -> confirm(paid, c), 401, 200, 403, 403, 403);
+        expect(rules, "POST /api/donations/verify (mock step, for the donor)",
+                c -> post("/api/donations/verify", Map.of("amount", 50, "campaignId", campaignId, "donorId", donorId,
+                        "isAnonymous", false), c), 401, 200, 403, 403, 403);
         expect(rules, "GET  /api/donations/donor/{donor}",
                 c -> getList("/api/donations/donor/" + donorId, c), 401, 200, 403, 403, 200);
         expect(rules, "GET  /api/donations/campaign/{id}",
                 c -> getList("/api/donations/campaign/" + campaignId, c), 401, 200, 200, 200, 200);
+        // A notification is judged by its signature alone; a token, even an administrator's, does not help.
+        expect(rules, "POST /api/v1/webhooks/razorpay (unsigned)",
+                c -> post("/api/v1/webhooks/razorpay", unsigned, c), 401, 401, 401, 401, 401);
+        expect(rules, "POST /api/donations (removed)",
+                c -> post("/api/donations", Map.of("amount", 5000, "campaignId", campaignId, "donorId", donorId), c),
+                401, 404, 404, 404, 404);
         expect(rules, "POST /api/payouts/request",
                 c -> post("/api/payouts/request?beneficiaryId=" + beneficiaryId + "&amount=10", null, c),
                 401, 403, 403, 403, 200);
@@ -70,8 +81,8 @@ class AccessRulesIT extends IntegrationTestBase {
         long victim = newId();
         long campaignId = newId();
 
-        ResponseEntity<Map<String, Object>> response = post("/api/donations/verify",
-                donation(victim, campaignId, 999, false, "pay_forged"), callers.get("other donor"));
+        ResponseEntity<Map<String, Object>> response = post("/api/donations/verify", Map.of("amount", 999,
+                "campaignId", campaignId, "donorId", victim, "isAnonymous", false), callers.get("other donor"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(CAMPAIGN_SERVICE.callsFor(campaignId)).isEmpty();
@@ -83,6 +94,7 @@ class AccessRulesIT extends IntegrationTestBase {
         for (String bad : List.of(TestTokens.expiredToken(1, "ADMIN"), TestTokens.forgedToken(1, "ADMIN"),
                 TestTokens.tokenFromAnotherIssuer(1, "ADMIN"), "not-a-token")) {
             assertThat(getList("/api/payouts", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(startDonation(newId(), 5_000, bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         }
     }
 

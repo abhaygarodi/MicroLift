@@ -26,7 +26,7 @@ With the local stack running, from the repository root:
 
 ```bash
 for pair in auth:auth-service campaigns:campaign-service donations:donation-service media:media-service; do
-  curl -fsS "http://localhost:8080/api-docs/${pair%%:*}" | python -m json.tool --sort-keys > "docs/api/${pair##*:}.json"
+  curl -fsS "http://localhost:8080/api-docs/${pair%%:*}" | python -m json.tool --sort-keys --indent 2 > "docs/api/${pair##*:}.json"
 done
 ```
 

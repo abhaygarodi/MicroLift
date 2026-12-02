@@ -1,11 +1,79 @@
 {
   "components": {
     "schemas": {
+      "CheckoutResponse": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "donationId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CheckoutResult": {
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Confirm": {
+        "properties": {
+          "orderId": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
+          "paymentId": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
+          "signature": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "paymentId",
+          "signature"
+        ],
+        "type": "object"
+      },
       "DonationResponse": {
         "properties": {
           "amount": {
             "format": "double",
             "type": "number"
+          },
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
           },
           "anonymous": {
             "type": "boolean"
@@ -13,6 +81,13 @@
           "campaignId": {
             "format": "int64",
             "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
           },
           "donatedAt": {
             "format": "date-time",
@@ -38,7 +113,19 @@
         },
         "type": "object"
       },
-      "PaymentIntentRequest": {
+      "FakeCheckout": {
+        "properties": {
+          "orderId": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId"
+        ],
+        "type": "object"
+      },
+      "LegacyPaymentIntent": {
         "properties": {
           "amount": {
             "exclusiveMinimum": 0,
@@ -48,6 +135,39 @@
         },
         "required": [
           "amount"
+        ],
+        "type": "object"
+      },
+      "LegacyVerify": {
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "type": "number"
+          },
+          "campaignId": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "donorId": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "isAnonymous": {
+            "type": "boolean"
+          },
+          "paymentId": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "campaignId",
+          "donorId"
         ],
         "type": "object"
       },
@@ -82,36 +202,32 @@
         },
         "type": "object"
       },
-      "VerifyDonationRequest": {
+      "Start": {
         "properties": {
           "amount": {
             "exclusiveMinimum": 0,
             "format": "double",
             "type": "number"
           },
+          "amountGivenOnce": {
+            "type": "boolean"
+          },
+          "amountMinor": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "anonymous": {
+            "type": "boolean"
+          },
           "campaignId": {
             "exclusiveMinimum": 0,
             "format": "int64",
             "type": "integer"
-          },
-          "donorId": {
-            "exclusiveMinimum": 0,
-            "format": "int64",
-            "type": "integer"
-          },
-          "isAnonymous": {
-            "type": "boolean"
-          },
-          "paymentId": {
-            "maxLength": 255,
-            "minLength": 0,
-            "type": "string"
           }
         },
         "required": [
-          "amount",
-          "campaignId",
-          "donorId"
+          "campaignId"
         ],
         "type": "object"
       }
@@ -166,14 +282,47 @@
         ]
       }
     },
-    "/api/donations/create-payment-intent": {
+    "/api/donations/confirm": {
       "post": {
-        "operationId": "createPaymentIntent",
+        "description": "The provider is asked directly whether the money was taken. 402 if it was not.",
+        "operationId": "confirm",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PaymentIntentRequest"
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Confirm a donation with what the provider's checkout returned",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/donations/create-payment-intent": {
+      "post": {
+        "deprecated": true,
+        "operationId": "legacyPaymentIntent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegacyPaymentIntent"
               }
             }
           },
@@ -192,7 +341,7 @@
             "description": "OK"
           }
         },
-        "summary": "Start a payment and receive its reference",
+        "summary": "Mock payment step of the current web app (stand-in provider only)",
         "tags": [
           "Donations"
         ]
@@ -233,14 +382,89 @@
         ]
       }
     },
-    "/api/donations/verify": {
+    "/api/donations/fake-checkout": {
       "post": {
-        "operationId": "verifyDonation",
+        "deprecated": true,
+        "operationId": "fakeCheckout",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VerifyDonationRequest"
+                "$ref": "#/components/schemas/FakeCheckout"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Local development: pay an order at the stand-in provider",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/donations/orders": {
+      "post": {
+        "description": "Send an Idempotency-Key header to make a retried request return the same order.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Start a donation: creates an order at the payment provider for the browser to pay",
+        "tags": [
+          "Donations"
+        ]
+      }
+    },
+    "/api/donations/verify": {
+      "post": {
+        "deprecated": true,
+        "operationId": "legacyVerify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegacyVerify"
               }
             }
           },
@@ -258,7 +482,7 @@
             "description": "OK"
           }
         },
-        "summary": "Confirm a payment and record the donation as your own",
+        "summary": "Mock confirmation step of the current web app (stand-in provider only)",
         "tags": [
           "Donations"
         ]
@@ -397,6 +621,50 @@
           "Payouts"
         ]
       }
+    },
+    "/api/v1/webhooks/razorpay": {
+      "post": {
+        "operationId": "razorpay",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Razorpay-Signature",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Razorpay-Event-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "format": "byte",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Payment notifications from Razorpay; 401 unless correctly signed",
+        "tags": [
+          "Webhooks"
+        ]
+      }
     }
   },
   "security": [
@@ -411,12 +679,16 @@
   ],
   "tags": [
     {
-      "description": "Paying raised money out to beneficiaries",
-      "name": "Payouts"
+      "description": "Paying a donation and donation history",
+      "name": "Donations"
     },
     {
-      "description": "Payments and donation history",
-      "name": "Donations"
+      "description": "Notifications from the payment provider",
+      "name": "Webhooks"
+    },
+    {
+      "description": "Paying raised money out to beneficiaries",
+      "name": "Payouts"
     }
   ]
 }

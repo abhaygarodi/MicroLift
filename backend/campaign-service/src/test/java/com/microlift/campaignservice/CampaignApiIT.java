@@ -19,6 +19,7 @@ class CampaignApiIT extends IntegrationTestBase {
     void aCampaignIsCreatedPendingAndItsOwnerSeesItsDocuments() {
         long owner = newUserId();
         Map<String, Object> request = validCampaign("Books for class 10", owner);
+        request.put("goalAmount", 1234.56);
         request.put("documentUrls", List.of("http://localhost/files/fee-letter.pdf"));
 
         ResponseEntity<Map<String, Object>> created = post("/api/campaigns", request, beneficiary(owner));
@@ -28,7 +29,11 @@ class CampaignApiIT extends IntegrationTestBase {
                 .containsEntry("title", "Books for class 10")
                 .containsEntry("status", "PENDING")
                 .containsEntry("category", "EDUCATION")
-                .containsEntry("raisedAmount", 0.0);
+                .containsEntry("goalAmount", 1234.56)
+                .containsEntry("goalAmountMinor", 123_456)
+                .containsEntry("raisedAmount", 0.0)
+                .containsEntry("raisedAmountMinor", 0)
+                .containsEntry("currency", "INR");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> documents = (List<Map<String, Object>>) created.getBody().get("documents");
         assertThat(documents).singleElement().satisfies(document -> assertThat(document)
@@ -107,24 +112,20 @@ class CampaignApiIT extends IntegrationTestBase {
     }
 
     @Test
-    void fundsAddUpAndReachingTheGoalCompletesTheCampaign() {
+    void theDonationServiceCanAskWhetherACampaignIsOpen() {
         long owner = newUserId();
-        Map<String, Object> request = validCampaign("Laptop for Farhan", owner);
-        request.put("goalAmount", 1000);
-        Object id = post("/api/campaigns", request, beneficiary(owner)).getBody().get("id");
-        post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
+        Object pending = createCampaign("Not open yet", owner);
+        Object active = createActiveCampaign("Open", owner);
         String donor = TestTokens.token(newUserId(), "DONOR");
 
-        assertThat(addFunds(id, "-50", donor)).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(addFunds(id, "400", donor)).isEqualTo(HttpStatus.OK);
-        assertThat(get("/api/campaigns/" + id, null).getBody())
-                .containsEntry("raisedAmount", 400.0).containsEntry("status", "ACTIVE");
-
-        assertThat(addFunds(id, "600", donor)).isEqualTo(HttpStatus.OK);
-        assertThat(get("/api/campaigns/" + id, null).getBody())
-                .containsEntry("raisedAmount", 1000.0).containsEntry("status", "COMPLETED");
-        assertThat(idsIn("/api/campaigns/completed", null)).contains(id);
-        assertThat(addFunds(999999, "10", donor)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/internal/campaigns/" + active, donor).getBody())
+                .containsEntry("openForDonations", true)
+                .containsEntry("status", "ACTIVE")
+                .containsEntry("beneficiaryId", (int) owner);
+        assertThat(get("/internal/campaigns/" + pending, donor).getBody())
+                .containsEntry("openForDonations", false)
+                .containsEntry("status", "PENDING");
+        assertThat(get("/internal/campaigns/999999", donor).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -152,12 +153,7 @@ class CampaignApiIT extends IntegrationTestBase {
         Map<String, Object> paths = (Map<String, Object>) docs.getBody().get("paths");
         assertThat(paths).containsKeys("/api/campaigns", "/api/campaigns/active", "/api/campaigns/{id}/verify")
                 .doesNotContainKeys("/api/campaigns/all", "/api/campaigns/fix-legacy-images",
-                        "/api/campaigns/{id}/add-funds", "/internal/campaigns/{id}/funds");
-    }
-
-    private HttpStatus addFunds(Object id, String amount, String token) {
-        return HttpStatus.valueOf(put("/internal/campaigns/" + id + "/funds?amount=" + amount, token)
-                .getStatusCode().value());
+                        "/api/campaigns/{id}/add-funds", "/internal/campaigns/{id}", "/internal/campaigns/{id}/funds");
     }
 
     @SuppressWarnings("unchecked")

@@ -58,7 +58,7 @@ spring:
             - id: donation-service
               uri: ${DONATION_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/donations/**, /api/payouts/**
+                - Path=/api/donations/**, /api/payouts/**, /api/v1/webhooks/**
               filters:
                 - *general-rate-limit
             - id: media-service

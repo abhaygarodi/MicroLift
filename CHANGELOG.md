@@ -35,8 +35,8 @@ All notable changes are recorded here. The format follows
   paths, and answers CORS itself for the web app's address only.
 - Users can act only on their own campaigns, donations, payouts and KYC. Campaign approval,
   deletion and payouts are for administrators.
-- The funds update between services moved to `/internal/campaigns/{id}/funds`, which the
-  gateway does not route. `PUT /api/campaigns/{id}/add-funds` is removed.
+- `PUT /api/campaigns/{id}/add-funds`, which let anyone raise a campaign's total, is
+  removed. No endpoint changes a total any more; only captured donations do.
 - Anonymous donors stay hidden from everyone but themselves and administrators;
   verification documents and unapproved campaigns are hidden from the public; another
   user's profile shows the name only.
@@ -57,6 +57,29 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Real payments through Razorpay. `POST /api/donations/orders` creates an order from an
+  amount the server has checked, the donor pays on Razorpay's checkout, and
+  `POST /api/donations/confirm` captures the donation only after the provider itself
+  reports the money as taken for that order, amount and currency. See `docs/payments.md`.
+- Payment webhook at `POST /api/v1/webhooks/razorpay`, signature-checked over the exact
+  bytes received, so a donation counts even if the donor closes the browser. Repeated
+  notifications are recognised and applied once.
+- Donation limits (₹10 to ₹5,00,000 by default), an `Idempotency-Key` header for retried
+  orders, and a refusal to donate to your own campaign.
+- Donation states `PENDING`, `CAPTURED`, `FAILED`, `REFUNDED`; the provider's fee and tax
+  are recorded on each captured donation; full refunds reported by the provider reduce the
+  campaign total.
+- RabbitMQ in the local stack (`rabbitmq:4-management-alpine`). A captured donation is
+  written together with an outbox row in one transaction, published with broker
+  confirmation, and applied to the campaign total exactly once (`campaign_contributions`).
+  Events that cannot be applied go to a dead-letter queue.
+- A stand-in payment provider (`PAYMENT_GATEWAY=fake`) for local development and tests. It
+  signs the way Razorpay does, moves no money, and refuses to start under a production
+  profile.
+- Live checks in `tests/smoke`: one script that exercises the running stack through the
+  gateway (accounts, campaigns, payments, emails, access rules, sessions).
+- `V2__money_path.sql` in the donation service and
+  `V2__amounts_in_paise_and_contributions.sql` in the campaign service.
 - Mailpit in the local stack: every email is caught and readable at http://localhost:8025.
 - `V3__email_verification_password_reset_audit.sql` in the auth service.
 - Redis in the local stack (`redis:7-alpine`, no persistence) for cancelled tokens,
@@ -79,8 +102,15 @@ All notable changes are recorded here. The format follows
   prove the migrations, constraints and repositories.
 
 ### Changed
+- Money is stored as whole paise (`BIGINT` columns named `*_minor`) instead of floating
+  point. API responses add `amountMinor`, `goalAmountMinor`, `raisedAmountMinor` and
+  `currency`; the rupee fields stay for the current web app.
+- A campaign's raised total is now updated from donation events with a single atomic
+  `UPDATE`, replacing the call between services.
+- The mock payment endpoints (`create-payment-intent`, `verify`) work only with the
+  stand-in provider and answer `410 Gone` when Razorpay is in use.
+- The donation service refuses to start with `PAYMENT_GATEWAY=razorpay` and a missing key.
 - Missing resources return 404 and state conflicts 409 instead of 500 or 403.
-- A donation is rolled back if the campaign total cannot be updated.
 - Removed dead code: `DonorController`, `UserService`, the S3 stubs, `/api/campaigns/all`.
 - Enum columns are text with CHECK constraints instead of MySQL native enums.
 - Backend moved to Spring Boot 4.1.3, Spring Cloud 2025.1.5 and Java 21 for every service,

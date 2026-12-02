@@ -6,6 +6,7 @@ import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.repository.CampaignRepository;
 import com.microlift.campaignservice.repository.DocumentRepository;
 import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.money.Paise;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -36,7 +37,7 @@ public class CampaignServiceImpl implements CampaignService {
                 .title(request.getTitle())
                 .description(request.getDescription())
                 .category(request.getCategory())
-                .goalAmount(request.getGoalAmount())
+                .goalAmountMinor(Paise.fromRupees(request.getGoalAmount()))
                 .location(request.getLocation())
                 .imageUrl(imageUrlOrPlaceholder(request))
                 .endDate(request.getEndDate())
@@ -100,18 +101,6 @@ public class CampaignServiceImpl implements CampaignService {
         Campaign campaign = getCampaignById(id);
         campaign.setStatus(newStatus);
         return campaignRepository.save(campaign);
-    }
-
-    @Override
-    @Transactional
-    public void updateCampaignRaisedAmount(Long id, Double amount) {
-        Campaign campaign = getCampaignById(id);
-        double totalRaised = campaign.getRaisedAmount() + amount;
-        campaign.setRaisedAmount(totalRaised);
-        if (campaign.getGoalAmount() != null && totalRaised >= campaign.getGoalAmount()) {
-            campaign.setStatus(Campaign.Status.COMPLETED);
-        }
-        campaignRepository.save(campaign);
     }
 
     @Override

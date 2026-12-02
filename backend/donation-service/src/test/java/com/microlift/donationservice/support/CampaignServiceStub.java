@@ -4,20 +4,29 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Stands in for the campaign service. It answers the internal funds call and records it, so
- * a test can check what the donation service sent.
+ * Stands in for the campaign service's internal "may this campaign take a donation?" call
+ * and records each request, so a test can check what the donation service asked and with
+ * whose token.
  *
- * <p>Campaign {@value #MISSING_CAMPAIGN} does not exist (404) and campaign
- * {@value #BROKEN_CAMPAIGN} makes the stub fail (500).
+ * <p>Most campaign IDs are open and belong to user {@value #SOMEONE_ELSE}. A few are special.
  */
 public final class CampaignServiceStub {
 
+    /** A campaign that does not exist (404). */
     public static final long MISSING_CAMPAIGN = 404;
+    /** A campaign whose lookup makes the campaign service fail (500). */
     public static final long BROKEN_CAMPAIGN = 500;
+    /** A campaign that is not accepting donations. */
+    public static final long CLOSED_CAMPAIGN = 409;
+    /** A campaign owned by user {@value #OWNER_OF_OWN_CAMPAIGN}. */
+    public static final long OWN_CAMPAIGN = 777;
+    public static final long OWNER_OF_OWN_CAMPAIGN = 4242;
+    public static final long SOMEONE_ELSE = 999_999;
 
     private final HttpServer server;
     private final List<Call> calls = new CopyOnWriteArrayList<>();
@@ -35,16 +44,23 @@ public final class CampaignServiceStub {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             CampaignServiceStub stub = new CampaignServiceStub(server);
             server.createContext("/internal/campaigns/", exchange -> {
-                // Path looks like /internal/campaigns/{id}/funds
-                String id = exchange.getRequestURI().getPath().split("/")[3];
-                int status = switch (id) {
-                    case "404" -> 404;
-                    case "500" -> 500;
-                    default -> 200;
-                };
+                // Path looks like /internal/campaigns/{id}
+                long id = Long.parseLong(exchange.getRequestURI().getPath().split("/")[3]);
                 stub.calls.add(new Call(exchange.getRequestMethod() + " " + exchange.getRequestURI(),
                         exchange.getRequestHeaders().getFirst("Authorization")));
-                exchange.sendResponseHeaders(status, -1);
+                if (id == MISSING_CAMPAIGN || id == BROKEN_CAMPAIGN) {
+                    exchange.sendResponseHeaders((int) id, -1);
+                    exchange.close();
+                    return;
+                }
+                boolean open = id != CLOSED_CAMPAIGN;
+                long owner = id == OWN_CAMPAIGN ? OWNER_OF_OWN_CAMPAIGN : SOMEONE_ELSE;
+                byte[] body = ("{\"id\":" + id + ",\"status\":\"" + (open ? "ACTIVE" : "COMPLETED")
+                        + "\",\"openForDonations\":" + open + ",\"beneficiaryId\":" + owner
+                        + ",\"endDate\":\"2099-12-31\"}").getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
                 exchange.close();
             });
             server.start();
@@ -60,6 +76,6 @@ public final class CampaignServiceStub {
 
     /** Every request received so far for one campaign. */
     public List<Call> callsFor(long campaignId) {
-        return calls.stream().filter(call -> call.request().contains("/internal/campaigns/" + campaignId + "/")).toList();
+        return calls.stream().filter(call -> call.request().endsWith("/internal/campaigns/" + campaignId)).toList();
     }
 }

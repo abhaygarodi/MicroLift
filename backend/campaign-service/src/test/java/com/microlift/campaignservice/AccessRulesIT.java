@@ -65,8 +65,11 @@ class AccessRulesIT extends IntegrationTestBase {
                 c -> uploadDocument(pending, c), 401, 403, 200, 403, 200);
         expect(rules, "GET  /api/campaigns/documents/{id}",
                 c -> get("/api/campaigns/documents/" + documentId, c), 401, 403, 200, 403, 200);
-        expect(rules, "PUT  /internal/campaigns/{id}/funds",
-                c -> put("/internal/campaigns/" + active + "/funds?amount=1", c), 401, 200, 200, 200, 200);
+        expect(rules, "GET  /internal/campaigns/{id}",
+                c -> get("/internal/campaigns/" + active, c), 401, 200, 200, 200, 200);
+        // Totals can no longer be changed over HTTP by anyone: they follow donation events.
+        expect(rules, "PUT  /internal/campaigns/{id}/funds (removed)",
+                c -> put("/internal/campaigns/" + active + "/funds?amount=1", c), 401, 404, 404, 404, 404);
         expect(rules, "PUT  /api/campaigns/{id}/add-funds (removed)",
                 c -> put("/api/campaigns/" + active + "/add-funds?amount=1", c), 401, 404, 404, 404, 404);
         expect(rules, "DELETE /api/campaigns/{id}",

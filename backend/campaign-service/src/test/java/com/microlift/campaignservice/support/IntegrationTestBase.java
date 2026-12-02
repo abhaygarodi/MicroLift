@@ -17,11 +17,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
 /**
- * Starts the whole service on a random port against an empty MySQL 8.4 container and makes
- * it trust tokens from {@link TestTokens}. Every subclass shares one application and one
- * database, so tests must use their own data.
+ * Starts the whole service on a random port against an empty MySQL 8.4 and a RabbitMQ
+ * container and makes it trust tokens from {@link TestTokens}. Every subclass shares one
+ * application, one database and one broker, so tests must use their own data.
+ *
+ * <p>Message retries are shortened so a test of a failing message takes a second, not ten.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "spring.rabbitmq.listener.simple.retry.initial-interval=50ms",
+    "spring.rabbitmq.listener.simple.retry.max-attempts=3"})
 @Import({MySqlContainerConfig.class, TestJwtDecoderConfig.class})
 public abstract class IntegrationTestBase {
 

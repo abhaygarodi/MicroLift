@@ -27,6 +27,4 @@ public interface CampaignService {
     Campaign uploadDocument(Long campaignId, String documentType, MultipartFile file);
 
     Document getDocument(Long documentId);
-
-    void updateCampaignRaisedAmount(Long campaignId, Double amount);
 }

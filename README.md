@@ -211,16 +211,22 @@ Each microservice has its own dedicated database following the **Database Per Se
 ### Donation Service (`microlift_donation_db`)
 
 #### Table: `donations`
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| `id` | BIGINT | PRIMARY KEY, AUTO_INCREMENT | Donation identifier |
-| `amount` | DECIMAL(15,2) | NOT NULL | Donated amount |
-| `campaign_id` | BIGINT | NOT NULL | Target campaign |
-| `donor_id` | BIGINT | NOT NULL | Donor user ID |
-| `payment_id` | VARCHAR(255) | UNIQUE | Transaction/payment ID |
-| `status` | VARCHAR(50) | DEFAULT 'SUCCESS' | Payment status |
-| `is_anonymous` | BOOLEAN | DEFAULT FALSE | Anonymous donation flag |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Donation timestamp |
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT, primary key | Donation identifier |
+| `campaign_id`, `donor_id` | BIGINT | Target campaign and donor |
+| `amount_minor` | BIGINT | Amount in paise (100 paise = 1 rupee) |
+| `currency` | VARCHAR(3) | `INR` |
+| `status` | VARCHAR | `PENDING`, `CAPTURED`, `FAILED`, `REFUNDED` |
+| `gateway`, `gateway_order_id`, `gateway_payment_id` | VARCHAR, unique IDs | The payment provider and its references |
+| `fee_minor`, `tax_minor` | BIGINT | What the provider charged for the payment |
+| `idempotency_key` | VARCHAR, unique per donor | Makes a retried request return the same order |
+| `is_anonymous` | BOOLEAN | Hide the donor from everyone but themselves and administrators |
+| `created_at`, `captured_at` | TIMESTAMP | When the order was made and when the money arrived |
+
+`outbox_events` holds donation events waiting to be sent to the message broker, and
+`payment_events` the provider notifications already handled. The schema is owned by the
+Flyway migrations in `backend/donation-service/src/main/resources/db/migration`.
 
 #### Table: `payouts`
 | Column | Type | Constraints | Description |
@@ -276,6 +282,12 @@ shows every service as `healthy` when the stack is ready.
 - **API documentation (Swagger UI)**: http://localhost:8080/swagger-ui.html
 - **Emails the app sends** (confirmation and password-reset links): http://localhost:8025.
   They are caught locally; nothing is sent to a real address.
+- **Message broker (RabbitMQ) screen**: http://localhost:15672, user `microlift`, password
+  from `RABBITMQ_PASSWORD` in `.env`.
+
+Payments run against a stand-in provider by default (`PAYMENT_GATEWAY=fake`): the whole
+donation flow works and no money moves. To use Razorpay's test or live keys see
+[docs/payments.md](docs/payments.md).
 
 If port 80, 8080 or 3306 is already in use, set `WEB_PORT`, `GATEWAY_PORT` or
 `MYSQL_HOST_PORT` in `.env` (and make `CORS_ALLOWED_ORIGINS` match the web address).
@@ -288,7 +300,8 @@ values. An existing account is never changed.
 
 ### Working on the backend
 All commands run from `backend/` and need only Java 21 (Maven comes from the wrapper).
-Docker must be running for the integration tests, which start MySQL 8.4 in a container.
+Docker must be running for the integration tests, which start MySQL 8.4 and RabbitMQ in
+containers.
 
 | Command | What it does |
 |---|---|
@@ -304,6 +317,9 @@ On Windows use `mvnw.cmd` in place of `./mvnw`.
 - Shared behaviour (error format, validation, API docs) lives in `backend/microlift-common`.
 - API specifications are in [docs/api](docs/api/).
 - Who may call each endpoint is in [docs/security/access-rules.md](docs/security/access-rules.md).
+- How a donation becomes money held for a campaign is in [docs/payments.md](docs/payments.md).
+- To prove the running stack works as a whole, run the live checks in
+  [tests/smoke](tests/smoke/): `python tests/smoke/live_check.py`.
 
 ### Frontend in development mode
 ```bash
@@ -390,29 +406,37 @@ Authorization: Bearer {admin_token}
 
 ### Donation Endpoints
 
-#### Create Payment Intent
+Amounts are in paise. The full flow, the webhook and the states are described in
+[docs/payments.md](docs/payments.md).
+
+#### Start a donation
 ```http
-POST /donations/payment-intent
+POST /donations/orders
+Authorization: Bearer <token>
+Idempotency-Key: 7f1c0a52-6f0e-4c61-9d57-3f1f4a1e0b11
 Content-Type: application/json
 
 {
-  "amount": 500
-}
-```
-
-#### Verify Donation
-```http
-POST /donations/verify
-Content-Type: application/json
-
-{
-  "paymentId": "mock_txn_123456",
-  "amount": 500,
   "campaignId": 1,
-  "donorId": 2,
-  "isAnonymous": false
+  "amountMinor": 50000,
+  "anonymous": false
 }
 ```
+The answer holds the provider's `orderId` and public `keyId` for the checkout.
+
+#### Confirm a donation
+```http
+POST /donations/confirm
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "orderId": "order_Qx...",
+  "paymentId": "pay_Qx...",
+  "signature": "<what the checkout returned>"
+}
+```
+`200` with the captured donation, or `402` if the money was not taken.
 
 ---
 
@@ -527,28 +551,27 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant D as Donor
-    participant F as Frontend
+    participant F as Web app
     participant DS as Donation Service
+    participant R as Razorpay
+    participant MQ as RabbitMQ
     participant CS as Campaign Service
-    participant E as EmailJS
-    participant B as Beneficiary
-    
-    D->>F: Select Campaign & Amount
-    F->>F: Open Donation Modal
-    D->>F: Click "Donate ₹500"
-    F->>F: Show Processing (2s delay)
-    F->>DS: POST /donations/payment-intent
-    DS-->>F: Payment Intent Created
-    F->>DS: POST /donations/verify
-    DS->>DS: Save Donation
-    DS->>CS: Update Campaign Raised Amount
-    CS-->>DS: Updated
-    DS-->>F: Donation Success
-    F->>CS: Fetch Beneficiary Details
-    CS-->>F: Beneficiary Info
-    F->>E: Send Donation Email to Beneficiary
-    E-->>B: "You received ₹500 from [Donor]"
-    F->>F: Show Success Screen
+
+    D->>F: Choose campaign and amount
+    F->>DS: POST /donations/orders
+    DS->>CS: Is the campaign open?
+    DS->>R: Create order
+    DS-->>F: orderId, amount, keyId (donation PENDING)
+    D->>R: Pay on Razorpay's checkout
+    R-->>F: orderId, paymentId, signature
+    F->>DS: POST /donations/confirm
+    DS->>R: Fetch the payment
+    DS->>DS: CAPTURED + outbox row, one transaction
+    DS-->>F: Donation captured
+    R->>DS: Webhook payment.captured (signed, repeats ignored)
+    DS->>MQ: donation.captured
+    MQ->>CS: Deliver
+    CS->>CS: raised = raised + amount, once per donation
 ```
 
 ### 4. Admin KYC Verification Workflow
@@ -591,7 +614,7 @@ docker-compose down -v
 
 ### Docker Services
 - **MySQL**: Port 3306
-- **Discovery Server**: Port 8761
+- **Redis**, **RabbitMQ** (screen on port 15672), **Mailpit** (port 8025)
 - **API Gateway**: Port 8080
 - **Auth Service**: Port 8081
 - **Campaign Service**: Port 8082

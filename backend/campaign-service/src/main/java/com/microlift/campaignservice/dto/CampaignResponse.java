@@ -1,11 +1,18 @@
 package com.microlift.campaignservice.dto;
 
 import com.microlift.campaignservice.entity.Campaign;
+import com.microlift.common.money.Paise;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** What the API tells callers about a campaign. Field names match what the web app reads. */
+/**
+ * What the API tells callers about a campaign.
+ *
+ * <p>Amounts are given twice: {@code goalAmountMinor} and {@code raisedAmountMinor} are the
+ * exact values in paise; {@code goalAmount} and {@code raisedAmount} are the same in rupees,
+ * kept because the current web app reads them.
+ */
 public record CampaignResponse(
         Long id,
         String title,
@@ -13,6 +20,9 @@ public record CampaignResponse(
         String category,
         Double goalAmount,
         Double raisedAmount,
+        Long goalAmountMinor,
+        long raisedAmountMinor,
+        String currency,
         String location,
         String imageUrl,
         LocalDate endDate,
@@ -36,13 +46,17 @@ public record CampaignResponse(
     }
 
     private static CampaignResponse of(Campaign campaign, List<DocumentResponse> documents) {
+        Long goal = campaign.getGoalAmountMinor();
         return new CampaignResponse(
                 campaign.getId(),
                 campaign.getTitle(),
                 campaign.getDescription(),
                 campaign.getCategory() == null ? null : campaign.getCategory().name(),
-                campaign.getGoalAmount(),
-                campaign.getRaisedAmount(),
+                goal == null ? null : Paise.toRupees(goal),
+                Paise.toRupees(campaign.getRaisedAmountMinor()),
+                goal,
+                campaign.getRaisedAmountMinor(),
+                Paise.CURRENCY,
                 campaign.getLocation(),
                 campaign.getImageUrl(),
                 campaign.getEndDate(),

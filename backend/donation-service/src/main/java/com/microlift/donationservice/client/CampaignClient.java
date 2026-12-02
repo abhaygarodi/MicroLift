@@ -17,11 +17,12 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Calls the campaign service over HTTP with explicit timeouts, passing on the access token
- * of the user whose request is being handled so the campaign service can check it too.
+ * Asks the campaign service one question before money is taken: is this campaign open for
+ * donations? The call has explicit timeouts and passes on the access token of the user
+ * whose request is being handled.
  *
- * <p>This synchronous funds update is temporary: it is replaced by an outbox and
- * RabbitMQ in the money-path phase (see docs/adr/0004).
+ * <p>Nothing is written through this client. Campaign totals follow the events this service
+ * publishes (see OutboxPublisher).
  */
 @Component
 public class CampaignClient {
@@ -38,13 +39,17 @@ public class CampaignClient {
         this.restClient = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
     }
 
-    public void addFunds(Long campaignId, Double amount) {
+    public DonatableCampaign get(Long campaignId) {
         try {
-            restClient.put()
-                    .uri("/internal/campaigns/{id}/funds?amount={amount}", campaignId, amount)
+            DonatableCampaign campaign = restClient.get()
+                    .uri("/internal/campaigns/{id}", campaignId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + callerToken())
                     .retrieve()
-                    .toBodilessEntity();
+                    .body(DonatableCampaign.class);
+            if (campaign == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The campaign service sent an empty answer");
+            }
+            return campaign;
         } catch (HttpClientErrorException.NotFound ex) {
             throw new ResourceNotFoundException("Campaign not found");
         } catch (RestClientException ex) {
@@ -53,12 +58,16 @@ public class CampaignClient {
         }
     }
 
-    /** The access token of the request in progress. There is always one: every endpoint needs it. */
+    /** The access token of the request in progress. There is always one: every endpoint that gets here needs it. */
     private static String callerToken() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication instanceof JwtAuthenticationToken jwt) {
             return jwt.getToken().getTokenValue();
         }
         throw new IllegalStateException("No access token to pass on to the campaign service");
+    }
+
+    /** What the campaign service says about a campaign a donor wants to give to. */
+    public record DonatableCampaign(Long id, String status, boolean openForDonations, Long beneficiaryId) {
     }
 }

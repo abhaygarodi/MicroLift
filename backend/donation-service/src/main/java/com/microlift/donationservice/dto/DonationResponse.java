@@ -1,24 +1,34 @@
 package com.microlift.donationservice.dto;
 
+import com.microlift.common.money.Paise;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.donationservice.entity.Donation;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-/** What the API tells callers about a donation. Field names match what the web app reads. */
+/**
+ * What the API tells callers about a donation.
+ *
+ * <p>{@code amountMinor} is the exact amount in paise. {@code amount} is the same in rupees
+ * and {@code donatedAt} and {@code transactionId} repeat other fields, because the current
+ * web app reads those names.
+ */
 public record DonationResponse(
         Long id,
         Double amount,
+        long amountMinor,
+        String currency,
         Long donorId,
         Long campaignId,
         boolean anonymous,
         String transactionId,
         String paymentMethod,
         String status,
-        LocalDateTime donatedAt) {
+        Instant donatedAt,
+        Instant createdAt) {
 
     /** Everything: for the donor themself and for administrators. */
     public static DonationResponse from(Donation donation) {
-        return of(donation, donation.getDonorId(), donation.getTransactionId());
+        return of(donation, donation.getDonorId(), donation.getGatewayPaymentId());
     }
 
     /**
@@ -35,13 +45,16 @@ public record DonationResponse(
     private static DonationResponse of(Donation donation, Long donorId, String transactionId) {
         return new DonationResponse(
                 donation.getId(),
-                donation.getAmount(),
+                Paise.toRupees(donation.getAmountMinor()),
+                donation.getAmountMinor(),
+                donation.getCurrency(),
                 donorId,
                 donation.getCampaignId(),
                 donation.isAnonymous(),
                 transactionId,
                 donation.getPaymentMethod(),
-                donation.getStatus() == null ? null : donation.getStatus().name(),
-                donation.getDonatedAt());
+                donation.getStatus().name(),
+                donation.getCapturedAt() != null ? donation.getCapturedAt() : donation.getCreatedAt(),
+                donation.getCreatedAt());
     }
 }

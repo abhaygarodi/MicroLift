@@ -1,0 +1,519 @@
+"""Live checks against the running local stack.
+
+Calls the stack the way a browser would, through the gateway, and prints PASS or FAIL per
+check. Needs Python 3 only. It creates test users and a test campaign, so run it against a
+local stack with PAYMENT_GATEWAY=fake, never against production.
+
+    python tests/smoke/live_check.py [path to .env]
+
+Exit code 0 if every check passed. Secrets read from .env are never printed.
+"""
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ENV_PATH = sys.argv[1] if len(sys.argv) > 1 else ".env"
+
+env = {}
+for line in open(ENV_PATH, encoding="utf-8"):
+    if "=" in line and not line.startswith("#"):
+        k, v = line.rstrip("\n").split("=", 1)
+        env[k] = v
+
+GATEWAY = "http://localhost:" + (env.get("GATEWAY_PORT") or "8080")
+WEB = "http://localhost:" + (env.get("WEB_PORT") or "80")
+
+
+def call(method, url, body=None, token=None, raw=None, headers=None):
+    """One request. A 429 with an empty body is the gateway's rate limit: wait and try again."""
+    for _ in range(8):
+        status, text = call_once(method, url, body, token, raw, headers)
+        if status != 429 or text.strip():
+            break
+        time.sleep(1.5)
+    return status, text
+
+
+def call_once(method, url, body=None, token=None, raw=None, headers=None):
+    data = None
+    hdrs = dict(headers or {})
+    if body is not None:
+        data = json.dumps(body).encode()
+        hdrs["Content-Type"] = "application/json"
+    if raw is not None:
+        data = raw
+    if token:
+        hdrs["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:  # connection refused, timeout
+        return 0, str(e)
+
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(ok)
+    print(("PASS  " if ok else "FAIL  ") + name + (("  [" + detail + "]") if detail else ""))
+
+
+# wait until the gateway can reach every service
+probes = {
+    "auth": ("POST", GATEWAY + "/api/auth/login", {"email": "nobody@example.com", "password": "x"}),
+    "campaign": ("GET", GATEWAY + "/api/campaigns/active", None),
+    "donation": ("GET", GATEWAY + "/api/donations/campaign/1", None),
+    "media": ("GET", GATEWAY + "/api/media/files/none.png", None),
+}
+deadline = time.time() + 240
+ready = {}
+while time.time() < deadline and len(ready) < len(probes):
+    for name, (m, u, b) in probes.items():
+        if name in ready:
+            continue
+        status, _ = call(m, u, b)
+        if status not in (0, 502, 503, 504):
+            ready[name] = status
+    if len(ready) < len(probes):
+        time.sleep(5)
+for name in probes:
+    check("gateway reaches " + name + "-service", name in ready, "HTTP %s" % ready.get(name, "no answer"))
+
+status, body = call("GET", WEB + "/")
+check("web app serves the page", status == 200 and "<div id=\"root\"" in body, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/campaigns/active")
+check("campaign list is returned", status == 200 and body.strip().startswith("["), "HTTP %s" % status)
+
+stamp = str(int(time.time()))
+status, body = call("POST", GATEWAY + "/api/auth/register",
+                    {"fullName": "Mallory", "email": "mallory%s@example.com" % stamp,
+                     "password": "Sm0ke-test-" + stamp, "role": "ADMIN"})
+check("registering as ADMIN is refused", status == 403, "HTTP %s" % status)
+
+donor_email = "donor%s@example.com" % stamp
+donor_pw = "Sm0ke-test-" + stamp
+status, body = call("POST", GATEWAY + "/api/auth/register",
+                    {"fullName": "Smoke Donor", "email": donor_email, "password": donor_pw, "role": "DONOR"})
+donor = json.loads(body) if status == 200 else {}
+check("donor can register", status == 200 and donor.get("role") == "DONOR" and bool(donor.get("token")), "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/login", {"email": donor_email, "password": donor_pw})
+check("donor can log in", status == 200 and bool(json.loads(body).get("token")) if status == 200 else False, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/login", {"email": donor_email, "password": "wrong-password"})
+check("wrong password is refused", status in (401, 403), "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/login",
+                    {"email": env["MICROLIFT_BOOTSTRAP_ADMIN_EMAIL"], "password": env["MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD"]})
+admin = json.loads(body) if status == 200 else {}
+check("administrator from .env can log in", status == 200 and admin.get("role") == "ADMIN", "HTTP %s" % status)
+
+for old in ("admin@microlift.com", "admin@gmail.com", "donor@microlift.com"):
+    status, body = call("POST", GATEWAY + "/api/auth/login", {"email": old, "password": "admin123"})
+    check("old seeded account %s no longer exists" % old, status in (401, 403), "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/admin/beneficiaries", token=donor.get("token"))
+check("donor cannot open the admin list", status == 403, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/admin/beneficiaries", token=admin.get("token"))
+check("administrator can open the admin list", status == 200, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/admin/beneficiaries")
+check("admin list needs a login", status in (401, 403), "HTTP %s" % status)
+
+boundary = "----smoke" + stamp
+multipart = ("--%s\r\nContent-Disposition: form-data; name=\"email\"\r\n\r\n%s\r\n"
+             "--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x.txt\"\r\n"
+             "Content-Type: text/plain\r\n\r\nhello\r\n--%s--\r\n" % (boundary, donor_email, boundary, boundary)).encode()
+for path in ("/api/auth/upload-kyc", "/api/auth/upload-kyc-public"):
+    status, body = call("POST", GATEWAY + path, raw=multipart,
+                        headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+    check("anonymous KYC upload to %s is refused" % path, status in (401, 403), "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/campaigns/fix-legacy-images", token=admin.get("token"))
+check("fix-legacy-images endpoint is gone", status in (404, 405), "HTTP %s" % status)
+
+# ---- end-to-end flow: upload, create campaign, approve, donate, total updates ----
+ben_email = "ben%s@example.com" % stamp
+status, body = call("POST", GATEWAY + "/api/auth/register",
+                    {"fullName": "Smoke Beneficiary", "email": ben_email, "password": donor_pw,
+                     "role": "BENEFICIARY", "phoneNumber": "9000000000"})
+ben = json.loads(body) if status == 200 else {}
+check("beneficiary can register", status == 200 and ben.get("role") == "BENEFICIARY", "HTTP %s" % status)
+
+png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+                    "0000000d49444154789c6360000002000001e221bc330000000049454e44ae426082")
+fb = "----file" + stamp
+file_part = (("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"pixel.png\"\r\n"
+              "Content-Type: image/png\r\n\r\n" % fb).encode() + png + ("\r\n--%s--\r\n" % fb).encode())
+status, body = call("POST", GATEWAY + "/api/media/upload", raw=file_part, token=ben.get("token"),
+                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
+image_url = json.loads(body).get("url", "") if status == 200 else ""
+check("file upload through the gateway", status == 200 and bool(image_url), "HTTP %s" % status)
+
+status, _ = call("GET", GATEWAY + "/api/media/files/" + image_url.rsplit("/", 1)[-1]) if image_url else (0, "")
+check("uploaded file can be fetched", status == 200, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/campaigns",
+                    {"title": "Smoke campaign " + stamp, "description": "Created by the live check.",
+                     "category": "EDUCATION", "goalAmount": 1000, "location": "Pune", "imageUrl": image_url,
+                     "endDate": "2027-12-31", "beneficiaryId": ben.get("id")}, token=ben.get("token"))
+camp = json.loads(body) if status == 200 else {}
+cid = camp.get("id")
+check("beneficiary can create a campaign", status == 200 and camp.get("status") == "PENDING", "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/campaigns/%s/verify?status=ACTIVE" % cid, token=admin.get("token"))
+check("administrator can approve the campaign",
+      status == 200 and json.loads(body).get("status") == "ACTIVE" if status == 200 else False, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/campaigns/active")
+listed = status == 200 and any(c.get("id") == cid for c in json.loads(body))
+check("approved campaign appears in the public list", listed, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations/create-payment-intent", {"amount": 250}, token=donor.get("token"))
+secret = json.loads(body).get("clientSecret") if status == 200 else None
+check("payment can be started (mock gateway)", status == 200 and bool(secret), "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations/verify",
+                    {"amount": 250, "campaignId": cid, "donorId": donor.get("id"), "isAnonymous": False,
+                     "paymentId": secret}, token=donor.get("token"))
+check("donation is recorded as captured", status == 200 and json.loads(body).get("status") == "CAPTURED"
+      and json.loads(body).get("amountMinor") == 25000 if status == 200 else False, "HTTP %s" % status)
+
+
+def raised_minor(campaign_id, expected, seconds=20):
+    """The total follows the donation through the message broker, so wait for it."""
+    deadline = time.time() + seconds
+    value = None
+    while time.time() < deadline:
+        s, b = call("GET", GATEWAY + "/api/campaigns/%s" % campaign_id)
+        value = json.loads(b).get("raisedAmountMinor") if s == 200 else None
+        if value == expected:
+            break
+        time.sleep(0.5)
+    return value
+
+
+raised = raised_minor(cid, 25000)
+check("campaign total follows the donation through the message broker", raised == 25000, "raisedMinor=%s" % raised)
+
+# ---- the real payment flow: order, checkout at the (simulated) provider, confirmation ----
+status, body = call("POST", GATEWAY + "/api/donations/orders", {"campaignId": cid, "amountMinor": 12345},
+                    token=donor.get("token"), headers={"Idempotency-Key": "live-" + stamp})
+order = json.loads(body) if status == 200 else {}
+check("a donation order is created for an amount in paise", status == 200 and order.get("amountMinor") == 12345
+      and bool(order.get("orderId")), "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations/orders", {"campaignId": cid, "amountMinor": 12345},
+                    token=donor.get("token"), headers={"Idempotency-Key": "live-" + stamp})
+check("repeating the request with the same key returns the same order",
+      status == 200 and json.loads(body).get("orderId") == order.get("orderId"), "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/campaigns/%s" % cid)
+check("an order that is not paid does not change the campaign total",
+      status == 200 and json.loads(body).get("raisedAmountMinor") == 25000, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations/fake-checkout", {"orderId": order.get("orderId")},
+                    token=donor.get("token"))
+paid = json.loads(body) if status == 200 else {}
+status, body = call("POST", GATEWAY + "/api/donations/confirm",
+                    {"orderId": paid.get("orderId"), "paymentId": paid.get("paymentId"), "signature": "0" * 64},
+                    token=donor.get("token"))
+check("a confirmation with a wrong signature is refused", status == 400, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations/confirm", paid, token=donor.get("token"))
+check("a paid order is confirmed and captured", status == 200 and json.loads(body).get("status") == "CAPTURED"
+      if status == 200 else False, "HTTP %s" % status)
+call("POST", GATEWAY + "/api/donations/confirm", paid, token=donor.get("token"))
+raised = raised_minor(cid, 37345)
+time.sleep(2)
+check("confirming twice still counts the donation once", raised_minor(cid, 37345, 3) == 37345, "raisedMinor=%s" % raised)
+
+status, body = call("POST", GATEWAY + "/api/donations/orders", {"campaignId": cid, "amountMinor": 500},
+                    token=donor.get("token"))
+check("a donation below ten rupees is refused", status == 400, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations/orders", {"campaignId": cid, "amountMinor": 5000},
+                    token=ben.get("token"))
+check("a beneficiary cannot donate to their own campaign", status == 409, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/v1/webhooks/razorpay",
+                    {"event": "payment.captured", "payload": {"payment": {"entity": {"id": "pay_forged",
+                     "order_id": order.get("orderId"), "amount": 12345, "currency": "INR", "status": "captured"}}}})
+check("a payment notification without the provider's signature is refused", status == 401, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/donations/donor/%s" % donor.get("id"), token=donor.get("token"))
+check("donor sees the donation in their history", status == 200 and len(json.loads(body)) >= 1 if status == 200 else False,
+      "HTTP %s" % status)
+
+for name, port_path in (("gateway", GATEWAY + "/actuator/health"),):
+    status, body = call("GET", port_path)
+    check("%s health endpoint reports UP" % name, status == 200 and '"UP"' in body, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/auth-service/api/admin/beneficiaries", token=admin.get("token"))
+check("services are not reachable by name through the gateway", status == 404, "HTTP %s" % status)
+
+# ---- API quality: validation, safe responses, error format, documentation ----
+status, body = call("GET", GATEWAY + "/api/auth/users/%s" % donor.get("id"), token=donor.get("token"))
+profile = json.loads(body) if status == 200 else {}
+check("user profile is returned without the password hash",
+      status == 200 and profile.get("email") == donor_email and "password" not in profile and "authorities" not in profile,
+      "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/register",
+                    {"fullName": "", "email": "not-an-email", "password": "short"})
+problem = json.loads(body) if status == 400 else {}
+fields = sorted(e.get("field") for e in problem.get("errors", []))
+check("invalid registration is rejected field by field", status == 400 and fields == ["email", "fullName", "password"],
+      "HTTP %s %s" % (status, fields))
+
+status, body = call("POST", GATEWAY + "/api/auth/register",
+                    {"fullName": "Smoke Donor", "email": donor_email, "password": donor_pw, "role": "DONOR"})
+check("an email cannot be registered twice", status == 409, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/media/files/does-not-exist.png")
+check("a missing file is 404, not a server error", status == 404, "HTTP %s" % status)
+
+exe_part = (("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"tool.exe\"\r\n"
+             "Content-Type: application/octet-stream\r\n\r\n" % fb).encode() + b"MZ" + ("\r\n--%s--\r\n" % fb).encode())
+status, body = call("POST", GATEWAY + "/api/media/upload", raw=exe_part, token=ben.get("token"),
+                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
+check("an executable upload is refused", status == 400, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/campaigns/99999999")
+check("errors use the problem-details format",
+      status == 404 and json.loads(body).get("detail") == "Campaign not found", "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations",
+                    {"amount": 5000, "campaignId": cid, "donorId": donor.get("id")}, token=donor.get("token"))
+check("a donation cannot be recorded without the payment step", 400 <= status < 500, "HTTP %s" % status)
+
+for name, marker in (("auth", "/api/auth/login"), ("campaigns", "/api/campaigns/active"),
+                     ("donations", "/api/donations/verify"), ("media", "/api/media/upload")):
+    status, body = call("GET", GATEWAY + "/api-docs/" + name)
+    check("API documentation for %s is served through the gateway" % name, status == 200 and marker in body,
+          "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/swagger-ui.html")
+check("Swagger UI opens on the gateway", status == 200 and "swagger" in body.lower(), "HTTP %s" % status)
+
+# ---- access rules: who may do what, checked through the gateway on the live stack ----
+import base64
+
+header = json.loads(base64.urlsafe_b64decode(donor["token"].split(".")[0] + "=="))
+claims = json.loads(base64.urlsafe_b64decode(donor["token"].split(".")[1] + "=="))
+check("access tokens are RS256 with the user id as subject and no email inside",
+      header.get("alg") == "RS256" and claims.get("sub") == str(donor.get("id")) and donor_email not in json.dumps(claims),
+      "alg=%s" % header.get("alg"))
+
+status, body = call("POST", GATEWAY + "/api/campaigns",
+                    {"title": "No login", "description": "x", "category": "EDUCATION", "goalAmount": 10,
+                     "endDate": "2027-12-31", "beneficiaryId": ben.get("id")})
+check("creating a campaign needs a login", status == 401, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/campaigns",
+                    {"title": "Not mine", "description": "x", "category": "EDUCATION", "goalAmount": 10,
+                     "endDate": "2027-12-31", "beneficiaryId": ben.get("id")}, token=donor.get("token"))
+check("a donor cannot create a campaign", status == 403, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/campaigns/%s/verify?status=REJECTED" % cid)
+check("approving or rejecting a campaign needs a login", status == 401, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/campaigns/%s/verify?status=REJECTED" % cid, token=donor.get("token"))
+check("a donor cannot approve or reject a campaign", status == 403, "HTTP %s" % status)
+
+status, body = call("DELETE", GATEWAY + "/api/campaigns/%s" % cid, token=ben.get("token"))
+check("only an administrator can delete a campaign", status == 403, "HTTP %s" % status)
+
+status, body = call("PUT", GATEWAY + "/api/campaigns/%s/add-funds?amount=100000" % cid, token=donor.get("token"))
+check("the old add-funds endpoint is gone", status == 404, "HTTP %s" % status)
+
+status, body = call("PUT", GATEWAY + "/internal/campaigns/%s/funds?amount=100000" % cid, token=donor.get("token"))
+check("the internal funds call is not reachable from outside", status == 404, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/donations/verify",
+                    {"amount": 999, "campaignId": cid, "donorId": ben.get("id"), "isAnonymous": False,
+                     "paymentId": "forged"}, token=donor.get("token"))
+check("a donation cannot be recorded in someone else's name", status == 403, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/donations/donor/%s" % donor.get("id"), token=ben.get("token"))
+check("one user cannot read another user's donation history", status == 403, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/payouts/request?beneficiaryId=%s&amount=100" % ben.get("id"),
+                    token=ben.get("token"))
+check("a beneficiary cannot request their own payout", status == 403, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/payouts/request?beneficiaryId=%s&amount=100" % ben.get("id"),
+                    token=admin.get("token"))
+payout = json.loads(body) if status == 200 else {}
+check("an administrator can request a payout", status == 200 and payout.get("status") == "PENDING", "HTTP %s" % status)
+
+status, body = call("PUT", GATEWAY + "/api/payouts/%s/approve" % payout.get("id"), token=donor.get("token"))
+check("a donor cannot approve a payout", status == 403, "HTTP %s" % status)
+
+status, body = call("PUT", GATEWAY + "/api/payouts/%s/approve" % payout.get("id"), token=admin.get("token"))
+check("an administrator can approve a payout",
+      status == 200 and json.loads(body).get("status") == "PROCESSED" if status == 200 else False, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/payouts/beneficiary/%s" % ben.get("id"), token=ben.get("token"))
+check("a beneficiary sees their own payouts", status == 200 and len(json.loads(body)) == 1 if status == 200 else False,
+      "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/auth/users/%s" % donor.get("id"), token=ben.get("token"))
+other = json.loads(body) if status == 200 else {}
+check("another user's profile shows the name only",
+      status == 200 and other.get("fullName") == "Smoke Donor" and other.get("email") is None
+      and other.get("phoneNumber") is None, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/update-kyc",
+                    {"email": donor_email, "kycUrl": "http://localhost/x.pdf"}, token=ben.get("token"))
+check("one user cannot change another user's KYC document", status == 403, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/.well-known/jwks.json", token=admin.get("token"))
+check("the key endpoint is not exposed through the gateway", status == 404, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/payouts", token="not-a-token")
+check("a made-up token is refused", status == 401, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/media/upload", raw=file_part,
+                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
+check("uploading a file needs a login", status == 401, "HTTP %s" % status)
+
+# ---- emails: confirm an address and reset a password by following the emailed links ----
+import re
+import urllib.parse
+
+MAILPIT = "http://localhost:" + env.get("MAIL_UI_PORT", "8025")
+
+
+def mail_text(to, subject_start, not_containing=None):
+    """Waits for an email to arrive in the local mail catcher and returns its text."""
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        status, body = call_once("GET", MAILPIT + "/api/v1/search?query=" + urllib.parse.quote("to:" + to))
+        for message in (json.loads(body).get("messages") or []) if status == 200 else []:
+            if message.get("Subject", "").startswith(subject_start):
+                status, full = call_once("GET", MAILPIT + "/api/v1/message/" + message["ID"])
+                text = json.loads(full).get("Text", "") if status == 200 else ""
+                if text and (not_containing is None or not_containing not in text):
+                    return text
+        time.sleep(0.5)
+    return ""
+
+
+def link_token(text):
+    found = re.search(r"token=([A-Za-z0-9_-]{20,})", text)
+    return found.group(1) if found else None
+
+
+mail_email = "mail%s@example.com" % stamp
+status, body = call("POST", GATEWAY + "/api/auth/register",
+                    {"fullName": "Mail User", "email": mail_email, "password": donor_pw, "role": "DONOR"})
+mail_user = json.loads(body) if status == 200 else {}
+check("a new account starts with an unconfirmed email address",
+      status == 200 and mail_user.get("emailVerified") is False, "HTTP %s" % status)
+
+text = mail_text(mail_email, "Confirm your email address")
+token = link_token(text)
+check("a confirmation email arrives with a link to the web app",
+      bool(token) and env.get("WEB_BASE_URL", "http://localhost:" + env.get("WEB_PORT", "80")) + "/verify-email?token=" in text,
+      "token found" if token else "no email")
+
+status, body = call("POST", GATEWAY + "/api/auth/verify-email", {"token": token})
+check("the emailed link confirms the address", status == 200, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/verify-email", {"token": token})
+check("the confirmation link works only once", status == 400, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/login", {"email": mail_email, "password": donor_pw})
+check("after confirming, sign-in reports the address as confirmed",
+      status == 200 and json.loads(body).get("emailVerified") is True, "HTTP %s" % status)
+old_refresh = json.loads(body).get("refreshToken") if status == 200 else None
+
+status, body = call("POST", GATEWAY + "/api/auth/forgot-password", {"email": mail_email})
+check("asking for a password reset is accepted", status == 202, "HTTP %s" % status)
+status, body = call("POST", GATEWAY + "/api/auth/forgot-password", {"email": "nobody%s@example.com" % stamp})
+check("asking for an unknown address gets the same answer", status == 202 and not body.strip(), "HTTP %s" % status)
+
+reset_token = link_token(mail_text(mail_email, "Reset your MicroLift password"))
+new_pw = "Reset-pass-" + stamp
+status, body = call("POST", GATEWAY + "/api/auth/reset-password", {"token": reset_token, "newPassword": new_pw})
+check("the emailed link sets a new password", status == 200, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/login", {"email": mail_email, "password": donor_pw})
+check("the old password no longer works", status == 401, "HTTP %s" % status)
+status, body = call("POST", GATEWAY + "/api/auth/login", {"email": mail_email, "password": new_pw})
+check("the new password works", status == 200, "HTTP %s" % status)
+status, body = call("POST", GATEWAY + "/api/auth/refresh", {"refreshToken": old_refresh})
+check("a password reset signs out the devices that were signed in", status == 401, "HTTP %s" % status)
+check("the user is told by email that the password changed",
+      bool(mail_text(mail_email, "Your MicroLift password was changed")), "")
+
+status, body = call("GET", GATEWAY + "/api/admin/audit?size=200", token=admin.get("token"))
+trail = json.loads(body).get("items", []) if status == 200 else []
+check("the audit trail is readable by an administrator", status == 200 and isinstance(trail, list), "HTTP %s" % status)
+status, body = call("GET", GATEWAY + "/api/admin/audit", token=donor.get("token"))
+check("the audit trail is closed to everyone else", status == 403, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/verify-user/%s?status=VERIFIED" % ben.get("id"), token=admin.get("token"))
+status2, body2 = call("GET", GATEWAY + "/api/admin/audit?size=200", token=admin.get("token"))
+recorded = [e for e in (json.loads(body2).get("items", []) if status2 == 200 else [])
+            if e.get("action") == "USER_KYC_REVIEWED" and e.get("targetId") == str(ben.get("id"))]
+check("a KYC decision is recorded with who made it",
+      status == 200 and len(recorded) == 1 and recorded[0].get("actorId") == admin.get("id")
+      and recorded[0].get("detail") == "VERIFIED", "HTTP %s, %d entries" % (status, len(recorded)))
+
+# ---- sessions: renewing, signing out, lockout and the gateway's rate limit ----
+session_email = "session%s@example.com" % stamp
+status, body = call("POST", GATEWAY + "/api/auth/register",
+                    {"fullName": "Session User", "email": session_email, "password": donor_pw, "role": "DONOR"})
+session = json.loads(body) if status == 200 else {}
+check("signing in returns a refresh token as well", status == 200 and bool(session.get("refreshToken"))
+      and session.get("refreshExpiresIn", 0) > 0, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/refresh", {"refreshToken": session.get("refreshToken")})
+renewed = json.loads(body) if status == 200 else {}
+check("a refresh token renews the session with a new pair",
+      status == 200 and bool(renewed.get("token")) and renewed.get("refreshToken") != session.get("refreshToken"),
+      "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/auth/users/%s" % session.get("id"), token=renewed.get("token"))
+check("the renewed access token works", status == 200, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/refresh", {"refreshToken": "this-was-never-issued"})
+check("a made-up refresh token is refused", status == 401, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/logout", {"refreshToken": renewed.get("refreshToken")},
+                    token=renewed.get("token"))
+check("signing out succeeds", status == 200, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/auth/users/%s" % session.get("id"), token=renewed.get("token"))
+check("after signing out the access token is refused at the gateway", status == 401, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/refresh", {"refreshToken": renewed.get("refreshToken")})
+check("after signing out the session cannot be renewed", status == 401, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/donations/donor/%s" % donor.get("id"), token=donor.get("token"))
+check("other users stay signed in", status == 200, "HTTP %s" % status)
+
+for attempt in range(5):
+    call("POST", GATEWAY + "/api/auth/login", {"email": session_email, "password": "wrong-%d" % attempt})
+status, body = call("POST", GATEWAY + "/api/auth/login", {"email": session_email, "password": donor_pw})
+check("five wrong passwords lock the address out, even for the right password",
+      status == 429 and "Too many failed" in body, "HTTP %s" % status)
+
+burst = [call_once("POST", GATEWAY + "/api/auth/login", {"email": "nobody@example.com", "password": "x"})[0]
+         for _ in range(30)]
+check("the gateway limits how fast one address can try to sign in", 429 in burst,
+      "429 on %d of 30" % burst.count(429))
+time.sleep(3)
+
+print("\n%d of %d checks passed" % (sum(results), len(results)))
+sys.exit(0 if all(results) else 1)

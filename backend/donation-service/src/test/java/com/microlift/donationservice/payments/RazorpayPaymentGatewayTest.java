@@ -1,0 +1,186 @@
+package com.microlift.donationservice.payments;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.microlift.donationservice.payments.PaymentGateway.GatewayOrder;
+import com.microlift.donationservice.payments.PaymentGateway.GatewayPayment;
+import com.microlift.donationservice.payments.PaymentGateway.PaymentState;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.server.ResponseStatusException;
+
+/** The Razorpay client against a local server that answers the way Razorpay's API does. */
+class RazorpayPaymentGatewayTest {
+
+    private static final String KEY_ID = "rzp_test_unitTestKeyId";
+    private static final String KEY_SECRET = "unit-test-key-secret";
+    private static final String WEBHOOK_SECRET = "unit-test-webhook-secret";
+
+    private HttpServer razorpay;
+    private final List<String> requests = new CopyOnWriteArrayList<>();
+    private RazorpayPaymentGateway gateway;
+
+    @BeforeEach
+    void startServer() throws IOException {
+        razorpay = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        razorpay.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            requests.add(exchange.getRequestMethod() + " " + path + " " + body + " ["
+                    + exchange.getRequestHeaders().getFirst("Authorization") + "]");
+            String answer;
+            int status = 200;
+            if (path.equals("/v1/orders")) {
+                answer = "{\"id\":\"order_ABC\",\"amount\":25050,\"currency\":\"INR\",\"status\":\"created\"}";
+            } else if (path.equals("/v1/payments/pay_authorized")) {
+                answer = payment("pay_authorized", "authorized", "null", "null");
+            } else if (path.equals("/v1/payments/pay_authorized/capture") || path.equals("/v1/payments/pay_captured")) {
+                answer = payment(path.split("/")[3], "captured", "591", "90");
+            } else if (path.equals("/v1/payments/pay_failed")) {
+                answer = payment("pay_failed", "failed", "null", "null");
+            } else {
+                status = 400;
+                answer = "{\"error\":{\"code\":\"BAD_REQUEST_ERROR\",\"description\":\"The id provided does not exist\"}}";
+            }
+            byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        razorpay.start();
+        gateway = new RazorpayPaymentGateway(RestClient.builder(), "http://localhost:" + razorpay.getAddress().getPort(),
+                KEY_ID, KEY_SECRET, WEBHOOK_SECRET, Duration.ofSeconds(2), Duration.ofSeconds(5));
+    }
+
+    @AfterEach
+    void stopServer() {
+        razorpay.stop(0);
+    }
+
+    @Test
+    void anOrderIsCreatedInPaiseWithTheKeyPairAsBasicCredentials() {
+        GatewayOrder order = gateway.createOrder(25_050, "INR", "donation-7");
+
+        assertThat(order).isEqualTo(new GatewayOrder("order_ABC", 25_050, "INR"));
+        String expectedCredentials = Base64.getEncoder().encodeToString((KEY_ID + ":" + KEY_SECRET).getBytes());
+        assertThat(requests).singleElement().satisfies(request -> assertThat(request)
+                .startsWith("POST /v1/orders ")
+                .contains("\"amount\":25050").contains("\"currency\":\"INR\"").contains("\"receipt\":\"donation-7\"")
+                .endsWith("[Basic " + expectedCredentials + "]"));
+        assertThat(gateway.name()).isEqualTo("RAZORPAY");
+        assertThat(gateway.publicKeyId()).isEqualTo(KEY_ID);
+    }
+
+    @Test
+    void aPaymentIsReadWithItsStateFeeAndTax() {
+        GatewayPayment captured = gateway.fetchPayment("pay_captured");
+        GatewayPayment failed = gateway.fetchPayment("pay_failed");
+
+        assertThat(captured).isEqualTo(new GatewayPayment("pay_captured", "order_ABC", 25_050, "INR",
+                PaymentState.CAPTURED, "upi", 591, 90));
+        assertThat(failed.state()).isEqualTo(PaymentState.FAILED);
+        assertThat(failed.feeMinor()).isZero();
+    }
+
+    @Test
+    void anAuthorisedPaymentCanBeCaptured() {
+        assertThat(gateway.fetchPayment("pay_authorized").state()).isEqualTo(PaymentState.AUTHORIZED);
+
+        GatewayPayment captured = gateway.capture("pay_authorized", 25_050, "INR");
+
+        assertThat(captured.state()).isEqualTo(PaymentState.CAPTURED);
+        assertThat(requests.get(1)).startsWith("POST /v1/payments/pay_authorized/capture ")
+                .contains("\"amount\":25050").contains("\"currency\":\"INR\"");
+    }
+
+    @Test
+    void anErrorOrASilentProviderBecomesABadGatewayAnswer() {
+        assertThatThrownBy(() -> gateway.fetchPayment("pay_unknown"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+
+        razorpay.stop(0);
+        assertThatThrownBy(() -> gateway.createOrder(1_000, "INR", "donation-8"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
+    void theCheckoutSignatureCoversTheOrderAndThePaymentWithTheKeySecret() throws Exception {
+        String valid = hmac("order_ABC|pay_captured", KEY_SECRET);
+
+        assertThat(gateway.isValidCheckoutSignature("order_ABC", "pay_captured", valid)).isTrue();
+        assertThat(gateway.isValidCheckoutSignature("order_ABC", "pay_captured", valid.toUpperCase())).isTrue();
+        assertThat(gateway.isValidCheckoutSignature("order_ABC", "pay_other", valid)).isFalse();
+        assertThat(gateway.isValidCheckoutSignature("order_XYZ", "pay_captured", valid)).isFalse();
+        assertThat(gateway.isValidCheckoutSignature("order_ABC", "pay_captured", hmac("order_ABC|pay_captured", "guess")))
+                .isFalse();
+        assertThat(gateway.isValidCheckoutSignature("order_ABC", "pay_captured", null)).isFalse();
+        assertThat(gateway.isValidCheckoutSignature("order_ABC", "pay_captured", " ")).isFalse();
+    }
+
+    @Test
+    void theWebhookSignatureCoversTheExactBodyWithTheWebhookSecret() throws Exception {
+        byte[] body = "{\"event\":\"payment.captured\"}".getBytes(StandardCharsets.UTF_8);
+        String valid = hmac(new String(body, StandardCharsets.UTF_8), WEBHOOK_SECRET);
+
+        assertThat(gateway.isValidWebhookSignature(body, valid)).isTrue();
+        assertThat(gateway.isValidWebhookSignature("{\"event\":\"payment.captured\" }".getBytes(StandardCharsets.UTF_8), valid))
+                .isFalse();
+        // The key secret is a different secret: a checkout signature is no use on a webhook.
+        assertThat(gateway.isValidWebhookSignature(body, hmac(new String(body, StandardCharsets.UTF_8), KEY_SECRET)))
+                .isFalse();
+    }
+
+    @Test
+    void theServiceRefusesToStartWithoutKeysOrWithTheStandInInProduction() {
+        PaymentsConfig config = new PaymentsConfig();
+        Duration timeout = Duration.ofSeconds(1);
+
+        assertThatThrownBy(() -> config.razorpayPaymentGateway(RestClient.builder(), "https://api.razorpay.com", "", "", "",
+                timeout, timeout))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("RAZORPAY_KEY_ID");
+        assertThatThrownBy(() -> config.razorpayPaymentGateway(RestClient.builder(), "https://api.razorpay.com", KEY_ID,
+                KEY_SECRET, " ", timeout, timeout))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("RAZORPAY_WEBHOOK_SECRET");
+
+        MockEnvironment production = new MockEnvironment();
+        production.setActiveProfiles("production");
+        assertThatThrownBy(() -> config.fakePaymentGateway(production, "secret"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("production");
+        assertThat(config.fakePaymentGateway(new StandardEnvironment(), "secret").name()).isEqualTo("FAKE");
+    }
+
+    private static String payment(String id, String status, String fee, String tax) {
+        return "{\"id\":\"" + id + "\",\"order_id\":\"order_ABC\",\"amount\":25050,\"currency\":\"INR\",\"status\":\""
+                + status + "\",\"method\":\"upi\",\"fee\":" + fee + ",\"tax\":" + tax + "}";
+    }
+
+    /** Computed here independently of the code under test. */
+    private static String hmac(String message, String secret) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : mac.doFinal(message.getBytes(StandardCharsets.UTF_8))) {
+            hex.append(String.format("%02x", b));
+        }
+        return hex.toString();
+    }
+}

@@ -11,7 +11,7 @@ import com.microlift.donationservice.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
 
 /**
  * The application only starts if Flyway builds the schema from nothing and Hibernate then
@@ -25,28 +25,36 @@ class SchemaMigrationIT extends IntegrationTestBase {
     @Autowired
     private PayoutRepository payouts;
 
-    @Autowired
-    private JdbcTemplate jdbc;
-
     @Test
-    void migrationsBuildTheSchemaFromEmpty() {
+    void everyMigrationAppliesToAnEmptyDatabase() {
         Integer applied = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);
 
-        assertThat(applied).isGreaterThanOrEqualTo(1);
+        assertThat(applied).isGreaterThanOrEqualTo(2);
     }
 
     @Test
-    void aDonationCanBeStoredAndFoundByDonorAndCampaign() {
+    void aDonationIsStoredInPaiseAndFoundByDonorAndCampaign() {
         long donorId = newId();
         long campaignId = newId();
-        Donation saved = donations.save(Donation.builder()
-                .amount(250.0).donorId(donorId).campaignId(campaignId).isAnonymous(true)
-                .transactionId("test-txn-1").paymentMethod("TEST").status(Donation.Status.SUCCESS).build());
+        Donation saved = donations.save(donation(donorId, campaignId, 25_050, "order_schema_1", "pay_schema_1"));
 
-        assertThat(saved.getDonatedAt()).isNotNull();
-        assertThat(donations.findByDonorId(donorId)).extracting(Donation::getId).containsExactly(saved.getId());
-        assertThat(donations.findByCampaignId(campaignId)).extracting(Donation::getId).containsExactly(saved.getId());
+        assertThat(saved.getCreatedAt()).isNotNull();
+        assertThat(donations.findByDonorIdOrderByCreatedAtDesc(donorId)).extracting(Donation::getAmountMinor)
+                .containsExactly(25_050L);
+        assertThat(donations.findByCampaignIdAndStatusOrderByCapturedAtDesc(campaignId, Donation.Status.CAPTURED))
+                .extracting(Donation::getId).containsExactly(saved.getId());
+        assertThat(donations.sumByCampaignAndStatus(campaignId, Donation.Status.CAPTURED)).isEqualTo(25_050L);
+    }
+
+    @Test
+    void theSameGatewayPaymentCannotBeStoredTwice() {
+        donations.saveAndFlush(donation(newId(), newId(), 1_000, "order_schema_2", "pay_schema_2"));
+
+        assertThatThrownBy(() -> donations.saveAndFlush(donation(newId(), newId(), 1_000, "order_schema_3", "pay_schema_2")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> donations.saveAndFlush(donation(newId(), newId(), 1_000, "order_schema_2", "pay_schema_4")))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -61,10 +69,25 @@ class SchemaMigrationIT extends IntegrationTestBase {
     }
 
     @Test
-    void theDatabaseRejectsAnUnknownPayoutStatus() {
+    void theDatabaseRejectsUnknownStatesAndAmountsThatAreNotPositive() {
         assertThatThrownBy(() -> jdbc.update(
                 "INSERT INTO payouts (beneficiary_id, amount, status) VALUES (1, 10, 'STOLEN')"))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("ck_payouts_status");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO donations (amount_minor, donor_id, campaign_id, is_anonymous,"
+                + " status, created_at) VALUES (1000, 1, 1, 0, 'SUCCESS', NOW(6))"))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("ck_donations_status");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO donations (amount_minor, donor_id, campaign_id, is_anonymous,"
+                + " status, created_at) VALUES (0, 1, 1, 0, 'PENDING', NOW(6))"))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("ck_donations_amount");
+    }
+
+    private static Donation donation(long donorId, long campaignId, long amountMinor, String orderId, String paymentId) {
+        return Donation.builder()
+                .amountMinor(amountMinor).currency("INR").donorId(donorId).campaignId(campaignId)
+                .status(Donation.Status.CAPTURED).gateway("TEST").gatewayOrderId(orderId).gatewayPaymentId(paymentId)
+                .capturedAt(java.time.Instant.now()).build();
     }
 }

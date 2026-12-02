@@ -26,11 +26,11 @@ class SchemaMigrationIT extends IntegrationTestBase {
     private JdbcTemplate jdbc;
 
     @Test
-    void migrationsBuildTheSchemaFromEmpty() {
+    void everyMigrationAppliesToAnEmptyDatabase() {
         Integer applied = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);
 
-        assertThat(applied).isGreaterThanOrEqualTo(1);
+        assertThat(applied).isGreaterThanOrEqualTo(2);
     }
 
     @Test
@@ -39,9 +39,24 @@ class SchemaMigrationIT extends IntegrationTestBase {
 
         Campaign found = campaigns.findById(saved.getId()).orElseThrow();
         assertThat(found.getStatus()).isEqualTo(Campaign.Status.PENDING);
-        assertThat(found.getRaisedAmount()).isZero();
+        assertThat(found.getGoalAmountMinor()).isEqualTo(4_000_000L);
+        assertThat(found.getRaisedAmountMinor()).isZero();
         assertThat(found.getCreatedAt()).isNotNull();
         assertThat(campaigns.findByStatus(Campaign.Status.PENDING)).extracting(Campaign::getId).contains(saved.getId());
+    }
+
+    @Test
+    void savingACampaignNeverOverwritesItsRaisedTotal() {
+        Campaign saved = campaigns.save(campaign("Total is not ours to set"));
+        jdbc.update("UPDATE campaigns SET raised_amount_minor = 12345, version = version + 1 WHERE id = ?", saved.getId());
+
+        Campaign reloaded = campaigns.findById(saved.getId()).orElseThrow();
+        reloaded.setTitle("Edited by an administrator");
+        reloaded.setRaisedAmountMinor(0);
+        campaigns.saveAndFlush(reloaded);
+
+        assertThat(jdbc.queryForObject("SELECT raised_amount_minor FROM campaigns WHERE id = ?", Long.class,
+                saved.getId())).isEqualTo(12_345L);
     }
 
     @Test
@@ -59,17 +74,21 @@ class SchemaMigrationIT extends IntegrationTestBase {
     }
 
     @Test
-    void theDatabaseRejectsAnUnknownStatus() {
+    void theDatabaseRejectsAnUnknownStatusAndImpossibleAmounts() {
         assertThatThrownBy(() -> jdbc.update(
                 "INSERT INTO campaigns (title, status) VALUES ('Bad', 'ARCHIVED')"))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("ck_campaigns_status");
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO campaigns (title, status, goal_amount_minor, raised_amount_minor) VALUES ('Bad', 'ACTIVE', 0, -5)"))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("ck_campaigns_amounts");
     }
 
     private static Campaign campaign(String title) {
         return Campaign.builder()
                 .title(title).description("Test campaign").category(Campaign.Category.EDUCATION)
-                .goalAmount(40000.0).location("Pune").endDate(LocalDate.now().plusDays(30))
+                .goalAmountMinor(4_000_000L).location("Pune").endDate(LocalDate.now().plusDays(30))
                 .beneficiaryId(newUserId()).build();
     }
 }

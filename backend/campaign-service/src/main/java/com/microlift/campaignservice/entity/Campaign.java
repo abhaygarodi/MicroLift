@@ -12,17 +12,18 @@ import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import jakarta.persistence.Version;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "campaigns")
@@ -46,8 +47,16 @@ public class Campaign {
     @Column(length = 255)
     private Category category;
 
-    private Double goalAmount;
-    private Double raisedAmount = 0.0;
+    /** The amount to raise, in paise. */
+    private Long goalAmountMinor;
+
+    /**
+     * What donations have brought in so far, in paise. It is changed only by applying
+     * donation events (see ContributionService), never by setting it here.
+     */
+    @Column(nullable = false, updatable = false)
+    private long raisedAmountMinor;
+
     private String location;
 
     @Column(columnDefinition = "TEXT")
@@ -69,15 +78,21 @@ public class Campaign {
 
     private LocalDateTime createdAt;
 
+    /** Guards against two administrators changing the same campaign at once. */
+    @Version
+    private long version;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
-        if (raisedAmount == null) {
-            raisedAmount = 0.0;
-        }
         if (status == null) {
             status = Status.PENDING;
         }
+    }
+
+    /** Whether the campaign can take a donation today. */
+    public boolean isOpenForDonations(LocalDate today) {
+        return status == Status.ACTIVE && (endDate == null || !endDate.isBefore(today));
     }
 
     public enum Category {

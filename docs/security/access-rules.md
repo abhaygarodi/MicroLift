@@ -55,12 +55,23 @@ public view.
 
 | Endpoint | Anyone | User | Owner | Admin |
 |---|---|---|---|---|
-| `POST /api/donations/create-payment-intent` | no | yes | yes | yes |
-| `POST /api/donations/verify` | no | only as themselves | yes | only as themselves |
+| `POST /api/donations/orders` | no | yes, for themselves; not to their own campaign | yes | yes |
+| `POST /api/donations/confirm` | no | no | yes | only their own donations |
 | `GET /api/donations/donor/{id}` | no | no | yes | yes |
 | `GET /api/donations/campaign/{id}` | no | yes, anonymous donors hidden | yes | yes |
+| `POST /api/v1/webhooks/razorpay` | only with the payment provider's signature | — | — | — |
 | `GET /api/payouts/beneficiary/{id}` | no | no | yes | yes |
 | `POST /api/payouts/request`, `PUT /api/payouts/{id}/approve`, `GET /api/payouts` | no | no | no | yes |
+
+A donation is always recorded for the user in the token; a donor ID in the request body is
+never trusted. The webhook is the one endpoint that takes no token: the provider cannot
+sign in, so the body must carry an HMAC-SHA256 signature made with the webhook secret, and
+anything else is answered with `401`. See [payments](../payments.md).
+
+Three more endpoints exist for a developer's machine only (`fake-checkout`,
+`create-payment-intent`, `verify`). They need a token, work only when the service runs with
+the stand-in payment provider, and answer `410 Gone` otherwise. The stand-in cannot be
+switched on under a production profile.
 
 ## Media (media-service)
 
