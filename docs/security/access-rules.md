@@ -30,8 +30,13 @@ user the data belongs to), **Admin**.
 | `POST /api/auth/verify-user/{id}` | no | no | no | yes |
 | `GET /api/auth/kyc-files/{name}` | no | no | no | yes |
 | `GET /api/admin/beneficiaries`, `DELETE /api/admin/users/{id}` | no | no | no | yes |
+| `GET /api/admin/administrators`, `POST /api/admin/administrators` | no | no | no | yes |
 
-Registration creates donors and beneficiaries only. A wrong password and an unknown email
+Registration creates donors and beneficiaries only. An administrator is created by another
+administrator's invitation: the new account receives an emailed single-use link (valid 24
+hours) to choose a password, which the inviting administrator never sees, and the
+invitation is recorded in the audit trail. An existing account is never turned into an
+administrator this way. A wrong password and an unknown email
 get the same answer, and a KYC request for someone else's email gets the same refusal
 whether or not that email exists.
 
@@ -61,7 +66,13 @@ public view.
 | `GET /api/donations/campaign/{id}` | no | yes, anonymous donors hidden | yes | yes |
 | `POST /api/v1/webhooks/razorpay` | only with the payment provider's signature | — | — | — |
 | `GET /api/payouts/beneficiary/{id}` | no | no | yes | yes |
-| `POST /api/payouts/request`, `PUT /api/payouts/{id}/approve`, `GET /api/payouts` | no | no | no | yes |
+| `GET /api/payouts/campaign/{id}/funds` | no | no | the campaign's beneficiary | yes |
+| `POST /api/payouts`, `GET /api/payouts` | no | no | no | yes |
+| `PUT /api/payouts/{id}/approve` | no | no | no | yes, but not the administrator who requested it |
+| `PUT /api/payouts/{id}/paid`, `PUT /api/payouts/{id}/reject` | no | no | no | yes |
+
+A payout needs two administrators: one requests, a different one approves. A beneficiary
+sees the state of their payouts but not which administrator handled them.
 
 A donation is always recorded for the user in the token; a donor ID in the request body is
 never trusted. The webhook is the one endpoint that takes no token: the provider cannot
@@ -140,8 +151,8 @@ decision still to be made.
 ## Audit trail
 
 Every administrator action is recorded with who did it, when, and to what: KYC decisions,
-account deletions, each time a KYC document is opened, campaign approvals and deletions,
-payout requests and approvals. Entries hold identifiers and outcomes, never personal data.
+account deletions, administrator invitations, each time a KYC document is opened, campaign
+approvals and deletions, and every payout request, approval, payment and rejection. Entries hold identifiers and outcomes, never personal data.
 
 - Every service writes its entries to the `microlift.audit` logger, which log shipping keeps.
 - The auth service also stores its entries in the `audit_events` table, in the same

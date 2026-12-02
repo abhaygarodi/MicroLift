@@ -60,20 +60,47 @@ class SchemaMigrationIT extends IntegrationTestBase {
     @Test
     void aNewPayoutStartsPending() {
         long beneficiaryId = newId();
-        Payout saved = payouts.save(Payout.builder().beneficiaryId(beneficiaryId).amount(1000.0).build());
+        Payout saved = payouts.save(Payout.builder().beneficiaryId(beneficiaryId).amountMinor(100_000).build());
 
         Payout found = payouts.findById(saved.getId()).orElseThrow();
         assertThat(found.getStatus()).isEqualTo(Payout.Status.PENDING);
         assertThat(found.getCreatedAt()).isNotNull();
-        assertThat(payouts.findByBeneficiaryId(beneficiaryId)).hasSize(1);
+        assertThat(found.getCurrency()).isEqualTo("INR");
+        assertThat(payouts.findByBeneficiaryIdOrderByIdDesc(beneficiaryId)).hasSize(1);
+    }
+
+    @Test
+    void theDatabaseItselfRefusesAPayoutApprovedByItsRequesterOrPaidWithoutAReference() {
+        String insert = "INSERT INTO payouts (campaign_id, beneficiary_id, amount_minor, status, requested_by, approved_by,"
+                + " transaction_reference, created_at) VALUES (?, 1, 5000, ?, ?, ?, ?, NOW(6))";
+        long campaignId = newId();
+
+        // The same person as requester and approver.
+        assertThatThrownBy(() -> jdbc.update(insert, campaignId, "APPROVED", 7, 7, null))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("ck_payouts_two_people");
+        // Approved with nobody on record as approver.
+        assertThatThrownBy(() -> jdbc.update(insert, campaignId, "APPROVED", 7, null, null))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("ck_payouts_approver");
+        // Paid without the bank's reference.
+        assertThatThrownBy(() -> jdbc.update(insert, campaignId, "PROCESSED", 7, 8, null))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("ck_payouts_paid_reference");
+        // Two payouts with one bank reference.
+        String reference = "UTR-SCHEMA-" + campaignId;
+        jdbc.update(insert, campaignId, "PROCESSED", 7, 8, reference);
+        assertThatThrownBy(() -> jdbc.update(insert, campaignId, "PROCESSED", 7, 8, reference))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("uk_payouts_reference");
     }
 
     @Test
     void theDatabaseRejectsUnknownStatesAndAmountsThatAreNotPositive() {
         assertThatThrownBy(() -> jdbc.update(
-                "INSERT INTO payouts (beneficiary_id, amount, status) VALUES (1, 10, 'STOLEN')"))
+                "INSERT INTO payouts (beneficiary_id, amount_minor, status, created_at) VALUES (1, 10, 'STOLEN', NOW(6))"))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("ck_payouts_status");
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO payouts (beneficiary_id, amount_minor, status, created_at) VALUES (1, 0, 'PENDING', NOW(6))"))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("ck_payouts_amount");
         assertThatThrownBy(() -> jdbc.update("INSERT INTO donations (amount_minor, donor_id, campaign_id, is_anonymous,"
                 + " status, created_at) VALUES (1000, 1, 1, 0, 'SUCCESS', NOW(6))"))
                 .isInstanceOf(DataAccessException.class)

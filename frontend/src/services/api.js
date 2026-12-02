@@ -167,8 +167,13 @@ export const donationService = {
 };
 
 export const payoutService = {
-    createPayoutRequest: async (beneficiaryId, amount) => {
-        const response = await axios.post(`${API_BASE}/payouts/request?beneficiaryId=${beneficiaryId}&amount=${amount}`);
+    createPayoutRequest: async (beneficiaryId, amount, campaignId) => {
+        const response = await axios.post(
+            `${API_BASE}/payouts/request?beneficiaryId=${beneficiaryId}&amount=${amount}&campaignId=${campaignId}`);
+        return response.data;
+    },
+    markPayoutPaid: async (id, bankReference) => {
+        const response = await axios.put(`${API_BASE}/payouts/${id}/paid`, { bankReference });
         return response.data;
     },
     approvePayout: async (id) => {

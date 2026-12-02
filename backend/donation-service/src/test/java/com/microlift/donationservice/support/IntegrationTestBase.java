@@ -232,6 +232,11 @@ public abstract class IntegrationTestBase {
         return authorized(http.put().uri(path), token).retrieve().toEntity(JSON);
     }
 
+    protected ResponseEntity<Map<String, Object>> put(String path, Object body, String token) {
+        return authorized(http.put().uri(path).contentType(MediaType.APPLICATION_JSON).body(body), token)
+                .retrieve().toEntity(JSON);
+    }
+
     private static RestClient.RequestHeadersSpec<?> authorized(RestClient.RequestHeadersSpec<?> request, String token) {
         return token == null ? request : request.header("Authorization", "Bearer " + token);
     }

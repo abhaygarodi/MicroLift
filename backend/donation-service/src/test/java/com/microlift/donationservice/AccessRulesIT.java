@@ -3,6 +3,7 @@ package com.microlift.donationservice;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.microlift.common.security.TestTokens;
+import com.microlift.donationservice.support.CampaignServiceStub;
 import com.microlift.donationservice.support.IntegrationTestBase;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,8 +42,13 @@ class AccessRulesIT extends IntegrationTestBase {
         long campaignId = newId();
         String donorToken = donor(donorId);
         Map<String, Object> paid = pay(startDonation(campaignId, 5_000, donorToken).getBody().get("orderId"), donorToken);
-        Object pendingPayout = post("/api/payouts/request?beneficiaryId=" + beneficiaryId + "&amount=10", null, ADMIN)
-                .getBody().get("id");
+        // The beneficiary's own campaign, with money in it, and payouts requested by another administrator.
+        long ownCampaign = CampaignServiceStub.campaignOwnedBy(beneficiaryId);
+        donate(donorId, ownCampaign, 500_000);
+        String otherAdmin = TestTokens.token(2, "ADMIN");
+        Map<String, Long> payout = Map.of("campaignId", ownCampaign, "amountMinor", 1_000L);
+        Object toApprove = post("/api/payouts", payout, otherAdmin).getBody().get("id");
+        Object toReject = post("/api/payouts", payout, otherAdmin).getBody().get("id");
         String unsigned = paymentNotification("payment.captured", "pay_x", "order_x", 5_000, "captured");
         SoftAssertions rules = new SoftAssertions();
 
@@ -64,14 +70,23 @@ class AccessRulesIT extends IntegrationTestBase {
         expect(rules, "POST /api/donations (removed)",
                 c -> post("/api/donations", Map.of("amount", 5000, "campaignId", campaignId, "donorId", donorId), c),
                 401, 404, 404, 404, 404);
-        expect(rules, "POST /api/payouts/request",
-                c -> post("/api/payouts/request?beneficiaryId=" + beneficiaryId + "&amount=10", null, c),
-                401, 403, 403, 403, 200);
+        expect(rules, "POST /api/payouts", c -> post("/api/payouts", payout, c), 401, 403, 403, 403, 201);
+        expect(rules, "POST /api/payouts/request (current web app)",
+                c -> post("/api/payouts/request?campaignId=" + ownCampaign + "&beneficiaryId=" + beneficiaryId
+                        + "&amount=10", null, c), 401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/payouts/campaign/{id}/funds",
+                c -> get("/api/payouts/campaign/" + ownCampaign + "/funds", c), 401, 403, 403, 200, 200);
         expect(rules, "GET  /api/payouts/beneficiary/{beneficiary}",
                 c -> getList("/api/payouts/beneficiary/" + beneficiaryId, c), 401, 403, 403, 200, 200);
         expect(rules, "GET  /api/payouts", c -> getList("/api/payouts", c), 401, 403, 403, 403, 200);
         expect(rules, "PUT  /api/payouts/{id}/approve",
-                c -> put("/api/payouts/" + pendingPayout + "/approve", c), 401, 403, 403, 403, 200);
+                c -> put("/api/payouts/" + toApprove + "/approve", c), 401, 403, 403, 403, 200);
+        expect(rules, "PUT  /api/payouts/{id}/paid",
+                c -> put("/api/payouts/" + toApprove + "/paid", Map.of("bankReference", "UTR-ACCESS-" + toApprove), c),
+                401, 403, 403, 403, 200);
+        expect(rules, "PUT  /api/payouts/{id}/reject",
+                c -> put("/api/payouts/" + toReject + "/reject", Map.of("reason", "Not needed"), c),
+                401, 403, 403, 403, 200);
 
         rules.assertAll();
     }

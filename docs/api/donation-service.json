@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "CampaignFunds": {
+        "properties": {
+          "availableMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "campaignId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "feesMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paidOutMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "receivedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reservedMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CheckoutResponse": {
         "properties": {
           "amountMinor": {
@@ -62,6 +94,25 @@
           "orderId",
           "paymentId",
           "signature"
+        ],
+        "type": "object"
+      },
+      "Create": {
+        "properties": {
+          "amountMinor": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          },
+          "campaignId": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "campaignId"
         ],
         "type": "object"
       },
@@ -171,18 +222,51 @@
         ],
         "type": "object"
       },
+      "MarkPaid": {
+        "properties": {
+          "bankReference": {
+            "maxLength": 64,
+            "minLength": 0,
+            "pattern": "[A-Za-z0-9][A-Za-z0-9 ._/-]*",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bankReference"
+        ],
+        "type": "object"
+      },
       "PayoutResponse": {
         "properties": {
           "amount": {
             "format": "double",
             "type": "number"
           },
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "approvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "approvedBy": {
+            "format": "int64",
+            "type": "integer"
+          },
           "beneficiaryId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "campaignId": {
             "format": "int64",
             "type": "integer"
           },
           "createdAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
             "type": "string"
           },
           "id": {
@@ -193,6 +277,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "rejectionReason": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "format": "int64",
+            "type": "integer"
+          },
           "status": {
             "type": "string"
           },
@@ -200,6 +291,19 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Reject": {
+        "properties": {
+          "reason": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
         "type": "object"
       },
       "Start": {
@@ -490,7 +594,7 @@
     },
     "/api/payouts": {
       "get": {
-        "operationId": "getAllPayouts",
+        "operationId": "all",
         "responses": {
           "200": {
             "content": {
@@ -506,7 +610,37 @@
             "description": "OK"
           }
         },
-        "summary": "List all payouts (administrators)",
+        "summary": "List all payouts, newest first (administrators)",
+        "tags": [
+          "Payouts"
+        ]
+      },
+      "post": {
+        "description": "The amount is in paise and is set aside at once. 409 if the campaign does not have it.",
+        "operationId": "request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "Request a payout of a campaign's money (administrators)",
         "tags": [
           "Payouts"
         ]
@@ -514,7 +648,7 @@
     },
     "/api/payouts/beneficiary/{beneficiaryId}": {
       "get": {
-        "operationId": "getPayoutsByBeneficiary",
+        "operationId": "byBeneficiary",
         "parameters": [
           {
             "in": "path",
@@ -547,14 +681,58 @@
         ]
       }
     },
+    "/api/payouts/campaign/{campaignId}/funds": {
+      "get": {
+        "description": "For the campaign's beneficiary and administrators.",
+        "operationId": "funds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaignId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignFunds"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Where a campaign's money stands: received, fees, paid out, set aside, available",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    },
     "/api/payouts/request": {
       "post": {
-        "operationId": "requestPayout",
+        "deprecated": true,
+        "operationId": "legacyRequest",
         "parameters": [
           {
             "in": "query",
+            "name": "campaignId",
+            "required": false,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
             "name": "beneficiaryId",
-            "required": true,
+            "required": false,
             "schema": {
               "exclusiveMinimum": 0,
               "format": "int64",
@@ -584,7 +762,7 @@
             "description": "OK"
           }
         },
-        "summary": "Request a payout for a beneficiary (administrators)",
+        "summary": "Request a payout, amount in rupees (current web app; use POST /api/payouts)",
         "tags": [
           "Payouts"
         ]
@@ -592,7 +770,8 @@
     },
     "/api/payouts/{id}/approve": {
       "put": {
-        "operationId": "approvePayout",
+        "description": "409 for the administrator who requested it, and if the money is no longer there.",
+        "operationId": "approve",
         "parameters": [
           {
             "in": "path",
@@ -616,7 +795,91 @@
             "description": "OK"
           }
         },
-        "summary": "Approve a pending payout (administrators)",
+        "summary": "Approve a pending payout (a second administrator)",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    },
+    "/api/payouts/{id}/paid": {
+      "put": {
+        "operationId": "markPaid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkPaid"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Record the bank transfer of an approved payout (administrators)",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    },
+    "/api/payouts/{id}/reject": {
+      "put": {
+        "operationId": "reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Reject or withdraw a payout that has not been paid (administrators)",
         "tags": [
           "Payouts"
         ]
@@ -687,7 +950,7 @@
       "name": "Webhooks"
     },
     {
-      "description": "Paying raised money out to beneficiaries",
+      "description": "Paying a campaign's money out to its beneficiary",
       "name": "Payouts"
     }
   ]

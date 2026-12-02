@@ -13,7 +13,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * and records each request, so a test can check what the donation service asked and with
  * whose token.
  *
- * <p>Most campaign IDs are open and belong to user {@value #SOMEONE_ELSE}. A few are special.
+ * <p>Most campaign IDs are open and belong to user {@value #SOMEONE_ELSE}. A few are special,
+ * and {@link #campaignOwnedBy(long)} gives a campaign that belongs to a chosen user.
  */
 public final class CampaignServiceStub {
 
@@ -27,6 +28,9 @@ public final class CampaignServiceStub {
     public static final long OWN_CAMPAIGN = 777;
     public static final long OWNER_OF_OWN_CAMPAIGN = 4242;
     public static final long SOMEONE_ELSE = 999_999;
+    /** A campaign no administrator has approved yet. */
+    public static final long UNAPPROVED_CAMPAIGN = 403;
+    private static final long OWNED_CAMPAIGNS_START = 5_000_000;
 
     private final HttpServer server;
     private final List<Call> calls = new CopyOnWriteArrayList<>();
@@ -53,9 +57,11 @@ public final class CampaignServiceStub {
                     exchange.close();
                     return;
                 }
-                boolean open = id != CLOSED_CAMPAIGN;
-                long owner = id == OWN_CAMPAIGN ? OWNER_OF_OWN_CAMPAIGN : SOMEONE_ELSE;
-                byte[] body = ("{\"id\":" + id + ",\"status\":\"" + (open ? "ACTIVE" : "COMPLETED")
+                boolean open = id != CLOSED_CAMPAIGN && id != UNAPPROVED_CAMPAIGN;
+                long owner = id == OWN_CAMPAIGN ? OWNER_OF_OWN_CAMPAIGN
+                        : id >= OWNED_CAMPAIGNS_START ? id - OWNED_CAMPAIGNS_START : SOMEONE_ELSE;
+                String state = id == UNAPPROVED_CAMPAIGN ? "PENDING" : open ? "ACTIVE" : "COMPLETED";
+                byte[] body = ("{\"id\":" + id + ",\"status\":\"" + state
                         + "\",\"openForDonations\":" + open + ",\"beneficiaryId\":" + owner
                         + ",\"endDate\":\"2099-12-31\"}").getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -68,6 +74,11 @@ public final class CampaignServiceStub {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** An open campaign that belongs to the given user. One per user. */
+    public static long campaignOwnedBy(long userId) {
+        return OWNED_CAMPAIGNS_START + userId;
     }
 
     public String baseUrl() {

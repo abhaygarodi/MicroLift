@@ -25,6 +25,7 @@ const AdminDashboard = () => {
 
     // Payout Form State
     const [payoutAmount, setPayoutAmount] = useState('');
+    const [payoutCampaignId, setPayoutCampaignId] = useState('');
     const [processingPayout, setProcessingPayout] = useState(false);
 
     // Donation Data: { [campaignId]: [{ amount, donorName, ... }] }
@@ -134,6 +135,7 @@ const AdminDashboard = () => {
         setUserPayouts([]);
         setCampaignDonations({});
         setPayoutAmount('');
+        setPayoutCampaignId('');
 
         try {
             const [campaignsData, payoutsData] = await Promise.all([
@@ -200,16 +202,20 @@ const AdminDashboard = () => {
             setMessage({ type: 'warning', text: 'Enter a valid amount' });
             return;
         }
+        if (!payoutCampaignId) {
+            setMessage({ type: 'warning', text: 'Choose the campaign this payout is for' });
+            return;
+        }
         setProcessingPayout(true);
         try {
-            await payoutService.createPayoutRequest(selectedUser.id, payoutAmount);
+            await payoutService.createPayoutRequest(selectedUser.id, payoutAmount, payoutCampaignId);
             // Refresh Payouts
             const updatedPayouts = await payoutService.getPayoutsByBeneficiary(selectedUser.id);
             setUserPayouts(updatedPayouts);
             setPayoutAmount('');
             setMessage({ type: 'success', text: 'Payout Requested Successfully' });
         } catch (e) {
-            setMessage({ type: 'danger', text: 'Failed to request payout: ' + e.message });
+            setMessage({ type: 'danger', text: 'Failed to request payout: ' + (e.response?.data?.detail || e.message) });
         } finally {
             setProcessingPayout(false);
         }
@@ -221,7 +227,20 @@ const AdminDashboard = () => {
             const updatedPayouts = await payoutService.getPayoutsByBeneficiary(selectedUser.id);
             setUserPayouts(updatedPayouts);
         } catch (e) {
-            setMessage({ type: 'danger', text: 'Failed to approve payout' });
+            setMessage({ type: 'danger', text: 'Failed to approve payout: ' + (e.response?.data?.detail || e.message) });
+        }
+    };
+
+    // The bank transfer itself is made outside the app; here its reference is recorded.
+    const handleMarkPayoutPaid = async (payoutId) => {
+        const bankReference = window.prompt('Bank reference (UTR) of the transfer:');
+        if (!bankReference || !bankReference.trim()) return;
+        try {
+            await payoutService.markPayoutPaid(payoutId, bankReference.trim());
+            const updatedPayouts = await payoutService.getPayoutsByBeneficiary(selectedUser.id);
+            setUserPayouts(updatedPayouts);
+        } catch (e) {
+            setMessage({ type: 'danger', text: 'Failed to record the transfer: ' + (e.response?.data?.detail || e.message) });
         }
     };
 
@@ -413,6 +432,16 @@ const AdminDashboard = () => {
 
                                 <div className="mb-3">
                                     <label className="form-label small fw-bold">Process New Payout</label>
+                                    <select
+                                        className="form-select mb-2"
+                                        value={payoutCampaignId}
+                                        onChange={(e) => setPayoutCampaignId(e.target.value)}
+                                    >
+                                        <option value="">Choose campaign...</option>
+                                        {userCampaigns
+                                            .filter(c => c.status === 'ACTIVE' || c.status === 'COMPLETED')
+                                            .map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+                                    </select>
                                     <div className="input-group mb-2">
                                         <span className="input-group-text">₹</span>
                                         <input
@@ -432,6 +461,9 @@ const AdminDashboard = () => {
                                         {processingPayout ? 'Processing...' : 'Create Payout Request'}
                                     </Button>
                                     {parseFloat(payoutAmount) > availableBalance && <small className="text-danger d-block mt-1">Insufficent funds</small>}
+                                    <small className="text-muted d-block mt-2">
+                                        A different administrator has to approve the request.
+                                    </small>
                                 </div>
                             </div>
 
@@ -457,7 +489,7 @@ const AdminDashboard = () => {
                                                     <td>#{p.id}</td>
                                                     <td className="fw-bold">₹{p.amount}</td>
                                                     <td>
-                                                        <Badge bg={p.status === 'PROCESSED' ? 'success' : p.status === 'PENDING' ? 'warning' : 'secondary'}>
+                                                        <Badge bg={p.status === 'PROCESSED' ? 'success' : p.status === 'PENDING' ? 'warning' : p.status === 'APPROVED' ? 'info' : 'secondary'}>
                                                             {p.status}
                                                         </Badge>
                                                     </td>
@@ -467,6 +499,11 @@ const AdminDashboard = () => {
                                                         {p.status === 'PENDING' && (
                                                             <Button size="sm" variant="success" onClick={() => handleApprovePayout(p.id)}>
                                                                 Approve Transfer
+                                                            </Button>
+                                                        )}
+                                                        {p.status === 'APPROVED' && (
+                                                            <Button size="sm" variant="primary" onClick={() => handleMarkPayoutPaid(p.id)}>
+                                                                Mark as Paid
                                                             </Button>
                                                         )}
                                                     </td>

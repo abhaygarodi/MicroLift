@@ -57,6 +57,18 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Payouts belong to a campaign and can never exceed the money it has: captured donations,
+  less the provider's fees, less every other payout paid or waiting. `POST /api/payouts`
+  takes the campaign and an amount in paise.
+- Two-administrator approval of payouts: the approver is never the requester, enforced in
+  code and by a database constraint.
+- `PUT /api/payouts/{id}/paid` records the bank reference of the transfer and
+  `PUT /api/payouts/{id}/reject` withdraws a payout that has not been paid.
+- `GET /api/payouts/campaign/{id}/funds`: received, fees, paid out, set aside and available,
+  for the campaign's beneficiary and administrators.
+- Administrators can invite another administrator (`POST /api/admin/administrators`), who
+  chooses their own password from an emailed link. `GET /api/admin/administrators` lists them.
+- `V3__payouts_per_campaign.sql` in the donation service.
 - Real payments through Razorpay. `POST /api/donations/orders` creates an order from an
   amount the server has checked, the donor pays on Razorpay's checkout, and
   `POST /api/donations/confirm` captures the donation only after the provider itself
@@ -101,7 +113,16 @@ All notable changes are recorded here. The format follows
 - Integration tests that start each service against an empty MySQL 8.4 in a container and
   prove the migrations, constraints and repositories.
 
+### Fixed
+- Signing in within the same second as a password reset gave an access token the gateway
+  refused. The moment all of a user's tokens are cancelled is now stored in milliseconds,
+  and tokens carry their issue time in milliseconds (`iat_ms`).
+
 ### Changed
+- Approving a payout no longer marks it as paid with an invented reference. It becomes
+  `APPROVED`, and `PROCESSED` only when the bank reference is recorded.
+- `POST /api/payouts/request` (current web app) needs a `campaignId`; the admin screen now
+  asks for the campaign and can mark an approved payout as paid.
 - Money is stored as whole paise (`BIGINT` columns named `*_minor`) instead of floating
   point. API responses add `amountMinor`, `goalAmountMinor`, `raisedAmountMinor` and
   `currency`; the rupee fields stay for the current web app.

@@ -346,21 +346,31 @@ check("a donation cannot be recorded in someone else's name", status == 403, "HT
 status, body = call("GET", GATEWAY + "/api/donations/donor/%s" % donor.get("id"), token=ben.get("token"))
 check("one user cannot read another user's donation history", status == 403, "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + "/api/payouts/request?beneficiaryId=%s&amount=100" % ben.get("id"),
-                    token=ben.get("token"))
+payout_request = "/api/payouts/request?beneficiaryId=%s&amount=100&campaignId=%s" % (ben.get("id"), cid)
+status, body = call("POST", GATEWAY + payout_request, token=ben.get("token"))
 check("a beneficiary cannot request their own payout", status == 403, "HTTP %s" % status)
 
 status, body = call("POST", GATEWAY + "/api/payouts/request?beneficiaryId=%s&amount=100" % ben.get("id"),
                     token=admin.get("token"))
+check("a payout that names no campaign is refused", status == 400, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + payout_request, token=admin.get("token"))
 payout = json.loads(body) if status == 200 else {}
-check("an administrator can request a payout", status == 200 and payout.get("status") == "PENDING", "HTTP %s" % status)
+check("an administrator can request a payout of a campaign's money",
+      status == 200 and payout.get("status") == "PENDING" and payout.get("amountMinor") == 10000
+      and payout.get("campaignId") == cid, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/payouts", {"campaignId": cid, "amountMinor": 30000},
+                    token=admin.get("token"))
+check("a payout of more than the campaign has left is refused",
+      status == 409 and "273.45" in json.loads(body).get("detail", ""), "HTTP %s" % status)
 
 status, body = call("PUT", GATEWAY + "/api/payouts/%s/approve" % payout.get("id"), token=donor.get("token"))
 check("a donor cannot approve a payout", status == 403, "HTTP %s" % status)
 
 status, body = call("PUT", GATEWAY + "/api/payouts/%s/approve" % payout.get("id"), token=admin.get("token"))
-check("an administrator can approve a payout",
-      status == 200 and json.loads(body).get("status") == "PROCESSED" if status == 200 else False, "HTTP %s" % status)
+check("the administrator who requested a payout cannot approve it",
+      status == 409 and "different administrator" in json.loads(body).get("detail", ""), "HTTP %s" % status)
 
 status, body = call("GET", GATEWAY + "/api/payouts/beneficiary/%s" % ben.get("id"), token=ben.get("token"))
 check("a beneficiary sees their own payouts", status == 200 and len(json.loads(body)) == 1 if status == 200 else False,
@@ -451,6 +461,9 @@ status, body = call("POST", GATEWAY + "/api/auth/login", {"email": mail_email, "
 check("the old password no longer works", status == 401, "HTTP %s" % status)
 status, body = call("POST", GATEWAY + "/api/auth/login", {"email": mail_email, "password": new_pw})
 check("the new password works", status == 200, "HTTP %s" % status)
+fresh = json.loads(body) if status == 200 else {}
+status, body = call("GET", GATEWAY + "/api/auth/users/%s" % fresh.get("id"), token=fresh.get("token"))
+check("a token issued straight after the reset is accepted by the gateway", status == 200, "HTTP %s" % status)
 status, body = call("POST", GATEWAY + "/api/auth/refresh", {"refreshToken": old_refresh})
 check("a password reset signs out the devices that were signed in", status == 401, "HTTP %s" % status)
 check("the user is told by email that the password changed",
@@ -469,6 +482,56 @@ recorded = [e for e in (json.loads(body2).get("items", []) if status2 == 200 els
 check("a KYC decision is recorded with who made it",
       status == 200 and len(recorded) == 1 and recorded[0].get("actorId") == admin.get("id")
       and recorded[0].get("detail") == "VERIFIED", "HTTP %s, %d entries" % (status, len(recorded)))
+
+# ---- a second administrator is invited, chooses a password, and completes the payout ----
+admin2_email = "admin2-%s@example.com" % stamp
+status, body = call("POST", GATEWAY + "/api/admin/administrators", {"fullName": "Second Admin", "email": admin2_email},
+                    token=donor.get("token"))
+check("only an administrator can invite an administrator", status == 403, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/admin/administrators", {"fullName": "Second Admin", "email": admin2_email},
+                    token=admin.get("token"))
+check("an administrator can invite another administrator",
+      status == 201 and json.loads(body).get("role") == "ADMIN", "HTTP %s" % status)
+
+invite_token = link_token(mail_text(admin2_email, "You have been made a MicroLift administrator"))
+admin2_pw = "Second-admin-" + stamp
+status, body = call("POST", GATEWAY + "/api/auth/reset-password", {"token": invite_token, "newPassword": admin2_pw})
+check("the invited administrator chooses their own password from the emailed link", status == 200, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/auth/login", {"email": admin2_email, "password": admin2_pw})
+admin2 = json.loads(body) if status == 200 else {}
+check("the invited administrator can sign in", status == 200 and admin2.get("role") == "ADMIN", "HTTP %s" % status)
+
+status, body = call("PUT", GATEWAY + "/api/payouts/%s/paid" % payout.get("id"), {"bankReference": "UTR" + stamp},
+                    token=admin2.get("token"))
+check("a payout cannot be marked as paid before it is approved", status == 409, "HTTP %s" % status)
+
+status, body = call("PUT", GATEWAY + "/api/payouts/%s/approve" % payout.get("id"), token=admin2.get("token"))
+check("a second administrator approves the payout",
+      status == 200 and json.loads(body).get("status") == "APPROVED"
+      and json.loads(body).get("approvedBy") == admin2.get("id") if status == 200 else False, "HTTP %s" % status)
+
+status, body = call("PUT", GATEWAY + "/api/payouts/%s/paid" % payout.get("id"), {"bankReference": "UTR" + stamp},
+                    token=admin.get("token"))
+check("the bank transfer is recorded with its reference",
+      status == 200 and json.loads(body).get("status") == "PROCESSED"
+      and json.loads(body).get("transactionReference") == "UTR" + stamp if status == 200 else False, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/payouts/campaign/%s/funds" % cid, token=ben.get("token"))
+funds = json.loads(body) if status == 200 else {}
+check("the beneficiary sees where the campaign's money stands",
+      status == 200 and funds.get("receivedMinor") == 37345 and funds.get("paidOutMinor") == 10000
+      and funds.get("availableMinor") == 27345, "HTTP %s %s" % (status, funds))
+
+status, body = call("GET", GATEWAY + "/api/payouts/campaign/%s/funds" % cid, token=donor.get("token"))
+check("nobody else sees a campaign's money", status == 403, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/payouts/beneficiary/%s" % ben.get("id"), token=ben.get("token"))
+mine = json.loads(body) if status == 200 else []
+check("the beneficiary sees the payout as paid, without the administrators' identities",
+      status == 200 and len(mine) == 1 and mine[0].get("status") == "PROCESSED" and mine[0].get("approvedBy") is None,
+      "HTTP %s" % status)
 
 # ---- sessions: renewing, signing out, lockout and the gateway's rate limit ----
 session_email = "session%s@example.com" % stamp

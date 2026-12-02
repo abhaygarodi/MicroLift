@@ -57,3 +57,7 @@ bin/
 .DS_Store
 Thumbs.db
 *.sw?
+
+# Python (smoke checks)
+__pycache__/
+*.pyc

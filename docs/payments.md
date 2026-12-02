@@ -72,6 +72,51 @@ Browser                Gateway   donation-service          Razorpay        Rabbi
 A late "failed" notification never undoes a captured donation. A partial refund is not
 applied automatically: it is logged as an error for a person to handle.
 
+## Payouts
+
+Money leaves a campaign only as a payout to its beneficiary, and only like this:
+
+| Step | Who | What happens |
+|---|---|---|
+| Request | An administrator | `POST /api/payouts` with the campaign and the amount in paise. The amount is set aside at once. Refused with `409` if the campaign does not have it. |
+| Approve | A **different** administrator | `PUT /api/payouts/{id}/approve`. The money is checked again, because a donation may have been refunded since the request. |
+| Pay | Any administrator | The bank transfer is made outside MicroLift. `PUT /api/payouts/{id}/paid` records its bank reference (UTR); a reference can be used once. |
+| Reject | Any administrator | `PUT /api/payouts/{id}/reject` with a reason, at any time before the payout is paid. The amount becomes available again. |
+
+States: `PENDING` (requested) → `APPROVED` → `PROCESSED` (paid), or `REJECTED`.
+
+**What a campaign has available** is worked out from the ledger each time, never stored:
+
+```
+available = donations captured and not refunded
+          - what the payment provider kept from them (its fee, tax included)
+          - payouts already paid
+          - payouts requested or approved but not yet paid
+```
+
+`GET /api/payouts/campaign/{id}/funds` shows these numbers to the campaign's beneficiary and
+to administrators.
+
+Things that are guaranteed, each by a test:
+
+- Two payouts of the same campaign are decided one after the other (each locks the
+  campaign's row in `campaign_fund_locks`), so thirty requests arriving together can never
+  set aside more than the campaign has.
+- The administrator who requested a payout cannot approve it. The database refuses such a
+  row as well (`ck_payouts_two_people`), so a bug in the code could not get around it.
+- A payout cannot be marked as paid without an approver on record and a bank reference.
+- Only a campaign an administrator has approved (active or completed) can be paid out, and
+  the payout always goes to that campaign's beneficiary.
+
+A refund that arrives **after** a payout was approved or paid cannot be prevented, because
+the refund has already happened at the provider. The campaign then shows a negative
+available amount, and no further payout is possible until donations cover it. Recovering
+the difference is a matter for a person.
+
+The second administrator is created with `POST /api/admin/administrators` (name and email).
+The account gets a link by email to choose a password; the inviting administrator never
+knows it.
+
 ## Running with Razorpay
 
 Set these for the donation service (in `.env` locally, in AWS Secrets Manager when deployed):
@@ -110,6 +155,7 @@ real, but no money moves. It is for a developer's machine and for tests:
 
 ## Not built yet
 
-Payouts tied to a campaign and to the money actually available, a job that settles donations
-stuck in `PENDING`, the nightly comparison of ledger, totals and Razorpay settlements, and
-donation emails. These are the remaining parts of the money-path phase.
+A job that settles donations stuck in `PENDING`, the nightly comparison of ledger, totals
+and Razorpay settlements, and donation emails. These are the remaining parts of the
+money-path phase. Bank transfers for payouts are made by hand and recorded; sending them
+through the provider's payout API is a later decision.

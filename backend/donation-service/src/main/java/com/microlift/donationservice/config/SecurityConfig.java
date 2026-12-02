@@ -24,8 +24,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/**").permitAll()
 
                 // Moving money out is for administrators only.
-                .requestMatchers(HttpMethod.POST, "/api/payouts/request").hasRole(CurrentUser.ADMIN)
-                .requestMatchers(HttpMethod.PUT, "/api/payouts/*/approve").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.POST, "/api/payouts", "/api/payouts/request").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.PUT, "/api/payouts/**").hasRole(CurrentUser.ADMIN)
                 .requestMatchers(HttpMethod.GET, "/api/payouts").hasRole(CurrentUser.ADMIN)
 
                 .anyRequest().authenticated());
