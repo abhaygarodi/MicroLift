@@ -1,5 +1,7 @@
 package com.microlift.donationservice.payments;
 
+import java.util.List;
+
 /**
  * The payment provider, as the rest of the service sees it. Card and UPI details never
  * reach MicroLift: the browser pays on the provider's own checkout, and this interface only
@@ -22,6 +24,9 @@ public interface PaymentGateway {
 
     /** Asks the provider for the current state of a payment. */
     GatewayPayment fetchPayment(String paymentId);
+
+    /** Every payment attempt the provider has for an order; empty if nobody tried to pay it. */
+    List<GatewayPayment> paymentsOfOrder(String orderId);
 
     /** Takes the money of an authorised payment. Returns the payment as it is afterwards. */
     GatewayPayment capture(String paymentId, long amountMinor, String currency);

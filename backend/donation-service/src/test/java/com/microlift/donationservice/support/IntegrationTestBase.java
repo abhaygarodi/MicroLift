@@ -39,7 +39,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "microlift.payments.gateway=fake",
     "microlift.payments.fake.signing-secret=" + IntegrationTestBase.SIGNING_SECRET,
-    "microlift.outbox.poll-interval-ms=200"})
+    "microlift.outbox.poll-interval-ms=200",
+    // The job that settles pending donations is run by the tests that are about it, not by the clock.
+    "microlift.payments.reconcile.interval-ms=86400000"})
 @Import({ContainersConfig.class, TestJwtDecoderConfig.class})
 public abstract class IntegrationTestBase {
 

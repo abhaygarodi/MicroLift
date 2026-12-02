@@ -163,6 +163,42 @@ public class DonationService {
         announce(EventTopics.DONATION_REFUNDED, donation);
     }
 
+    /**
+     * Settles a donation that is still PENDING from what the provider says about its order.
+     * A payment that went through is captured. With no such payment the donation is closed
+     * as FAILED once it is older than {@code abandonedBefore}; until then it keeps waiting,
+     * because the donor may still be paying.
+     *
+     * @return the state of the donation afterwards, or null if there is no such donation
+     */
+    @Transactional
+    public Donation.Status reconcilePending(Long donationId, List<GatewayPayment> paymentsOfOrder, Instant abandonedBefore) {
+        Donation donation = donations.findByIdForUpdate(donationId).orElse(null);
+        if (donation == null) {
+            return null;
+        }
+        if (donation.getStatus() != Donation.Status.PENDING) {
+            return donation.getStatus();
+        }
+        GatewayPayment paid = paymentsOfOrder.stream()
+                .filter(payment -> payment.state() == PaymentState.CAPTURED).findFirst()
+                .or(() -> paymentsOfOrder.stream()
+                        .filter(payment -> payment.state() == PaymentState.AUTHORIZED).findFirst())
+                .orElse(null);
+        if (paid != null) {
+            try {
+                settle(donation, paid);
+            } catch (IllegalArgumentException mismatch) {
+                // Already logged as an error: the payment is not for this amount. A person has to look.
+                return donation.getStatus();
+            }
+        } else if (donation.getCreatedAt().isBefore(abandonedBefore)) {
+            donation.setStatus(Donation.Status.FAILED);
+            donation.setFailureReason("No payment was completed for this order");
+        }
+        return donation.getStatus();
+    }
+
     @Transactional(readOnly = true)
     public List<Donation> byDonor(Long donorId) {
         return donations.findByDonorIdOrderByCreatedAtDesc(donorId);

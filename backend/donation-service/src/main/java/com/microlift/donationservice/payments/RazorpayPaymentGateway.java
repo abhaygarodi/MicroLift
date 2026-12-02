@@ -3,8 +3,10 @@ package com.microlift.donationservice.payments;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -78,6 +80,21 @@ public class RazorpayPaymentGateway implements PaymentGateway {
     @Override
     public GatewayPayment fetchPayment(String paymentId) {
         return payment(call(() -> api.get().uri("/v1/payments/{id}", paymentId).retrieve().body(JSON)));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<GatewayPayment> paymentsOfOrder(String orderId) {
+        Map<String, Object> answer = call(() -> api.get().uri("/v1/orders/{id}/payments", orderId).retrieve().body(JSON));
+        List<GatewayPayment> payments = new ArrayList<>();
+        if (answer.get("items") instanceof List<?> items) {
+            for (Object item : items) {
+                if (item instanceof Map<?, ?> entity) {
+                    payments.add(payment((Map<String, Object>) entity));
+                }
+            }
+        }
+        return payments;
     }
 
     @Override

@@ -57,6 +57,8 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- A catch-up job for donations stuck in `PENDING`: it asks the payment provider what
+  happened to each order, captures what was paid and closes what nobody paid after an hour.
 - Payouts belong to a campaign and can never exceed the money it has: captured donations,
   less the provider's fees, less every other payout paid or waiting. `POST /api/payouts`
   takes the campaign and an amount in paise.

@@ -52,6 +52,11 @@ class RazorpayPaymentGatewayTest {
                 answer = payment("pay_authorized", "authorized", "null", "null");
             } else if (path.equals("/v1/payments/pay_authorized/capture") || path.equals("/v1/payments/pay_captured")) {
                 answer = payment(path.split("/")[3], "captured", "591", "90");
+            } else if (path.equals("/v1/orders/order_ABC/payments")) {
+                answer = "{\"entity\":\"collection\",\"count\":2,\"items\":[" + payment("pay_failed", "failed", "null", "null")
+                        + "," + payment("pay_captured", "captured", "591", "90") + "]}";
+            } else if (path.equals("/v1/orders/order_untouched/payments")) {
+                answer = "{\"entity\":\"collection\",\"count\":0,\"items\":[]}";
             } else if (path.equals("/v1/payments/pay_failed")) {
                 answer = payment("pay_failed", "failed", "null", "null");
             } else {
@@ -97,6 +102,16 @@ class RazorpayPaymentGatewayTest {
                 PaymentState.CAPTURED, "upi", 591, 90));
         assertThat(failed.state()).isEqualTo(PaymentState.FAILED);
         assertThat(failed.feeMinor()).isZero();
+    }
+
+    @Test
+    void everyPaymentAttemptOfAnOrderCanBeListed() {
+        assertThat(gateway.paymentsOfOrder("order_ABC"))
+                .extracting(GatewayPayment::id, GatewayPayment::state, GatewayPayment::feeMinor)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("pay_failed", PaymentState.FAILED, 0L),
+                        org.assertj.core.groups.Tuple.tuple("pay_captured", PaymentState.CAPTURED, 591L));
+        assertThat(gateway.paymentsOfOrder("order_untouched")).isEmpty();
+        assertThat(requests.get(0)).startsWith("GET /v1/orders/order_ABC/payments ");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.microlift.donationservice.payments;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,6 +71,11 @@ public class FakePaymentGateway implements PaymentGateway {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The payment provider does not know this payment");
         }
         return payment;
+    }
+
+    @Override
+    public List<GatewayPayment> paymentsOfOrder(String orderId) {
+        return payments.values().stream().filter(payment -> payment.orderId().equals(orderId)).toList();
     }
 
     @Override
