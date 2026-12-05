@@ -57,6 +57,15 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- A nightly reconciliation in the donation service. It compares every campaign's raised
+  total with the ledger, looks for events that were never sent and for payouts that exceed
+  a campaign's money, and checks each donation of the last 48 hours against the payment
+  provider. Findings are stored and logged as an error; a comparison that could not be
+  made is reported as such and never as "nothing wrong". Administrators read the runs at
+  `GET /api/reconciliation/runs` and start one with `POST /api/reconciliation/runs`.
+- `GET /internal/campaigns/raised-totals` on the campaign service (not routed by the
+  gateway): raised totals for the reconciliation.
+- `V5__reconciliation.sql` in the donation service.
 - Donation emails: when a donation is captured the donor gets a receipt and the beneficiary
   a notice, sent by the auth service from the `donation.captured` event. An anonymous donor
   is not named to the beneficiary, and a repeated event sends nothing twice.
@@ -121,6 +130,9 @@ All notable changes are recorded here. The format follows
   prove the migrations, constraints and repositories.
 
 ### Fixed
+- The timed jobs of the donation service shared one thread, so asking the payment provider
+  about pending donations could hold up the events sent to other services. They now have
+  three.
 - Signing in within the same second as a password reset gave an access token the gateway
   refused. The moment all of a user's tokens are cancelled is now stored in milliseconds,
   and tokens carry their issue time in milliseconds (`iat_ms`).

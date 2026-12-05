@@ -407,7 +407,9 @@ Authorization: Bearer {admin_token}
 ### Donation Endpoints
 
 Amounts are in paise. The full flow, the webhook and the states are described in
-[docs/payments.md](docs/payments.md).
+[docs/payments.md](docs/payments.md). Every night the service checks that campaign totals,
+payouts and the payment provider agree with its ledger; administrators read the result at
+`GET /reconciliation/runs` and can start a check with `POST /reconciliation/runs`.
 
 #### Start a donation
 ```http

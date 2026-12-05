@@ -1,0 +1,473 @@
+package com.microlift.donationservice.service;
+
+import com.microlift.common.audit.AuditLog;
+import com.microlift.common.error.ConflictException;
+import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.security.CurrentUser;
+import com.microlift.donationservice.client.CampaignClient;
+import com.microlift.donationservice.client.CampaignClient.RaisedTotal;
+import com.microlift.donationservice.entity.Donation;
+import com.microlift.donationservice.entity.ReconciliationFinding;
+import com.microlift.donationservice.entity.ReconciliationFinding.Kind;
+import com.microlift.donationservice.entity.ReconciliationRun;
+import com.microlift.donationservice.payments.PaymentGateway;
+import com.microlift.donationservice.payments.PaymentGateway.GatewayPayment;
+import com.microlift.donationservice.payments.PaymentGateway.PaymentState;
+import com.microlift.donationservice.repository.DonationRepository;
+import com.microlift.donationservice.repository.OutboxEventRepository;
+import com.microlift.donationservice.repository.ReconciliationFindingRepository;
+import com.microlift.donationservice.repository.ReconciliationRunRepository;
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Checks that the books add up. It changes no money and repairs nothing: it compares, and
+ * writes down what it finds for a person to act on.
+ *
+ * <p>Four comparisons are made in every run:
+ * <ol>
+ * <li><b>Campaign totals.</b> What each campaign shows as raised must equal what the ledger
+ * holds for it (donations captured and not refunded).</li>
+ * <li><b>Events.</b> No event may have been waiting to be sent for a long time.</li>
+ * <li><b>Payouts.</b> What was paid out or is set aside for a campaign must not exceed what
+ * it received after the provider's fees.</li>
+ * <li><b>The payment provider.</b> Every donation captured in the last days must be a
+ * captured, unrefunded payment of the same amount at the provider.</li>
+ * </ol>
+ *
+ * <p>Money is in motion while this runs, so a total that differs is looked at again after a
+ * pause and reported only if the ledger stood still in between and the total still differs.
+ * A comparison that cannot be made (a service is down) is reported as such; it never
+ * counts as "everything is fine".
+ */
+@Service
+public class ReconciliationService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReconciliationService.class);
+
+    /** How many campaigns are compared at a time; the campaign service accepts no more per call. */
+    private static final int PAGE = 200;
+    /** A campaign that differs is looked at again up to this many times before the run gives up on it. */
+    private static final int CONFIRM_ROUNDS = 3;
+    /** A run stores this many findings at most. It keeps counting beyond that. */
+    private static final int MAX_STORED_FINDINGS = 500;
+    /** After this many answers in a row that did not come, the provider is taken to be down. */
+    private static final int PROVIDER_GIVE_UP_AFTER = 5;
+    /** A run still marked as running after this long was cut off by a restart. */
+    private static final Duration ABANDONED_AFTER = Duration.ofHours(6);
+
+    private static final String LEDGER_SUM =
+            "COALESCE(SUM(CASE WHEN status = 'CAPTURED' THEN amount_minor ELSE 0 END), 0)";
+
+    private final ReconciliationRunRepository runs;
+    private final ReconciliationFindingRepository findings;
+    private final DonationRepository donations;
+    private final OutboxEventRepository outbox;
+    private final CampaignClient campaigns;
+    private final PaymentGateway gateway;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaction;
+    private final AuditLog audit;
+    private final Duration confirmAfter;
+    private final Duration outboxStaleAfter;
+    private final Duration providerWindow;
+    private final int maxPayments;
+    /** One run at a time, away from the threads that publish events and answer requests. */
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "reconciliation");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    public ReconciliationService(ReconciliationRunRepository runs, ReconciliationFindingRepository findings,
+            DonationRepository donations, OutboxEventRepository outbox, CampaignClient campaigns, PaymentGateway gateway,
+            JdbcTemplate jdbc, PlatformTransactionManager transactionManager, AuditLog audit,
+            @Value("${microlift.reconciliation.confirm-after:30s}") Duration confirmAfter,
+            @Value("${microlift.reconciliation.outbox-stale-after:15m}") Duration outboxStaleAfter,
+            @Value("${microlift.reconciliation.provider-window:48h}") Duration providerWindow,
+            @Value("${microlift.reconciliation.max-payments:2000}") int maxPayments) {
+        this.runs = runs;
+        this.findings = findings;
+        this.donations = donations;
+        this.outbox = outbox;
+        this.campaigns = campaigns;
+        this.gateway = gateway;
+        this.jdbc = jdbc;
+        this.transaction = new TransactionTemplate(transactionManager);
+        this.audit = audit;
+        this.confirmAfter = confirmAfter;
+        this.outboxStaleAfter = outboxStaleAfter;
+        this.providerWindow = providerWindow;
+        this.maxPayments = maxPayments;
+    }
+
+    @PreDestroy
+    void stop() {
+        worker.shutdownNow();
+    }
+
+    // ---- starting a run ----
+
+    /**
+     * The nightly run for one night, started in the background. Every instance of the
+     * service calls this at the same minute; the night is claimed in the database, so one
+     * of them runs and the others do nothing.
+     */
+    public void startScheduled(LocalDate night) {
+        claim(night).ifPresent(run -> worker.execute(() -> complete(run.getId())));
+    }
+
+    /** As {@link #startScheduled}, but returns when the run has finished. Empty if the night was already taken. */
+    public Optional<ReconciliationRun> runScheduled(LocalDate night) {
+        return claim(night).map(run -> complete(run.getId()));
+    }
+
+    /** A run an administrator asked for, started in the background. Refused while another run is going. */
+    public ReconciliationRun startManual(CurrentUser admin) {
+        Instant now = Instant.now();
+        if (runs.existsByStatusAndStartedAtAfter(ReconciliationRun.Status.RUNNING, now.minus(ABANDONED_AFTER))) {
+            throw new ConflictException("A reconciliation is already running. Wait for it to finish.");
+        }
+        ReconciliationRun run = transaction.execute(status -> {
+            ReconciliationRun started = runs.save(
+                    new ReconciliationRun(ReconciliationRun.Trigger.MANUAL, null, admin.id(), now));
+            audit.record(admin, "RECONCILIATION_STARTED", "RECONCILIATION_RUN", started.getId(), "manual");
+            return started;
+        });
+        worker.execute(() -> complete(run.getId()));
+        return run;
+    }
+
+    public List<ReconciliationRun> latest() {
+        return runs.findTop30ByOrderByIdDesc();
+    }
+
+    public ReconciliationRun find(long runId) {
+        return runs.findById(runId).orElseThrow(() -> new ResourceNotFoundException("Reconciliation run not found"));
+    }
+
+    public List<ReconciliationFinding> findingsOf(long runId) {
+        return findings.findByRunIdOrderByIdAsc(runId);
+    }
+
+    private Optional<ReconciliationRun> claim(LocalDate night) {
+        try {
+            return Optional.of(runs.saveAndFlush(
+                    new ReconciliationRun(ReconciliationRun.Trigger.SCHEDULED, night, null, Instant.now())));
+        } catch (DataIntegrityViolationException alreadyTaken) {
+            return Optional.empty();
+        }
+    }
+
+    // ---- the run ----
+
+    private ReconciliationRun complete(long runId) {
+        Report report = new Report();
+        check("the campaign totals", report, () -> compareTotals(report));
+        check("the events waiting to be sent", report, () -> lookForUnsentEvents(report));
+        check("the payouts", report, () -> lookForOverdrawnCampaigns(report));
+        check("the payment provider", report, () -> compareWithProvider(report));
+
+        ReconciliationRun finished = transaction.execute(status -> {
+            Instant now = Instant.now();
+            runs.closeAbandoned(now.minus(ABANDONED_AFTER), now);
+            ReconciliationRun run = runs.findById(runId).orElseThrow();
+            run.setFinishedAt(now);
+            run.setCampaignsChecked(report.campaignsChecked);
+            run.setPaymentsChecked(report.paymentsChecked);
+            run.setDiscrepancies(report.discrepancies);
+            run.setChecksFailed(report.checksFailed);
+            run.setStatus(report.discrepancies > 0 ? ReconciliationRun.Status.DISCREPANCIES
+                    : report.checksFailed > 0 ? ReconciliationRun.Status.INCOMPLETE : ReconciliationRun.Status.OK);
+            findings.saveAll(report.stored.stream().map(finding -> finding.in(runId)).toList());
+            return run;
+        });
+        if (finished.getStatus() == ReconciliationRun.Status.OK) {
+            log.info("Reconciliation run {} found nothing wrong: {} campaigns and {} payments compared", runId,
+                    report.campaignsChecked, report.paymentsChecked);
+        } else {
+            // An error on purpose: this line is what the alert in production is built on.
+            log.error("Reconciliation run {} ended as {}: {} discrepancies, {} comparisons that could not be made."
+                    + " See GET /api/reconciliation/runs/{}", runId, finished.getStatus(), report.discrepancies,
+                    report.checksFailed, runId);
+        }
+        return finished;
+    }
+
+    /** One comparison failing must not lose the others, and must never read as "nothing wrong". */
+    private static void check(String what, Report report, Runnable comparison) {
+        try {
+            comparison.run();
+        } catch (RuntimeException e) {
+            log.warn("Reconciliation could not compare {}", what, e);
+            report.failed(null, "Comparing " + what + " failed: " + reason(e));
+        }
+    }
+
+    // ---- 1. campaign totals ----
+
+    private void compareTotals(Report report) {
+        long after = 0;
+        while (true) {
+            Map<Long, Long> ledger = ledgerAfter(after);
+            if (ledger.isEmpty()) {
+                return;
+            }
+            Long first = ledger.keySet().iterator().next();
+            for (Long id : ledger.keySet()) {
+                after = id;
+            }
+            Map<Long, Long> suspects;
+            try {
+                suspects = differing(ledger, totalsOf(ledger.keySet()), report, false);
+                for (int round = 0; round < CONFIRM_ROUNDS && !suspects.isEmpty(); round++) {
+                    pause(confirmAfter);
+                    // The ledger is read again and compared with what it was: only a total that
+                    // still differs from a ledger that stood still is a discrepancy.
+                    Map<Long, Long> before = suspects;
+                    Map<Long, Long> now = ledgerOf(before.keySet());
+                    Map<Long, Long> stood = new LinkedHashMap<>();
+                    Map<Long, Long> moved = new LinkedHashMap<>();
+                    now.forEach((id, sum) -> (sum.equals(before.get(id)) ? stood : moved).put(id, sum));
+                    Map<Long, RaisedTotal> totals = totalsOf(before.keySet());
+                    differing(stood, totals, report, true);
+                    suspects = differing(moved, totals, report, false);
+                }
+            } catch (RuntimeException e) {
+                report.failed(null, "The campaign service could not be asked for its totals, so campaigns from ID "
+                        + first + " on were not compared: " + reason(e));
+                return;
+            }
+            report.campaignsChecked += ledger.size() - suspects.size();
+            suspects.keySet().forEach(id -> report.failed(id,
+                    "Donations kept arriving for this campaign during the run, so its total was not compared."));
+        }
+    }
+
+    /**
+     * The campaigns whose total differs from the ledger. With {@code report}, each one is
+     * written down as a finding; without, they are returned to be looked at again.
+     */
+    private static Map<Long, Long> differing(Map<Long, Long> ledger, Map<Long, RaisedTotal> totals, Report report,
+            boolean confirmed) {
+        Map<Long, Long> differing = new LinkedHashMap<>();
+        ledger.forEach((id, sum) -> {
+            RaisedTotal total = totals.get(id);
+            if (total != null && total.raisedMinor() == sum) {
+                return;
+            }
+            differing.put(id, sum);
+            if (!confirmed) {
+                return;
+            }
+            if (total == null) {
+                report.add(new ReconciliationFinding(Kind.CAMPAIGN_UNKNOWN, id, null, sum, null,
+                        "The ledger holds donations for this campaign, but the campaign service has no such campaign."));
+            } else {
+                String hint = total.appliedMinor() == total.raisedMinor()
+                        ? " A donation event is missing or waiting: look at the outbox and at the dead-letter queue."
+                        : " The total also differs from the events applied to it.";
+                report.add(new ReconciliationFinding(Kind.TOTAL_MISMATCH, id, null, sum, total.raisedMinor(),
+                        "The campaign shows " + total.raisedMinor() + " paise raised and the ledger holds " + sum
+                                + ". The donation events the campaign service has applied add up to "
+                                + total.appliedMinor() + "." + hint));
+            }
+        });
+        return differing;
+    }
+
+    private Map<Long, Long> ledgerAfter(long campaignId) {
+        return sums("SELECT campaign_id, " + LEDGER_SUM + " FROM donations"
+                + " WHERE status IN ('CAPTURED', 'REFUNDED') AND campaign_id > ?"
+                + " GROUP BY campaign_id ORDER BY campaign_id LIMIT " + PAGE, campaignId);
+    }
+
+    private Map<Long, Long> ledgerOf(Collection<Long> campaignIds) {
+        String placeholders = String.join(", ", Collections.nCopies(campaignIds.size(), "?"));
+        return sums("SELECT campaign_id, " + LEDGER_SUM + " FROM donations"
+                + " WHERE status IN ('CAPTURED', 'REFUNDED') AND campaign_id IN (" + placeholders + ")"
+                + " GROUP BY campaign_id ORDER BY campaign_id", campaignIds.toArray());
+    }
+
+    private Map<Long, Long> sums(String sql, Object... arguments) {
+        Map<Long, Long> sums = new LinkedHashMap<>();
+        jdbc.query(sql, row -> {
+            sums.put(row.getLong(1), row.getLong(2));
+        }, arguments);
+        return sums;
+    }
+
+    private Map<Long, RaisedTotal> totalsOf(Collection<Long> campaignIds) {
+        Map<Long, RaisedTotal> totals = new LinkedHashMap<>();
+        campaigns.raisedTotals(campaignIds).forEach(total -> totals.put(total.campaignId(), total));
+        return totals;
+    }
+
+    // ---- 2. events that were never sent ----
+
+    private void lookForUnsentEvents(Report report) {
+        long waiting = outbox.countByPublishedAtIsNullAndCreatedAtBefore(Instant.now().minus(outboxStaleAfter));
+        if (waiting > 0) {
+            report.add(new ReconciliationFinding(Kind.EVENTS_NOT_SENT, null, null, null, null,
+                    waiting + " events have been waiting to be sent for more than " + outboxStaleAfter.toMinutes()
+                            + " minutes. Campaign totals and emails are behind until the message broker takes them."));
+        }
+    }
+
+    // ---- 3. payouts against the money that is there ----
+
+    private void lookForOverdrawnCampaigns(Report report) {
+        jdbc.query("""
+                SELECT p.campaign_id,
+                       (SELECT COALESCE(SUM(d.amount_minor - d.fee_minor), 0) FROM donations d
+                        WHERE d.campaign_id = p.campaign_id AND d.status = 'CAPTURED') AS net,
+                       COALESCE(SUM(CASE WHEN p.status = 'PROCESSED' THEN p.amount_minor ELSE 0 END), 0) AS paid,
+                       COALESCE(SUM(CASE WHEN p.status <> 'PROCESSED' THEN p.amount_minor ELSE 0 END), 0) AS waiting
+                FROM payouts p
+                WHERE p.campaign_id IS NOT NULL AND p.status IN ('PENDING', 'APPROVED', 'PROCESSED')
+                GROUP BY p.campaign_id
+                HAVING paid + waiting > net
+                ORDER BY p.campaign_id""", row -> {
+                    long net = row.getLong(2);
+                    long paid = row.getLong(3);
+                    long waiting = row.getLong(4);
+                    String what = paid > net
+                            ? "More was paid out than the campaign has: a donation was refunded after the payout."
+                            : "Payouts waiting no longer fit: reject them and request what the campaign still has.";
+                    report.add(new ReconciliationFinding(Kind.PAYOUTS_EXCEED_FUNDS, row.getLong(1), null, net,
+                            paid + waiting, "The campaign has " + net + " paise after fees. Payouts paid: " + paid
+                                    + ", requested or approved: " + waiting + ". " + what));
+                });
+    }
+
+    // ---- 4. what the payment provider says ----
+
+    private void compareWithProvider(Report report) {
+        List<Donation> recent = donations.findByStatusAndGatewayAndCapturedAtAfterOrderByIdAsc(Donation.Status.CAPTURED,
+                gateway.name(), Instant.now().minus(providerWindow), Limit.of(maxPayments + 1));
+        if (recent.size() > maxPayments) {
+            recent = recent.subList(0, maxPayments);
+            report.failed(null, "More than " + maxPayments + " donations were captured in the last "
+                    + providerWindow.toHours() + " hours; only the first " + maxPayments
+                    + " were compared with the payment provider.");
+        }
+        int unanswered = 0;
+        int inARow = 0;
+        String lastReason = "";
+        for (Donation donation : recent) {
+            if (donation.getGatewayPaymentId() == null) {
+                continue;
+            }
+            Optional<GatewayPayment> payment;
+            try {
+                payment = gateway.findPayment(donation.getGatewayPaymentId());
+                inARow = 0;
+            } catch (RuntimeException e) {
+                unanswered++;
+                lastReason = reason(e);
+                if (++inARow >= PROVIDER_GIVE_UP_AFTER) {
+                    unanswered = recent.size() - report.paymentsChecked;
+                    break;
+                }
+                continue;
+            }
+            report.paymentsChecked++;
+            disagreement(donation, payment).ifPresent(why -> report.add(new ReconciliationFinding(Kind.PROVIDER_MISMATCH,
+                    donation.getCampaignId(), donation.getId(), donation.getAmountMinor(),
+                    payment.map(GatewayPayment::amountMinor).orElse(null), why)));
+        }
+        if (unanswered > 0) {
+            report.failed(null, "The payment provider could not be asked about " + unanswered + " of " + recent.size()
+                    + " payments: " + lastReason);
+        }
+    }
+
+    /** Why the provider's view of a payment contradicts a captured donation; empty if it does not. */
+    static Optional<String> disagreement(Donation donation, Optional<GatewayPayment> found) {
+        if (found.isEmpty()) {
+            return Optional.of("The ledger has this donation as captured, but the payment provider has no payment "
+                    + donation.getGatewayPaymentId() + ".");
+        }
+        GatewayPayment payment = found.get();
+        if (payment.state() != PaymentState.CAPTURED) {
+            return Optional.of("The ledger has this donation as captured; the payment provider reports the payment as "
+                    + payment.state() + "."
+                    + (payment.state() == PaymentState.REFUNDED ? " A refund notification may have been missed." : ""));
+        }
+        if (payment.amountMinor() != donation.getAmountMinor()
+                || (payment.currency() != null && !payment.currency().equalsIgnoreCase(donation.getCurrency()))) {
+            return Optional.of("The payment provider took " + payment.amountMinor() + " " + payment.currency()
+                    + "; the ledger says " + donation.getAmountMinor() + " " + donation.getCurrency() + ".");
+        }
+        if (payment.refundedMinor() > 0) {
+            return Optional.of("The payment provider has refunded " + payment.refundedMinor()
+                    + " paise of this payment; the ledger still counts all of it.");
+        }
+        if (payment.orderId() != null && donation.getGatewayOrderId() != null
+                && !payment.orderId().equals(donation.getGatewayOrderId())) {
+            return Optional.of("The payment provider has this payment under order " + payment.orderId()
+                    + ", not " + donation.getGatewayOrderId() + ".");
+        }
+        return Optional.empty();
+    }
+
+    // ---- helpers ----
+
+    private static String reason(RuntimeException e) {
+        String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return message.length() <= 200 ? message : message.substring(0, 200);
+    }
+
+    private static void pause(Duration duration) {
+        try {
+            Thread.sleep(duration.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("The reconciliation was interrupted", e);
+        }
+    }
+
+    /** What one run has found so far. */
+    private static final class Report {
+        private final List<ReconciliationFinding> stored = new ArrayList<>();
+        private int campaignsChecked;
+        private int paymentsChecked;
+        private int discrepancies;
+        private int checksFailed;
+
+        void add(ReconciliationFinding finding) {
+            if (finding.getKind().isDiscrepancy()) {
+                discrepancies++;
+            } else {
+                checksFailed++;
+            }
+            if (stored.size() < MAX_STORED_FINDINGS) {
+                stored.add(finding);
+            }
+        }
+
+        void failed(Long campaignId, String why) {
+            add(new ReconciliationFinding(Kind.CHECK_FAILED, campaignId, null, null, null, why));
+        }
+    }
+}

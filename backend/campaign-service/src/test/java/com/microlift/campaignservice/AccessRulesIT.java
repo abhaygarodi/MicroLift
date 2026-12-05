@@ -67,6 +67,9 @@ class AccessRulesIT extends IntegrationTestBase {
                 c -> get("/api/campaigns/documents/" + documentId, c), 401, 403, 200, 403, 200);
         expect(rules, "GET  /internal/campaigns/{id}",
                 c -> get("/internal/campaigns/" + active, c), 401, 200, 200, 200, 200);
+        // Read by the nightly reconciliation, which has no user and no token. Not routed by the gateway.
+        expect(rules, "GET  /internal/campaigns/raised-totals",
+                c -> getList("/internal/campaigns/raised-totals?ids=" + active, c), 200, 200, 200, 200, 200);
         // Totals can no longer be changed over HTTP by anyone: they follow donation events.
         expect(rules, "PUT  /internal/campaigns/{id}/funds (removed)",
                 c -> put("/internal/campaigns/" + active + "/funds?amount=1", c), 401, 404, 404, 404, 404);

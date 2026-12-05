@@ -127,6 +127,44 @@ The second administrator is created with `POST /api/admin/administrators` (name 
 The account gets a link by email to choose a password; the inviting administrator never
 knows it.
 
+## The nightly reconciliation
+
+Every night at 02:30 India time the donation service checks that the books add up. It
+changes no money and repairs nothing; it compares, and writes down what it finds.
+
+| Comparison | A finding means |
+|---|---|
+| Each campaign's raised total against the ledger (donations captured and not refunded) | `TOTAL_MISMATCH`: an event was lost, is stuck in a dead-letter queue, or was applied wrongly. `CAMPAIGN_UNKNOWN`: the ledger holds money for a campaign that no longer exists |
+| Events waiting in the outbox for more than 15 minutes | `EVENTS_NOT_SENT`: the broker is not taking events; totals and emails are behind |
+| Payouts paid or waiting against what each campaign received after fees | `PAYOUTS_EXCEED_FUNDS`: a donation was refunded after a payout was requested or paid |
+| Every donation captured in the last 48 hours against the payment at the provider | `PROVIDER_MISMATCH`: the provider has no such payment, reports it as refunded or not captured, took a different amount, or has refunded part of it |
+
+Two rules keep the result honest:
+
+- **Money in motion is not a discrepancy.** A total that differs is read again after 30
+  seconds, together with the ledger. It is reported only if the ledger stood still in
+  between and the total still differs.
+- **"Could not check" is never "all is well".** If the campaign service or the provider
+  does not answer, the run records a `CHECK_FAILED` finding and ends as `INCOMPLETE`, not
+  as `OK`.
+
+A run ends as `OK`, `DISCREPANCIES` or `INCOMPLETE`. Anything but `OK` is logged as an
+error (`Reconciliation run N ended as ...`), which is the line the production alert is
+built on. Administrators read the results at `GET /api/reconciliation/runs` and
+`GET /api/reconciliation/runs/{id}`, and can start a run at any time with
+`POST /api/reconciliation/runs` (it answers at once; read the run again for the result).
+
+With several instances of the service, each night is claimed in the database
+(`reconciliation_runs.scheduled_for` is unique), so exactly one of them runs it.
+
+Settings: `RECONCILIATION_CRON` (default `0 30 2 * * *`; `-` turns the nightly run off),
+`RECONCILIATION_ZONE` (default `Asia/Kolkata`) and `RECONCILIATION_CONFIRM_AFTER` (default
+`30s`).
+
+What it does not do yet: compare with Razorpay's settlement reports, that is, check that
+the captured money actually reached the bank account. That needs a real Razorpay account
+to build against.
+
 ## Running with Razorpay
 
 Set these for the donation service (in `.env` locally, in AWS Secrets Manager when deployed):
@@ -162,12 +200,14 @@ real, but no money moves. It is for a developer's machine and for tests:
 | Messages in `campaign.donation-events.dlq` | RabbitMQ | An event could not be applied; a total is missing an amount |
 | Messages in `auth.donation-mail.dlq` | RabbitMQ | An event could not be turned into emails; someone did not get their receipt |
 | Log lines "does not match donation" or "Partial refund" | donation service | A payment needs a person to look |
+| Log line "Reconciliation run N ended as DISCREPANCIES" or "INCOMPLETE" | donation service | The nightly check found books that do not add up, or could not check; read the run at `/api/reconciliation/runs/N` |
+| No reconciliation run with today's date | `GET /api/reconciliation/runs` | The nightly check did not run |
 | `PENDING` donations older than an hour | donation database | The catch-up job is not running, or the provider is not answering it |
 | Log line "Pending donations settled: N captured" with N often above zero | donation service | Webhooks are not arriving; check the webhook address and secret |
 
 ## Not built yet
 
-The nightly comparison of ledger, totals and Razorpay settlements, and emails about
-refunds and payouts. These are the remaining parts of the
+Comparing the ledger with Razorpay's settlement reports (see the nightly reconciliation
+above), and emails about refunds and payouts. These are the remaining parts of the
 money-path phase. Bank transfers for payouts are made by hand and recorded; sending them
 through the provider's payout API is a later decision.

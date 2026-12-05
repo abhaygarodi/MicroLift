@@ -176,6 +176,33 @@
         ],
         "type": "object"
       },
+      "Finding": {
+        "properties": {
+          "actualMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "campaignId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "donationId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "LegacyPaymentIntent": {
         "properties": {
           "amount": {
@@ -304,6 +331,67 @@
         "required": [
           "reason"
         ],
+        "type": "object"
+      },
+      "Run": {
+        "properties": {
+          "campaignsChecked": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "checksFailed": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discrepancies": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentsChecked": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "scheduledFor": {
+            "format": "date",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedBy": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RunWithFindings": {
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          },
+          "run": {
+            "$ref": "#/components/schemas/Run"
+          }
+        },
         "type": "object"
       },
       "Start": {
@@ -521,7 +609,7 @@
     "/api/donations/orders": {
       "post": {
         "description": "Send an Idempotency-Key header to make a retried request return the same order.",
-        "operationId": "start",
+        "operationId": "start_1",
         "parameters": [
           {
             "in": "header",
@@ -885,6 +973,82 @@
         ]
       }
     },
+    "/api/reconciliation/runs": {
+      "get": {
+        "operationId": "latest",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Run"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "The latest 30 runs, newest first",
+        "tags": [
+          "Reconciliation"
+        ]
+      },
+      "post": {
+        "description": "Answers at once with the run in state RUNNING; read it again to see the result. 409 while another run is going.",
+        "operationId": "start",
+        "responses": {
+          "202": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Accepted"
+          }
+        },
+        "summary": "Start a run now",
+        "tags": [
+          "Reconciliation"
+        ]
+      }
+    },
+    "/api/reconciliation/runs/{id}": {
+      "get": {
+        "operationId": "one",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunWithFindings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "One run and what it found",
+        "tags": [
+          "Reconciliation"
+        ]
+      }
+    },
     "/api/v1/webhooks/razorpay": {
       "post": {
         "operationId": "razorpay",
@@ -941,6 +1105,10 @@
     }
   ],
   "tags": [
+    {
+      "description": "The nightly check that the ledger, campaign totals, payouts and the payment provider agree (administrators)",
+      "name": "Reconciliation"
+    },
     {
       "description": "Paying a donation and donation history",
       "name": "Donations"

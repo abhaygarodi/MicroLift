@@ -41,7 +41,10 @@ import tools.jackson.databind.ObjectMapper;
     "microlift.payments.fake.signing-secret=" + IntegrationTestBase.SIGNING_SECRET,
     "microlift.outbox.poll-interval-ms=200",
     // The job that settles pending donations is run by the tests that are about it, not by the clock.
-    "microlift.payments.reconcile.interval-ms=86400000"})
+    "microlift.payments.reconcile.interval-ms=86400000",
+    // Nor does the nightly reconciliation start by itself. A differing total is looked at again quickly.
+    "microlift.reconciliation.cron=-",
+    "microlift.reconciliation.confirm-after=300ms"})
 @Import({ContainersConfig.class, TestJwtDecoderConfig.class})
 public abstract class IntegrationTestBase {
 
@@ -81,6 +84,13 @@ public abstract class IntegrationTestBase {
     protected ObjectMapper json;
 
     protected RestClient http;
+
+    @BeforeEach
+    void campaignTotalsFollowTheLedger() {
+        CAMPAIGN_SERVICE.answersTotalsFrom(campaignId -> jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount_minor), 0) FROM donations WHERE campaign_id = ? AND status = 'CAPTURED'",
+                Long.class, campaignId));
+    }
 
     @BeforeEach
     void client() {

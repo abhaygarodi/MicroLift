@@ -28,6 +28,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/payouts/**").hasRole(CurrentUser.ADMIN)
                 .requestMatchers(HttpMethod.GET, "/api/payouts").hasRole(CurrentUser.ADMIN)
 
+                // The reconciliation shows where the books do not add up.
+                .requestMatchers("/api/reconciliation/**").hasRole(CurrentUser.ADMIN)
+
                 .anyRequest().authenticated());
     }
 }

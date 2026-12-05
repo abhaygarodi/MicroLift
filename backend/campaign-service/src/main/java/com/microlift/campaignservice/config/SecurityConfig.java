@@ -23,6 +23,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                         "/api/campaigns/active", "/api/campaigns/completed", "/api/campaigns/{id:\\d+}").permitAll()
 
+                // Asked by the donation service's nightly reconciliation, which acts for no user.
+                // Not routed by the gateway; the answer is totals the public pages already show.
+                .requestMatchers(HttpMethod.GET, "/internal/campaigns/raised-totals").permitAll()
+
                 .requestMatchers(HttpMethod.GET, "/api/campaigns/pending").hasRole(CurrentUser.ADMIN)
                 .requestMatchers(HttpMethod.POST, "/api/campaigns/*/verify").hasRole(CurrentUser.ADMIN)
                 .requestMatchers(HttpMethod.DELETE, "/api/campaigns/*").hasRole(CurrentUser.ADMIN)

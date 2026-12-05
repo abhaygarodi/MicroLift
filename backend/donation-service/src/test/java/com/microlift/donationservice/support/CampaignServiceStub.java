@@ -5,8 +5,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 
 /**
  * Stands in for the campaign service's internal "may this campaign take a donation?" call
@@ -15,6 +20,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>Most campaign IDs are open and belong to user {@value #SOMEONE_ELSE}. A few are special,
  * and {@link #campaignOwnedBy(long)} gives a campaign that belongs to a chosen user.
+ *
+ * <p>It also answers the nightly reconciliation's question about raised totals. Unless a
+ * test says otherwise, every campaign shows exactly what the ledger holds for it, as a
+ * campaign service that applied every event would.
  */
 public final class CampaignServiceStub {
 
@@ -34,6 +43,11 @@ public final class CampaignServiceStub {
 
     private final HttpServer server;
     private final List<Call> calls = new CopyOnWriteArrayList<>();
+    private volatile Function<Long, Long> ledger = campaignId -> null;
+    private final Map<Long, Long> raised = new ConcurrentHashMap<>();
+    private final Map<Long, Long> raisedOnce = new ConcurrentHashMap<>();
+    private final Set<Long> forgotten = ConcurrentHashMap.newKeySet();
+    private volatile boolean totalsUnavailable;
 
     /** One request the stub received. */
     public record Call(String request, String authorization) {
@@ -70,6 +84,18 @@ public final class CampaignServiceStub {
                 exchange.getResponseBody().write(body);
                 exchange.close();
             });
+            server.createContext("/internal/campaigns/raised-totals", exchange -> {
+                byte[] body = stub.totals(exchange.getRequestURI().getQuery()).getBytes(StandardCharsets.UTF_8);
+                if (stub.totalsUnavailable) {
+                    exchange.sendResponseHeaders(503, -1);
+                    exchange.close();
+                    return;
+                }
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
             server.start();
             return stub;
         } catch (IOException e) {
@@ -80,6 +106,53 @@ public final class CampaignServiceStub {
     /** An open campaign that belongs to the given user. One per user. */
     public static long campaignOwnedBy(long userId) {
         return OWNED_CAMPAIGNS_START + userId;
+    }
+
+    // ---- raised totals, as the nightly reconciliation reads them ----
+
+    /** Where totals come from unless a test overrides them: the ledger sum of a campaign. */
+    public void answersTotalsFrom(Function<Long, Long> ledgerSum) {
+        this.ledger = ledgerSum;
+    }
+
+    /** From now on this campaign shows the given total, whatever the ledger says. */
+    public void showsAsRaised(long campaignId, long raisedMinor) {
+        raised.put(campaignId, raisedMinor);
+    }
+
+    /** The next answer about this campaign shows the given total; later answers follow the ledger again. */
+    public void showsAsRaisedOnce(long campaignId, long raisedMinor) {
+        raisedOnce.put(campaignId, raisedMinor);
+    }
+
+    /** From now on the campaign service has no such campaign. */
+    public void forgets(long campaignId) {
+        forgotten.add(campaignId);
+    }
+
+    public void totalsUnavailable(boolean unavailable) {
+        this.totalsUnavailable = unavailable;
+    }
+
+    /** Back to showing what the ledger holds. */
+    public void resetTotals() {
+        raised.clear();
+        raisedOnce.clear();
+        forgotten.clear();
+        totalsUnavailable = false;
+    }
+
+    private String totals(String query) {
+        List<String> answers = new ArrayList<>();
+        for (String text : query.substring(query.indexOf('=') + 1).split(",")) {
+            long id = Long.parseLong(text.trim());
+            Long once = raisedOnce.remove(id);
+            Long total = once != null ? once : raised.containsKey(id) ? raised.get(id) : ledger.apply(id);
+            if (total != null && !forgotten.contains(id)) {
+                answers.add("{\"campaignId\":" + id + ",\"raisedMinor\":" + total + ",\"appliedMinor\":" + total + "}");
+            }
+        }
+        return "[" + String.join(",", answers) + "]";
     }
 
     public String baseUrl() {

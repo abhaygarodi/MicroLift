@@ -1,6 +1,7 @@
 package com.microlift.donationservice.payments;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The payment provider, as the rest of the service sees it. Card and UPI details never
@@ -25,6 +26,12 @@ public interface PaymentGateway {
     /** Asks the provider for the current state of a payment. */
     GatewayPayment fetchPayment(String paymentId);
 
+    /**
+     * Like {@link #fetchPayment}, for a payment that may not exist: empty if the provider
+     * answers that it has no such payment. Fails if the provider cannot be asked.
+     */
+    Optional<GatewayPayment> findPayment(String paymentId);
+
     /** Every payment attempt the provider has for an order; empty if nobody tried to pay it. */
     List<GatewayPayment> paymentsOfOrder(String orderId);
 
@@ -38,9 +45,12 @@ public interface PaymentGateway {
     record GatewayOrder(String id, long amountMinor, String currency) {
     }
 
-    /** A payment at the provider. Amounts are in paise. */
+    /**
+     * A payment at the provider. Amounts are in paise. {@code refundedMinor} is how much of it
+     * has gone back to the donor; a partly refunded payment still has the state CAPTURED.
+     */
     record GatewayPayment(String id, String orderId, long amountMinor, String currency, PaymentState state,
-            String method, long feeMinor, long taxMinor) {
+            String method, long feeMinor, long taxMinor, long refundedMinor) {
     }
 
     /** Where a payment stands. Only CAPTURED means the money is held for the campaign. */

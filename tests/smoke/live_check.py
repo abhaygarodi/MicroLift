@@ -545,6 +545,38 @@ check("the beneficiary sees the payout as paid, without the administrators' iden
       status == 200 and len(mine) == 1 and mine[0].get("status") == "PROCESSED" and mine[0].get("approvedBy") is None,
       "HTTP %s" % status)
 
+# ---- the reconciliation: the books of the money moved above add up ----
+status, body = call("POST", GATEWAY + "/api/reconciliation/runs", token=donor.get("token"))
+check("only an administrator can start a reconciliation", status == 403, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/reconciliation/runs", token=admin.get("token"))
+started = json.loads(body) if status == 202 else {}
+check("an administrator starts a reconciliation, which runs in the background",
+      status == 202 and started.get("status") == "RUNNING", "HTTP %s" % status)
+
+reconciled = {}
+deadline = time.time() + 240  # a total that differs is looked at again after 30 seconds, up to three times
+while time.time() < deadline:
+    status, body = call("GET", GATEWAY + "/api/reconciliation/runs/%s" % started.get("id"), token=admin.get("token"))
+    reconciled = json.loads(body) if status == 200 else {}
+    if reconciled.get("run", {}).get("status") not in (None, "RUNNING"):
+        break
+    time.sleep(2)
+run = reconciled.get("run", {})
+check("the run finishes, having compared campaigns with the ledger and payments with the provider",
+      run.get("status") in ("OK", "DISCREPANCIES", "INCOMPLETE") and run.get("campaignsChecked", 0) >= 1
+      and run.get("paymentsChecked", 0) >= 1, str(run))
+check("every comparison could be made", run.get("checksFailed") == 0,
+      str([f.get("detail") for f in reconciled.get("findings", []) if f.get("kind") == "CHECK_FAILED"]))
+about_campaign = [f for f in reconciled.get("findings", []) if f.get("campaignId") == cid]
+check("nothing is wrong with the campaign that was donated to and paid out above",
+      run.get("status") in ("OK", "DISCREPANCIES") and about_campaign == [], str(about_campaign))
+
+status, body = call("GET", GATEWAY + "/api/reconciliation/runs", token=admin.get("token"))
+listed = json.loads(body) if status == 200 else []
+check("the run is listed for administrators",
+      status == 200 and any(r.get("id") == started.get("id") for r in listed), "HTTP %s" % status)
+
 # ---- sessions: renewing, signing out, lockout and the gateway's rate limit ----
 session_email = "session%s@example.com" % stamp
 status, body = call("POST", GATEWAY + "/api/auth/register",

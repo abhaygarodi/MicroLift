@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -18,6 +19,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -120,6 +123,39 @@ class ContributionIT extends IntegrationTestBase {
 
         assertThat(raised(campaignId)).isEqualTo(60_000);
         assertThat(status(campaignId)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void theTotalsReadByTheNightlyReconciliationShowWhatWasRaisedAndWhatWasApplied() {
+        Object funded = createActiveCampaign("Compared every night", newUserId());
+        Object untouched = createActiveCampaign("Nothing given yet", newUserId());
+        DonationEvent kept = captured(funded, 12_000);
+        DonationEvent returned = captured(funded, 8_000);
+        contributions.apply(kept);
+        contributions.apply(returned);
+        contributions.apply(new DonationEvent(UUID.randomUUID().toString(), EventTopics.DONATION_REFUNDED, Instant.now(),
+                returned.donationId(), returned.campaignId(), 8_000, "INR"));
+
+        List<Map<String, Object>> totals = getList(
+                "/internal/campaigns/raised-totals?ids=" + funded + "," + untouched + ",987654321", null).getBody();
+
+        // A campaign nobody knows is left out, so the caller can tell "zero" from "missing".
+        assertThat(totals).hasSize(2);
+        assertThat(totals.get(0)).containsEntry("raisedMinor", 12_000).containsEntry("appliedMinor", 12_000);
+        assertThat(totals.get(1)).containsEntry("raisedMinor", 0).containsEntry("appliedMinor", 0);
+        // The total drifting away from the events applied to it would show as two different numbers.
+        jdbc.update("UPDATE campaigns SET raised_amount_minor = 11000 WHERE id = ?", funded);
+        assertThat(getList("/internal/campaigns/raised-totals?ids=" + funded, null).getBody().get(0))
+                .containsEntry("raisedMinor", 11_000).containsEntry("appliedMinor", 12_000);
+    }
+
+    @Test
+    void totalsAreReadForAtMostTwoHundredCampaignsAtATime() {
+        String ids = LongStream.rangeClosed(1, 201).mapToObj(String::valueOf)
+                .collect(Collectors.joining(","));
+
+        assertThat(getList("/internal/campaigns/raised-totals?ids=" + ids, null).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

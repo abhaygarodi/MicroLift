@@ -2,8 +2,6 @@ package com.microlift.campaignservice.funds;
 
 import com.microlift.common.events.DonationEvent;
 import com.microlift.common.events.EventTopics;
-import java.sql.Timestamp;
-import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,7 +25,7 @@ public class ContributionService {
 
     private static final String RECORD = """
             INSERT IGNORE INTO campaign_contributions (event_id, donation_id, kind, campaign_id, amount_minor, applied_at)
-            VALUES (?, ?, ?, ?, ?, ?)""";
+            VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6))""";
 
     /**
      * MySQL assigns left to right, so the status test sees the new total. A campaign that
@@ -67,7 +65,7 @@ public class ContributionService {
             throw new IllegalArgumentException("Incomplete donation event " + event.eventId());
         }
         int recorded = jdbc.update(RECORD, event.eventId(), event.donationId(), refund ? "REFUNDED" : "CAPTURED",
-                event.campaignId(), event.amountMinor(), Timestamp.from(Instant.now()));
+                event.campaignId(), event.amountMinor());
         if (recorded == 0) {
             log.info("Donation event {} for donation {} was already applied", event.eventId(), event.donationId());
             return false;

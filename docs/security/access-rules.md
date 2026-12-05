@@ -70,6 +70,7 @@ public view.
 | `POST /api/payouts`, `GET /api/payouts` | no | no | no | yes |
 | `PUT /api/payouts/{id}/approve` | no | no | no | yes, but not the administrator who requested it |
 | `PUT /api/payouts/{id}/paid`, `PUT /api/payouts/{id}/reject` | no | no | no | yes |
+| `GET /api/reconciliation/runs`, `GET /api/reconciliation/runs/{id}`, `POST /api/reconciliation/runs` | no | no | no | yes |
 
 A payout needs two administrators: one requests, a different one approves. A beneficiary
 sees the state of their payouts but not which administrator handled them.
@@ -98,7 +99,11 @@ documents still use this store and move to a private one in the files phase (ADR
 
 The gateway does not route these, whoever asks:
 
-- `/internal/**` on any service (calls between services),
+- `/internal/**` on any service (calls between services). These need the calling user's
+  token like everything else, with one exception: `GET /internal/campaigns/raised-totals`
+  on the campaign service takes no token. It is called by the nightly reconciliation,
+  which acts for no user, and answers only with raised totals, which the public campaign
+  pages already show,
 - `/.well-known/jwks.json` on the auth service (its public keys),
 - services by name, and any Actuator endpoint other than health.
 

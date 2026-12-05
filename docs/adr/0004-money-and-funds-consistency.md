@@ -15,7 +15,10 @@ could be lost and totals could be changed by anyone.
   published to RabbitMQ at least once. The campaign service applies each donation exactly
   once, guarded by a unique key on the donation ID, using an atomic increment.
 - A nightly reconciliation compares the ledger, campaign totals and gateway settlements and
-  raises an alert on any difference.
+  raises an alert on any difference. It reads campaign totals from an internal endpoint
+  that takes no token: the run acts for no user, there are no service identities yet, and
+  the totals are public figures. If a service ever needs to read something private from
+  another without a user, service identities are introduced then.
 - A payout belongs to a campaign and is checked, under a row lock, against money actually
   available. Two administrators are involved in approving it.
 

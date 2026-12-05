@@ -3,6 +3,7 @@ package com.microlift.donationservice.payments;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
@@ -55,7 +56,7 @@ public class FakePaymentGateway implements PaymentGateway {
         }
         String paymentId = "pay_fake_" + UUID.randomUUID().toString().replace("-", "");
         payments.put(paymentId, new GatewayPayment(paymentId, orderId, order.amountMinor(), order.currency(),
-                PaymentState.CAPTURED, "fake", 0, 0));
+                PaymentState.CAPTURED, "fake", 0, 0, 0));
         return new CheckoutResult(orderId, paymentId, HmacSignatures.sign(orderId + "|" + paymentId, signingSecret));
     }
 
@@ -71,6 +72,11 @@ public class FakePaymentGateway implements PaymentGateway {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The payment provider does not know this payment");
         }
         return payment;
+    }
+
+    @Override
+    public Optional<GatewayPayment> findPayment(String paymentId) {
+        return Optional.ofNullable(payments.get(paymentId));
     }
 
     @Override

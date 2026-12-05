@@ -88,6 +88,14 @@ class AccessRulesIT extends IntegrationTestBase {
                 c -> put("/api/payouts/" + toReject + "/reject", Map.of("reason", "Not needed"), c),
                 401, 403, 403, 403, 200);
 
+        Object run = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM reconciliation_runs", Long.class);
+        expect(rules, "GET  /api/reconciliation/runs",
+                c -> getList("/api/reconciliation/runs", c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/reconciliation/runs",
+                c -> post("/api/reconciliation/runs", null, c), 401, 403, 403, 403, 202);
+        expect(rules, "GET  /api/reconciliation/runs/{id} (none yet)",
+                c -> get("/api/reconciliation/runs/" + run + "000", c), 401, 403, 403, 403, 404);
+
         rules.assertAll();
     }
 

@@ -8,11 +8,13 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
@@ -82,6 +84,29 @@ public class RazorpayPaymentGateway implements PaymentGateway {
         return payment(call(() -> api.get().uri("/v1/payments/{id}", paymentId).retrieve().body(JSON)));
     }
 
+    /**
+     * Razorpay answers a request for an ID it does not have with 400 and "The id provided
+     * does not exist". Only that answer (or a 404) means "no such payment"; anything else
+     * that is not a payment means Razorpay could not be asked.
+     */
+    @Override
+    public Optional<GatewayPayment> findPayment(String paymentId) {
+        try {
+            return Optional.of(fetchPayment(paymentId));
+        } catch (ResponseStatusException e) {
+            if (e.getCause() instanceof HttpClientErrorException answer && saysTheIdDoesNotExist(answer)) {
+                return Optional.empty();
+            }
+            throw e;
+        }
+    }
+
+    private static boolean saysTheIdDoesNotExist(HttpClientErrorException answer) {
+        return answer.getStatusCode().value() == HttpStatus.NOT_FOUND.value()
+                || (answer.getStatusCode().value() == HttpStatus.BAD_REQUEST.value()
+                        && answer.getResponseBodyAsString().contains("does not exist"));
+    }
+
     @Override
     @SuppressWarnings("unchecked")
     public List<GatewayPayment> paymentsOfOrder(String orderId) {
@@ -120,7 +145,8 @@ public class RazorpayPaymentGateway implements PaymentGateway {
             default -> PaymentState.CREATED;
         };
         return new GatewayPayment(text(entity, "id"), text(entity, "order_id"), number(entity, "amount"),
-                text(entity, "currency"), state, text(entity, "method"), number(entity, "fee"), number(entity, "tax"));
+                text(entity, "currency"), state, text(entity, "method"), number(entity, "fee"), number(entity, "tax"),
+                number(entity, "amount_refunded"));
     }
 
     private static Map<String, Object> call(java.util.function.Supplier<Map<String, Object>> request) {

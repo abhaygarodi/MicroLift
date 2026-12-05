@@ -4,8 +4,6 @@ import com.microlift.donationservice.payments.PaymentGateway;
 import com.microlift.donationservice.payments.RazorpayPaymentGateway;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -59,8 +57,9 @@ public class PaymentWebhookService {
         String type = String.valueOf(event.get("event"));
         String eventId = providerEventId == null || providerEventId.isBlank() ? sha256(rawBody) : providerEventId.trim();
         int firstTime = jdbc.update(
-                "INSERT IGNORE INTO payment_events (provider, provider_event_id, event_type, received_at) VALUES (?, ?, ?, ?)",
-                gateway.name(), eventId, truncate(type), Timestamp.from(Instant.now()));
+                "INSERT IGNORE INTO payment_events (provider, provider_event_id, event_type, received_at)"
+                        + " VALUES (?, ?, ?, UTC_TIMESTAMP(6))",
+                gateway.name(), eventId, truncate(type));
         if (firstTime == 0) {
             log.info("Payment notification {} ({}) was already handled", eventId, type);
             return;

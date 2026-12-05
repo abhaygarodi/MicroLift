@@ -57,6 +57,11 @@ class RazorpayPaymentGatewayTest {
                         + "," + payment("pay_captured", "captured", "591", "90") + "]}";
             } else if (path.equals("/v1/orders/order_untouched/payments")) {
                 answer = "{\"entity\":\"collection\",\"count\":0,\"items\":[]}";
+            } else if (path.equals("/v1/payments/pay_partly_refunded")) {
+                answer = payment("pay_partly_refunded", "captured", "591", "90").replace("}", ",\"amount_refunded\":5000}");
+            } else if (path.equals("/v1/payments/pay_denied")) {
+                status = 401;
+                answer = "{\"error\":{\"code\":\"BAD_REQUEST_ERROR\",\"description\":\"Authentication failed\"}}";
             } else if (path.equals("/v1/payments/pay_failed")) {
                 answer = payment("pay_failed", "failed", "null", "null");
             } else {
@@ -99,9 +104,28 @@ class RazorpayPaymentGatewayTest {
         GatewayPayment failed = gateway.fetchPayment("pay_failed");
 
         assertThat(captured).isEqualTo(new GatewayPayment("pay_captured", "order_ABC", 25_050, "INR",
-                PaymentState.CAPTURED, "upi", 591, 90));
+                PaymentState.CAPTURED, "upi", 591, 90, 0));
         assertThat(failed.state()).isEqualTo(PaymentState.FAILED);
         assertThat(failed.feeMinor()).isZero();
+    }
+
+    @Test
+    void aPaymentThatMayNotExistIsLookedUpForTheReconciliation() {
+        assertThat(gateway.findPayment("pay_captured")).get()
+                .extracting(GatewayPayment::state, GatewayPayment::refundedMinor)
+                .containsExactly(PaymentState.CAPTURED, 0L);
+        // Part of the money went back to the donor: the payment is still "captured".
+        assertThat(gateway.findPayment("pay_partly_refunded")).get()
+                .extracting(GatewayPayment::state, GatewayPayment::refundedMinor)
+                .containsExactly(PaymentState.CAPTURED, 5_000L);
+        // "The id provided does not exist" is an answer: there is no such payment.
+        assertThat(gateway.findPayment("pay_unknown")).isEmpty();
+        // Any other refusal is not an answer about the payment, and must never be read as "no such payment".
+        assertThatThrownBy(() -> gateway.findPayment("pay_denied"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+        razorpay.stop(0);
+        assertThatThrownBy(() -> gateway.findPayment("pay_captured")).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test

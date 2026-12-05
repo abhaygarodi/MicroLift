@@ -1,6 +1,7 @@
 package com.microlift.donationservice.repository;
 
 import com.microlift.donationservice.entity.OutboxEvent;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -17,4 +18,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     List<OutboxEvent> lockNextUnpublished(@Param("batch") int batch);
 
     long countByPublishedAtIsNull();
+
+    /** Events that have been waiting to be sent since before the given moment. */
+    long countByPublishedAtIsNullAndCreatedAtBefore(Instant before);
 }
