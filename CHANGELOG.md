@@ -79,6 +79,10 @@ All notable changes are recorded here. The format follows
 - `GET /internal/media/files/{id}` on the media service (not routed by the gateway), for
   services that need to check a file before accepting it.
 - `POST /api/campaigns/{id}/documents` attaches an uploaded document to a campaign.
+- The web app's donate button pays through Razorpay's checkout: it creates an order on the
+  server, opens Razorpay's payment page and has the server confirm the payment with
+  Razorpay. With the stand-in provider it pays the stand-in instead. Verified end to end in
+  Razorpay test mode.
 - `storage` (RustFS) and `db-setup` in the local stack. `db-setup` creates any missing
   database and user at every start, so a new service no longer needs an empty MySQL volume.
 - A nightly reconciliation in the donation service. It compares every campaign's raised
@@ -162,6 +166,8 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- The web app no longer sends donation emails from the browser (EmailJS); the server sends
+  the receipt and the beneficiary's notice once the money is taken.
 - `GET /api/media/files/{id}` answers with a redirect to the file instead of the bytes, and
   serves public files only. `POST /api/media/upload` takes an optional `purpose`.
 - Files uploaded to the media service before this change are not carried over (they were

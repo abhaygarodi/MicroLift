@@ -181,6 +181,27 @@ for the events `payment.captured`, `payment.failed` and `refund.processed`.
 The service refuses to start if `PAYMENT_GATEWAY` is `razorpay` and a key is missing, so it
 can never silently accept "payments" that are not real.
 
+### Trying it on your machine with test keys
+
+1. In the Razorpay dashboard switch on **Test Mode** and generate a key under **Account &
+   Settings → API Keys**. When asked for server IPs choose **Generate without IP
+   whitelist**: test keys then work from any address.
+2. Put the key pair in `.env`, make up a long random `RAZORPAY_WEBHOOK_SECRET`, set
+   `PAYMENT_GATEWAY=razorpay` and run `docker compose up -d --build`.
+3. Donate in the web app. Razorpay's checkout opens; choose **Netbanking**, any bank, and
+   press **Success** on Razorpay's demo bank page. No money moves.
+
+Razorpay cannot reach `localhost`, so locally no webhook arrives; the donation is confirmed
+by the browser's confirm call, which asks Razorpay directly. Add the webhook once the site
+has a public address.
+
+The live checks in `tests/smoke` use the stand-in provider; run them with
+`PAYMENT_GATEWAY=fake`.
+
+Verified on 2026-12-06 with test keys: a ₹500 netbanking donation was captured at Razorpay
+(fee ₹11.80 including ₹1.80 GST), recorded as `CAPTURED`, added to the campaign total, and
+the receipt and the beneficiary's notice were emailed.
+
 ## Running without real payments
 
 `PAYMENT_GATEWAY=fake` replaces the provider with a stand-in that keeps orders in memory
