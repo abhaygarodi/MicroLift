@@ -108,10 +108,9 @@ export const campaignService = {
 
 export const authService = {
     uploadKyc: async (email, file) => {
-        // Step 1: Upload to Media Service
-        const mediaResponse = await mediaService.uploadFile(file);
+        // Step 1: Upload to Media Service as a private document
+        const mediaResponse = await mediaService.uploadFile(file, 'KYC_DOCUMENT');
         const kycUrl = mediaResponse.url;
-        console.log("DEBUG: Calling updateKycUrl with", email, kycUrl);
 
         // Step 2: Update Auth Service with the URL
         const response = await axios.post(`${API_BASE}/auth/update-kyc`, { email, kycUrl });

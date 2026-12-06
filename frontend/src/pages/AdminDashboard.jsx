@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Container, Table, Button, Badge, Alert, Card, Modal, Spinner, Accordion, Row, Col } from 'react-bootstrap';
 import { campaignService, authService, donationService, payoutService } from '../services/api';
 import { emailService } from '../services/emailService';
+import mediaService from '../services/mediaService';
 
 const AdminDashboard = () => {
     const [campaigns, setCampaigns] = useState([]);
@@ -63,6 +64,16 @@ const AdminDashboard = () => {
     useEffect(() => {
         fetchData();
     }, []);
+
+    // Identity and verification documents are private: each one is opened through a
+    // short-lived link, and every link handed out is recorded.
+    const openDocument = async (documentUrl) => {
+        try {
+            await mediaService.openDocument(documentUrl);
+        } catch (err) {
+            setMessage({ type: 'danger', text: 'Could not open the document. It may have been removed.' });
+        }
+    };
 
     const handleVerify = async (id, status) => {
         try {
@@ -295,14 +306,13 @@ const AdminDashboard = () => {
                                         </td>
                                         <td>
                                             {b.kycDocumentUrl ? (
-                                                <a
-                                                    href={b.kycDocumentUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="btn btn-sm btn-outline-info"
+                                                <Button
+                                                    variant="outline-info"
+                                                    size="sm"
+                                                    onClick={() => openDocument(b.kycDocumentUrl)}
                                                 >
                                                     View Doc
-                                                </a>
+                                                </Button>
                                             ) : (
                                                 <span className="text-muted">No document</span>
                                             )}
@@ -646,15 +656,14 @@ const AdminDashboard = () => {
                                                 <h6 className="fw-bold mb-2">📎 Supporting Documents:</h6>
                                                 <div className="d-flex flex-wrap gap-2">
                                                     {selectedCampaign.documents.map((doc, idx) => (
-                                                        <a
+                                                        <Button
                                                             key={idx}
-                                                            href={doc.url}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="btn btn-outline-secondary btn-sm"
+                                                            variant="outline-secondary"
+                                                            size="sm"
+                                                            onClick={() => openDocument(doc.url)}
                                                         >
                                                             📄 {doc.name || `Document ${idx + 1}`}
-                                                        </a>
+                                                        </Button>
                                                     ))}
                                                 </div>
                                             </div>
@@ -667,14 +676,14 @@ const AdminDashboard = () => {
                                 <Card className="mb-3">
                                     <Card.Header className="bg-light fw-bold">KYC Document</Card.Header>
                                     <Card.Body className="text-center">
-                                        <a
-                                            href={selectedBeneficiary.kycDocumentUrl}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="btn btn-primary btn-lg mb-3"
+                                        <Button
+                                            variant="primary"
+                                            size="lg"
+                                            className="mb-3"
+                                            onClick={() => openDocument(selectedBeneficiary.kycDocumentUrl)}
                                         >
                                             📄 View KYC Document
-                                        </a>
+                                        </Button>
                                         <p className="text-muted small">Click to open document in new tab</p>
                                     </Card.Body>
                                 </Card>

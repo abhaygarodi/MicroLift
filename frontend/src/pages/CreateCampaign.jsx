@@ -59,7 +59,7 @@ const CreateCampaign = () => {
             const documentUrls = [];
             if (selectedFiles) {
                 for (let i = 0; i < selectedFiles.length; i++) {
-                    const response = await mediaService.uploadFile(selectedFiles[i]);
+                    const response = await mediaService.uploadFile(selectedFiles[i], 'CAMPAIGN_DOCUMENT');
                     documentUrls.push(response.url);
                 }
             }
