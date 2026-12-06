@@ -3,7 +3,7 @@ import mediaService from './mediaService';
 import { API_BASE, GATEWAY_BASE } from './config';
 
 // Public endpoints that should NEVER have a token attached
-const PUBLIC_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/upload-kyc', '/auth/upload-kyc-public'];
+const PUBLIC_ENDPOINTS = ['/auth/login', '/auth/register'];
 
 // Add request interceptor
 axios.interceptors.request.use(

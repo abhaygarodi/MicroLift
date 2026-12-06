@@ -483,38 +483,6 @@
         ]
       }
     },
-    "/api/auth/kyc-files/{fileName}": {
-      "get": {
-        "operationId": "getKycFile",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "fileName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "Download a KYC document (administrators); each download is recorded",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
     "/api/auth/login": {
       "post": {
         "operationId": "authenticate",
@@ -675,6 +643,7 @@
     },
     "/api/auth/update-kyc": {
       "post": {
+        "description": "kycUrl names a file uploaded to the media service as KYC_DOCUMENT by the account's owner. The account goes back to PENDING until an administrator has reviewed the document.",
         "operationId": "updateKyc",
         "requestBody": {
           "content": {
@@ -691,49 +660,7 @@
             "description": "OK"
           }
         },
-        "summary": "Record an uploaded KYC document for your own account (administrators: any account)",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/auth/upload-kyc": {
-      "post": {
-        "operationId": "uploadKyc",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "email",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "properties": {
-                  "file": {
-                    "format": "binary",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "file"
-                ],
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "summary": "Upload a KYC document for your own account (administrators: any account)",
+        "summary": "Submit a KYC document for your own account (administrators: any account)",
         "tags": [
           "Accounts"
         ]
@@ -798,6 +725,7 @@
     },
     "/api/auth/verify-user/{userId}": {
       "post": {
+        "description": "VERIFIED is refused with 409 for an account that has not submitted a document.",
         "operationId": "verifyUser",
         "parameters": [
           {

@@ -30,13 +30,16 @@ public final class MediaResponses {
     public record DocumentLink(String url, Instant expiresAt) {
     }
 
-    /** What other MicroLift services may know about a file before they refer to it. */
+    /**
+     * What other MicroLift services may know about a file before they refer to it.
+     * {@code url} is the address they keep for it.
+     */
     public record FileDescription(String id, Long ownerId, String purpose, String status, String contentType,
-            long sizeBytes) {
+            long sizeBytes, String url) {
 
-        public static FileDescription of(StoredFile file) {
+        public static FileDescription of(StoredFile file, String url) {
             return new FileDescription(file.getId(), file.getOwnerId(), file.getPurpose().name(),
-                    file.getStatus().name(), file.getContentType(), file.getSizeBytes());
+                    file.getStatus().name(), file.getContentType(), file.getSizeBytes(), url);
         }
     }
 

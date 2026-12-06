@@ -155,7 +155,7 @@ class AccountEmailIT extends MailIntegrationTestBase {
 
     @Test
     void whatAdministratorsDoIsRecordedAndOnlyTheyCanReadIt() {
-        User beneficiary = user(User.Role.BENEFICIARY);
+        User beneficiary = withKycDocument(user(User.Role.BENEFICIARY));
         User admin = user(User.Role.ADMIN);
         String adminToken = tokenFor(admin);
 

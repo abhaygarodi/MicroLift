@@ -38,14 +38,15 @@ class AccessRulesIT extends IntegrationTestBase {
     @Test
     void everyEndpointAnswersEachKindOfCallerAsDesigned() {
         SoftAssertions rules = new SoftAssertions();
-        Map<String, Object> kyc = Map.of("email", owner.getEmail(), "kycUrl", "http://localhost/files/id.pdf");
+        Map<String, Object> kyc = Map.of("email", owner.getEmail(), "kycUrl", kycDocumentOf(owner));
 
         //                                                        anonymous donor owner other admin
         expect(rules, "GET  /api/admin/beneficiaries", c -> getList("/api/admin/beneficiaries", c), 401, 403, 403, 403, 200);
         expect(rules, "POST /api/auth/verify-user/{id}",
                 c -> post("/api/auth/verify-user/" + owner.getId() + "?status=PENDING", null, c), 401, 403, 403, 403, 200);
-        expect(rules, "GET  /api/auth/kyc-files/{name}",
-                c -> get("/api/auth/kyc-files/none.pdf", c), 401, 403, 403, 403, 404);
+        // Documents are no longer stored or served here; they are opened through the media service.
+        expect(rules, "GET  /api/auth/kyc-files/{name} (removed)",
+                c -> get("/api/auth/kyc-files/none.pdf", c), 401, 404, 404, 404, 404);
         expect(rules, "GET  /api/auth/users/{id}",
                 c -> get("/api/auth/users/" + owner.getId(), c), 401, 200, 200, 200, 200);
         expect(rules, "POST /api/auth/update-kyc",

@@ -1,5 +1,7 @@
 package com.microlift.campaignservice.support;
 
+import com.microlift.common.files.MediaFiles;
+import com.microlift.common.files.MediaServiceStub;
 import com.microlift.common.security.TestJwtDecoderConfig;
 import com.microlift.common.security.TestTokens;
 import java.time.LocalDate;
@@ -14,12 +16,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
 
 /**
  * Starts the whole service on a random port against an empty MySQL 8.4 and a RabbitMQ
  * container and makes it trust tokens from {@link TestTokens}. Every subclass shares one
- * application, one database and one broker, so tests must use their own data.
+ * application, one database and one broker, so tests must use their own data. The media
+ * service, which is asked about every picture and document, is replaced by
+ * {@link MediaServiceStub}.
  *
  * <p>Message retries are shortened so a test of a failing message takes a second, not ten.
  */
@@ -38,12 +44,24 @@ public abstract class IntegrationTestBase {
     /** An administrator token, for setting up data. */
     protected static final String ADMIN = TestTokens.token(1, "ADMIN");
 
+    protected static final MediaServiceStub MEDIA_SERVICE = MediaServiceStub.start();
+
     private static final AtomicLong USER_IDS = new AtomicLong(1000);
+
+    @DynamicPropertySource
+    static void mediaServiceAddress(DynamicPropertyRegistry registry) {
+        registry.add("microlift.services.media.url", MEDIA_SERVICE::url);
+    }
 
     @Value("${local.server.port}")
     protected int port;
 
     protected RestClient http;
+
+    @BeforeEach
+    void mediaServiceAnswers() {
+        MEDIA_SERVICE.reset();
+    }
 
     @BeforeEach
     void client() {
@@ -56,6 +74,16 @@ public abstract class IntegrationTestBase {
     /** A user ID no other test uses. */
     protected static long newUserId() {
         return USER_IDS.incrementAndGet();
+    }
+
+    /** The address of a finished document this user uploaded to the media service. */
+    protected static String documentOf(long userId) {
+        return MEDIA_SERVICE.file(MediaFiles.CAMPAIGN_DOCUMENT, userId);
+    }
+
+    /** The address of a finished campaign picture this user uploaded to the media service. */
+    protected static String pictureOf(long userId) {
+        return MEDIA_SERVICE.file(MediaFiles.CAMPAIGN_IMAGE, userId);
     }
 
     protected static String beneficiary(long userId) {

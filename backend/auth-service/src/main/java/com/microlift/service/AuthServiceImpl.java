@@ -2,6 +2,7 @@ package com.microlift.service;
 
 import com.microlift.common.error.ConflictException;
 import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.files.MediaFiles;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.dto.AuthResponse;
 import com.microlift.dto.LoginRequest;
@@ -15,15 +16,7 @@ import com.microlift.security.LoginAttemptService;
 import com.microlift.security.RefreshTokenService;
 import com.microlift.security.TokenDenylist;
 import com.microlift.security.TokenService;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
-import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -31,14 +24,11 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional
 public class AuthServiceImpl implements AuthService {
-
-    private static final Set<String> KYC_EXTENSIONS = Set.of("pdf", "png", "jpg", "jpeg", "webp");
 
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
@@ -47,17 +37,19 @@ public class AuthServiceImpl implements AuthService {
     private final TokenDenylist denylist;
     private final LoginAttemptService loginAttempts;
     private final AccountService accounts;
+    private final MediaFiles mediaFiles;
     /** Compared against when the email is unknown, so both failures take the same time. */
     private final String unknownUserHash;
 
     public AuthServiceImpl(UserRepository repository, PasswordEncoder passwordEncoder, TokenService tokenService,
             RefreshTokenService refreshTokens, TokenDenylist denylist, LoginAttemptService loginAttempts,
-            AccountService accounts) {
+            AccountService accounts, MediaFiles mediaFiles) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.refreshTokens = refreshTokens;
         this.denylist = denylist;
+        this.mediaFiles = mediaFiles;
         this.loginAttempts = loginAttempts;
         this.accounts = accounts;
         this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -114,23 +106,14 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void uploadKyc(CurrentUser caller, String email, MultipartFile file) {
-        User user = accountOwnedBy(caller, email);
-        // The stored name is generated: the name sent by the client is never used as a path.
-        String storedName = UUID.randomUUID() + "." + allowedExtension(file);
-        try (InputStream in = file.getInputStream()) {
-            Path directory = Paths.get(AdminUserService.UPLOAD_DIR).toAbsolutePath().normalize();
-            Files.createDirectories(directory);
-            Files.copy(in, directory.resolve(storedName), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to store the uploaded file", e);
-        }
-        kycSubmitted(user, AdminUserService.UPLOAD_DIR + "/" + storedName);
-    }
-
-    @Override
     public void updateKycUrl(CurrentUser caller, String email, String kycUrl) {
-        kycSubmitted(accountOwnedBy(caller, email), kycUrl);
+        User user = accountOwnedBy(caller, email);
+        // Whatever address the client sent, what is kept is the one the media service gives
+        // a finished private file uploaded by the account's owner (or by the administrator
+        // acting for them).
+        MediaFiles.UploadedFile document = mediaFiles.require(kycUrl, MediaFiles.KYC_DOCUMENT, "The KYC document",
+                user.getId(), caller.id());
+        kycSubmitted(user, document.url());
     }
 
     @Override
@@ -179,16 +162,5 @@ public class AuthServiceImpl implements AuthService {
 
     private User findById(Long userId) {
         return repository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
-    }
-
-    private static String allowedExtension(MultipartFile file) {
-        String name = file.getOriginalFilename();
-        String extension = name != null && name.contains(".")
-                ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)
-                : "";
-        if (file.isEmpty() || !KYC_EXTENSIONS.contains(extension)) {
-            throw new IllegalArgumentException("Upload a PDF, PNG, JPG or WEBP file");
-        }
-        return extension;
     }
 }

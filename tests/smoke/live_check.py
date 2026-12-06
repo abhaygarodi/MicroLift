@@ -128,14 +128,9 @@ check("administrator can open the admin list", status == 200, "HTTP %s" % status
 status, body = call("GET", GATEWAY + "/api/admin/beneficiaries")
 check("admin list needs a login", status in (401, 403), "HTTP %s" % status)
 
-boundary = "----smoke" + stamp
-multipart = ("--%s\r\nContent-Disposition: form-data; name=\"email\"\r\n\r\n%s\r\n"
-             "--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x.txt\"\r\n"
-             "Content-Type: text/plain\r\n\r\nhello\r\n--%s--\r\n" % (boundary, donor_email, boundary, boundary)).encode()
-for path in ("/api/auth/upload-kyc", "/api/auth/upload-kyc-public"):
-    status, body = call("POST", GATEWAY + path, raw=multipart,
-                        headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
-    check("anonymous KYC upload to %s is refused" % path, status in (401, 403), "HTTP %s" % status)
+for path in ("/api/auth/upload-kyc", "/api/auth/upload-kyc-public", "/api/auth/kyc-files/any.pdf"):
+    status, body = call("POST" if "upload" in path else "GET", GATEWAY + path, token=donor.get("token"))
+    check("the auth service no longer stores or serves files (%s)" % path, status in (404, 405), "HTTP %s" % status)
 
 status, body = call("POST", GATEWAY + "/api/campaigns/fix-legacy-images", token=admin.get("token"))
 check("fix-legacy-images endpoint is gone", status in (404, 405), "HTTP %s" % status)
@@ -223,13 +218,64 @@ check("only administrators read who opened a document", status == 403, "HTTP %s"
 status, _ = call("GET", GATEWAY + "/internal/media/files/" + document_id, token=admin.get("token"))
 check("the gateway does not route the media service's internal endpoint", status == 404, "HTTP %s" % status)
 
+# ---- KYC: only the account's own finished private upload is accepted, and only then can it be verified ----
+status, _ = call("POST", GATEWAY + "/api/auth/verify-user/%s?status=VERIFIED" % ben.get("id"), token=admin.get("token"))
+check("an account that submitted no document cannot be verified", status == 409, "HTTP %s" % status)
+
+for name, address in (("an address outside MicroLift", "https://example.com/id.pdf"),
+                      ("a public picture", image_url),
+                      ("a file that does not exist", GATEWAY + "/api/media/documents/00000000-0000-4000-8000-000000000000")):
+    status, _ = call("POST", GATEWAY + "/api/auth/update-kyc", {"email": ben_email, "kycUrl": address},
+                     token=ben.get("token"))
+    check("%s is refused as a KYC document" % name, status == 400, "HTTP %s" % status)
+
+status, _ = call("POST", GATEWAY + "/api/auth/update-kyc", {"email": donor_email, "kycUrl": document.get("url", "")},
+                 token=donor.get("token"))
+check("somebody else's document is refused as a KYC document", status == 400, "HTTP %s" % status)
+
+status, _ = call("POST", GATEWAY + "/api/auth/update-kyc", {"email": ben_email, "kycUrl": document.get("url", "")},
+                 token=ben.get("token"))
+status2, body2 = call("GET", GATEWAY + "/api/auth/users/%s" % ben.get("id"), token=ben.get("token"))
+profile = json.loads(body2) if status2 == 200 else {}
+check("the beneficiary's own uploaded document is accepted and waits for review",
+      status == 200 and profile.get("kycStatus") == "PENDING"
+      and profile.get("kycDocumentUrl", "").endswith("/api/media/documents/" + document_id), "HTTP %s" % status)
+
+# ---- campaign pictures and documents: only checked uploads ----
+doc_part = (("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"letter.pdf\"\r\n"
+             "Content-Type: application/pdf\r\n\r\n" % fb).encode() + pdf + ("\r\n--%s--\r\n" % fb).encode())
+status, body = call("POST", GATEWAY + "/api/media/upload?purpose=CAMPAIGN_DOCUMENT", raw=doc_part, token=ben.get("token"),
+                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
+letter_url = json.loads(body).get("url", "") if status == 200 else ""
+check("a campaign document is uploaded as a private file", status == 200 and "/api/media/documents/" in letter_url,
+      "HTTP %s" % status)
+
+smoke_campaign = {"title": "Smoke campaign " + stamp, "description": "Created by the live check.",
+                  "category": "EDUCATION", "goalAmount": 1000, "location": "Pune",
+                  "endDate": "2027-12-31", "beneficiaryId": ben.get("id")}
+status, _ = call("POST", GATEWAY + "/api/campaigns", dict(smoke_campaign, imageUrl="https://example.com/tracker.png"),
+                 token=ben.get("token"))
+check("a campaign picture from outside MicroLift is refused", status == 400, "HTTP %s" % status)
+
+status, _ = call("POST", GATEWAY + "/api/campaigns", dict(smoke_campaign, documentUrls=["http://localhost/files/id.pdf"]),
+                 token=ben.get("token"))
+check("a campaign document that was not uploaded to MicroLift is refused", status == 400, "HTTP %s" % status)
+
 status, body = call("POST", GATEWAY + "/api/campaigns",
-                    {"title": "Smoke campaign " + stamp, "description": "Created by the live check.",
-                     "category": "EDUCATION", "goalAmount": 1000, "location": "Pune", "imageUrl": image_url,
-                     "endDate": "2027-12-31", "beneficiaryId": ben.get("id")}, token=ben.get("token"))
+                    dict(smoke_campaign, imageUrl=image_url, documentUrls=[letter_url]), token=ben.get("token"))
 camp = json.loads(body) if status == 200 else {}
 cid = camp.get("id")
-check("beneficiary can create a campaign", status == 200 and camp.get("status") == "PENDING", "HTTP %s" % status)
+check("beneficiary can create a campaign with an uploaded picture and document",
+      status == 200 and camp.get("status") == "PENDING" and camp.get("imageUrl") == image_url
+      and [d.get("url") for d in camp.get("documents", [])] == [letter_url], "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/campaigns/%s/documents" % cid, {"url": document.get("url", ""), "type": "ID"},
+                    token=ben.get("token"))
+check("an identity document cannot be attached to a campaign as a campaign document", status == 400, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/campaigns/%s" % cid, token=donor.get("token"))
+check("a campaign's documents are not listed for other users",
+      status == 404 or (status == 200 and not json.loads(body).get("documents")), "HTTP %s" % status)
 
 status, body = call("POST", GATEWAY + "/api/campaigns/%s/verify?status=ACTIVE" % cid, token=admin.get("token"))
 check("administrator can approve the campaign",

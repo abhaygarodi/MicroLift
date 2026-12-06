@@ -5,20 +5,25 @@ import com.microlift.common.audit.AuditSink;
 import com.microlift.common.audit.LoggingAuditSink;
 import com.microlift.common.error.ApiExceptionHandler;
 import com.microlift.common.error.SecurityExceptionHandler;
+import com.microlift.common.files.MediaFiles;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import java.time.Duration;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.client.RestClient;
 
 /**
  * Wires the shared behaviour into any servlet service that depends on this module:
@@ -47,6 +52,25 @@ public class MicroliftCommonAutoConfiguration {
     @ConditionalOnMissingBean
     public AuditLog auditLog(List<AuditSink> sinks) {
         return new AuditLog(sinks);
+    }
+
+    /**
+     * For services that accept uploaded files: they set the media service's address and get
+     * the means to check a file before they refer to it.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken")
+    @ConditionalOnProperty("microlift.services.media.url")
+    static class UploadedFiles {
+
+        @Bean
+        @ConditionalOnMissingBean
+        MediaFiles mediaFiles(ObjectProvider<RestClient.Builder> builders,
+                @Value("${microlift.services.media.url}") String baseUrl,
+                @Value("${microlift.services.media.connect-timeout:2s}") Duration connectTimeout,
+                @Value("${microlift.services.media.read-timeout:5s}") Duration readTimeout) {
+            return new MediaFiles(builders.getIfAvailable(RestClient::builder), baseUrl, connectTimeout, readTimeout);
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

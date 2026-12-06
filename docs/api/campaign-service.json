@@ -131,6 +131,25 @@
         },
         "type": "object"
       },
+      "DocumentRequest": {
+        "properties": {
+          "type": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 1024,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "url"
+        ],
+        "type": "object"
+      },
       "DocumentResponse": {
         "properties": {
           "id": {
@@ -167,6 +186,7 @@
   "paths": {
     "/api/campaigns": {
       "post": {
+        "description": "imageUrl and documentUrls name files uploaded to the media service beforehand: a CAMPAIGN_IMAGE and CAMPAIGN_DOCUMENTs. Any other address is refused.",
         "operationId": "createCampaign",
         "requestBody": {
           "content": {
@@ -393,9 +413,10 @@
         ]
       }
     },
-    "/api/campaigns/{id}/upload-document": {
+    "/api/campaigns/{id}/documents": {
       "post": {
-        "operationId": "uploadDocument",
+        "description": "The document is uploaded to the media service first, as CAMPAIGN_DOCUMENT.",
+        "operationId": "attachDocument",
         "parameters": [
           {
             "in": "path",
@@ -405,34 +426,17 @@
               "format": "int64",
               "type": "integer"
             }
-          },
-          {
-            "in": "query",
-            "name": "documentType",
-            "required": true,
-            "schema": {
-              "minLength": 1,
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
-                "properties": {
-                  "file": {
-                    "format": "binary",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "file"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/DocumentRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -446,7 +450,7 @@
             "description": "OK"
           }
         },
-        "summary": "Attach a document to your own campaign",
+        "summary": "Attach an uploaded document to your own campaign",
         "tags": [
           "Campaigns"
         ]

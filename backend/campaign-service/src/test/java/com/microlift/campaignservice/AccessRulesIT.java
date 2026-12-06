@@ -10,12 +10,9 @@ import java.util.Map;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 
 /**
  * Who may call what in the campaign service. Each endpoint is called as nobody, as a donor,
@@ -41,7 +38,8 @@ class AccessRulesIT extends IntegrationTestBase {
     void everyEndpointAnswersEachKindOfCallerAsDesigned() {
         Object active = createActiveCampaign("Open campaign", ownerId);
         Map<String, Object> withDocument = validCampaign("Waiting for approval", ownerId);
-        withDocument.put("documentUrls", List.of("http://localhost/files/id.pdf"));
+        withDocument.put("documentUrls", List.of(documentOf(ownerId)));
+        Map<String, Object> anotherDocument = Map.of("url", documentOf(ownerId), "type", "FEE_LETTER");
         Map<String, Object> pendingCampaign = post("/api/campaigns", withDocument, beneficiary(ownerId)).getBody();
         Object pending = pendingCampaign.get("id");
         @SuppressWarnings("unchecked")
@@ -61,8 +59,11 @@ class AccessRulesIT extends IntegrationTestBase {
                 c -> getList("/api/campaigns/beneficiary/" + ownerId, c), 401, 403, 200, 403, 200);
         expect(rules, "POST /api/campaigns/{id}/verify",
                 c -> post("/api/campaigns/" + active + "/verify?status=ACTIVE", null, c), 401, 403, 403, 403, 200);
-        expect(rules, "POST /api/campaigns/{id}/upload-document",
-                c -> uploadDocument(pending, c), 401, 403, 200, 403, 200);
+        expect(rules, "POST /api/campaigns/{id}/documents",
+                c -> post("/api/campaigns/" + pending + "/documents", anotherDocument, c), 401, 403, 200, 403, 200);
+        // Documents are no longer uploaded to this service; they go to the media service.
+        expect(rules, "POST /api/campaigns/{id}/upload-document (removed)",
+                c -> post("/api/campaigns/" + pending + "/upload-document", anotherDocument, c), 401, 404, 404, 404, 404);
         expect(rules, "GET  /api/campaigns/documents/{id}",
                 c -> get("/api/campaigns/documents/" + documentId, c), 401, 403, 200, 403, 200);
         expect(rules, "GET  /internal/campaigns/{id}",
@@ -106,19 +107,6 @@ class AccessRulesIT extends IntegrationTestBase {
         assertThat(refused.getBody()).containsEntry("title", "Unauthorized").containsEntry("status", 401);
         assertThat(get("/api/campaigns/pending", callers.get("donor")).getBody())
                 .containsEntry("title", "Forbidden").containsEntry("status", 403);
-    }
-
-    private ResponseEntity<Map<String, Object>> uploadDocument(Object campaignId, String token) {
-        MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
-        form.add("documentType", "FEE_LETTER");
-        form.add("file", new ByteArrayResource(new byte[] {1, 2, 3}) {
-            @Override
-            public String getFilename() {
-                return "letter.pdf";
-            }
-        });
-        return authorized(http.post().uri("/api/campaigns/" + campaignId + "/upload-document")
-                .contentType(MediaType.MULTIPART_FORM_DATA).body(form), token).retrieve().toEntity(JSON);
     }
 
     private interface Call {

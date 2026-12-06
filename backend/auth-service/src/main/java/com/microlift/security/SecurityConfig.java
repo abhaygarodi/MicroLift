@@ -39,7 +39,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, JWKS_PATH).permitAll()
 
                 .requestMatchers("/api/admin/**").hasRole(CurrentUser.ADMIN)
-                .requestMatchers("/api/auth/verify-user/**", "/api/auth/kyc-files/**").hasRole(CurrentUser.ADMIN)
+                .requestMatchers("/api/auth/verify-user/**").hasRole(CurrentUser.ADMIN)
 
                 .anyRequest().authenticated());
     }

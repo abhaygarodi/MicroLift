@@ -1,53 +1,65 @@
 package com.microlift.campaignservice.service;
 
 import com.microlift.campaignservice.dto.CampaignRequest;
+import com.microlift.campaignservice.dto.DocumentRequest;
 import com.microlift.campaignservice.entity.Campaign;
 import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.repository.CampaignRepository;
 import com.microlift.campaignservice.repository.DocumentRepository;
+import com.microlift.common.error.ConflictException;
 import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.files.MediaFiles;
 import com.microlift.common.money.Paise;
+import com.microlift.common.security.CurrentUser;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @Transactional(readOnly = true)
 public class CampaignServiceImpl implements CampaignService {
 
     private static final String VERIFICATION_DOCUMENT = "VERIFICATION_DOC";
+    private static final int MAX_DOCUMENTS = 20;
 
     private final CampaignRepository campaignRepository;
     private final DocumentRepository documentRepository;
-    private final StorageService storageService;
+    private final MediaFiles mediaFiles;
 
     public CampaignServiceImpl(CampaignRepository campaignRepository, DocumentRepository documentRepository,
-            StorageService storageService) {
+            MediaFiles mediaFiles) {
         this.campaignRepository = campaignRepository;
         this.documentRepository = documentRepository;
-        this.storageService = storageService;
+        this.mediaFiles = mediaFiles;
     }
 
     @Override
     @Transactional
-    public Campaign createCampaign(CampaignRequest request) {
+    public Campaign createCampaign(CurrentUser caller, CampaignRequest request) {
+        // Every file is checked with the media service before anything is written. What is
+        // kept is the address the media service gives the file, never what the client sent.
+        String imageUrl = pictureOrPlaceholder(caller, request);
+        List<String> documentUrls = new ArrayList<>();
+        if (request.getDocumentUrls() != null) {
+            for (String documentUrl : request.getDocumentUrls()) {
+                documentUrls.add(uploadedDocument(caller, request.getBeneficiaryId(), documentUrl));
+            }
+        }
         Campaign campaign = Campaign.builder()
                 .title(request.getTitle())
                 .description(request.getDescription())
                 .category(request.getCategory())
                 .goalAmountMinor(Paise.fromRupees(request.getGoalAmount()))
                 .location(request.getLocation())
-                .imageUrl(imageUrlOrPlaceholder(request))
+                .imageUrl(imageUrl)
                 .endDate(request.getEndDate())
                 .beneficiaryId(request.getBeneficiaryId())
                 .status(Campaign.Status.PENDING)
                 .build();
-        if (request.getDocumentUrls() != null) {
-            for (String documentUrl : request.getDocumentUrls()) {
-                campaign.getDocuments().add(document(campaign, documentUrl, VERIFICATION_DOCUMENT));
-            }
+        for (String documentUrl : documentUrls) {
+            campaign.getDocuments().add(document(campaign, documentUrl, VERIFICATION_DOCUMENT));
         }
         // Documents are saved with the campaign (cascade), so the returned campaign lists them.
         return campaignRepository.save(campaign);
@@ -55,10 +67,13 @@ public class CampaignServiceImpl implements CampaignService {
 
     @Override
     @Transactional
-    public Campaign uploadDocument(Long campaignId, String documentType, MultipartFile file) {
+    public Campaign attachDocument(CurrentUser caller, Long campaignId, DocumentRequest request) {
         Campaign campaign = getCampaignById(campaignId);
-        String documentUrl = storageService.store(file);
-        campaign.getDocuments().add(document(campaign, documentUrl, documentType));
+        if (campaign.getDocuments().size() >= MAX_DOCUMENTS) {
+            throw new ConflictException("This campaign already has " + MAX_DOCUMENTS + " documents.");
+        }
+        String documentUrl = uploadedDocument(caller, campaign.getBeneficiaryId(), request.url());
+        campaign.getDocuments().add(document(campaign, documentUrl, request.type().trim()));
         return campaignRepository.save(campaign);
     }
 
@@ -124,11 +139,22 @@ public class CampaignServiceImpl implements CampaignService {
                         "Status must be PENDING, ACTIVE, COMPLETED or REJECTED"));
     }
 
-    /** A campaign without its own picture gets a neutral stock image until one is uploaded. */
-    private static String imageUrlOrPlaceholder(CampaignRequest request) {
+    /** The address of a finished private document that the caller or the beneficiary uploaded. */
+    private String uploadedDocument(CurrentUser caller, Long beneficiaryId, String address) {
+        return mediaFiles.require(address, MediaFiles.CAMPAIGN_DOCUMENT, "The document", beneficiaryId, caller.id()).url();
+    }
+
+    /**
+     * The campaign's picture: a public image uploaded by the caller or the beneficiary. A
+     * campaign without its own picture gets a neutral stock image until one is uploaded.
+     * No other address is accepted, so a campaign page never loads a picture from a place
+     * somebody else controls.
+     */
+    private String pictureOrPlaceholder(CurrentUser caller, CampaignRequest request) {
         String imageUrl = request.getImageUrl();
         if (imageUrl != null && !imageUrl.isBlank()) {
-            return imageUrl;
+            return mediaFiles.require(imageUrl, MediaFiles.CAMPAIGN_IMAGE, "The campaign picture",
+                    request.getBeneficiaryId(), caller.id()).url();
         }
         String seed = request.getCategory().name().toLowerCase() + System.currentTimeMillis();
         return "https://picsum.photos/seed/" + seed + "/800/600";

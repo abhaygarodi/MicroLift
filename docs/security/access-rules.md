@@ -26,9 +26,8 @@ user the data belongs to), **Admin**.
 |---|---|---|---|---|
 | `POST /api/auth/register`, `POST /api/auth/login` | yes | yes | yes | yes |
 | `GET /api/auth/users/{id}` | no | name only | full profile | full profile |
-| `POST /api/auth/update-kyc`, `POST /api/auth/upload-kyc` | no | no | yes | yes |
+| `POST /api/auth/update-kyc` | no | no | yes | yes |
 | `POST /api/auth/verify-user/{id}` | no | no | no | yes |
-| `GET /api/auth/kyc-files/{name}` | no | no | no | yes |
 | `GET /api/admin/beneficiaries`, `DELETE /api/admin/users/{id}` | no | no | no | yes |
 | `GET /api/admin/administrators`, `POST /api/admin/administrators` | no | no | no | yes |
 
@@ -40,6 +39,12 @@ administrator this way. A wrong password and an unknown email
 get the same answer, and a KYC request for someone else's email gets the same refusal
 whether or not that email exists.
 
+A KYC document is accepted only if it is a finished private upload (`KYC_DOCUMENT`) made by
+the account's owner, or by the administrator acting for them; the auth service asks the
+media service, and keeps the address the media service gives the file. An account that has
+not submitted a document cannot be set to `VERIFIED` (`409`). The auth service stores no
+files; a document is opened through the media service (below), which records each time.
+
 ## Campaigns (campaign-service)
 
 | Endpoint | Anyone | User | Owner | Admin |
@@ -49,12 +54,15 @@ whether or not that email exists.
 | `GET /api/campaigns/{id}` when pending or rejected | not found | not found | yes | yes |
 | `POST /api/campaigns` | no | beneficiaries, for themselves | yes | yes |
 | `GET /api/campaigns/beneficiary/{id}` | no | no | yes | yes |
-| `POST /api/campaigns/{id}/upload-document`, `GET /api/campaigns/documents/{id}` | no | no | yes | yes |
+| `POST /api/campaigns/{id}/documents`, `GET /api/campaigns/documents/{id}` | no | no | yes | yes |
 | `GET /api/campaigns/pending` | no | no | no | yes |
 | `POST /api/campaigns/{id}/verify`, `DELETE /api/campaigns/{id}` | no | no | no | yes |
 
 Verification documents are listed only for the owner and administrators, never in the
-public view.
+public view. A campaign's picture must be a public image (`CAMPAIGN_IMAGE`) and its
+documents private files (`CAMPAIGN_DOCUMENT`) that the beneficiary, or the administrator
+acting for them, uploaded to the media service. Any other address is refused with `400`,
+so a campaign page never loads a picture from a place somebody else controls.
 
 ## Donations and payouts (donation-service)
 

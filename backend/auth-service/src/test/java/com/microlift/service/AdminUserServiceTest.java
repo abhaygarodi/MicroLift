@@ -59,6 +59,7 @@ class AdminUserServiceTest {
     void approvingKycMarksTheUserVerifiedAndIsRecorded() {
         User user = new User();
         user.setId(7L);
+        user.setKycDocumentUrl("https://api.microlift.example/api/media/documents/0b0e7a52-6f0c-4c53-9a4e-2f6f8f2f1a11");
         when(users.findById(7L)).thenReturn(Optional.of(user));
 
         service.reviewKyc(ADMIN, 7L, "verified");
@@ -66,6 +67,19 @@ class AdminUserServiceTest {
         assertThat(user.isVerified()).isTrue();
         assertThat(user.getKycStatus()).isEqualTo("VERIFIED");
         verify(audit).record(ADMIN, "USER_KYC_REVIEWED", "USER", 7L, "VERIFIED");
+    }
+
+    @Test
+    void anAccountThatSubmittedNoDocumentCannotBeVerified() {
+        User user = new User();
+        user.setId(7L);
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> service.reviewKyc(ADMIN, 7L, "VERIFIED")).isInstanceOf(ConflictException.class);
+
+        assertThat(user.isVerified()).isFalse();
+        assertThat(user.getKycStatus()).isNull();
+        verifyNoInteractions(audit);
     }
 
     @Test
@@ -148,15 +162,5 @@ class AdminUserServiceTest {
 
         verify(users, never()).save(any());
         verifyNoInteractions(audit, events, oneTimeTokens);
-    }
-
-    @Test
-    void aKycFileNameCannotClimbOutOfTheUploadFolder() {
-        assertThatThrownBy(() -> service.loadKycFile(ADMIN, "../pom.xml"))
-                .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> service.loadKycFile(ADMIN, "no-such-file.pdf"))
-                .isInstanceOf(ResourceNotFoundException.class);
-
-        verifyNoInteractions(audit);
     }
 }

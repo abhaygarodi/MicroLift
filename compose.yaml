@@ -149,8 +149,8 @@ services:
       WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:${WEB_PORT:-80}}
       MICROLIFT_BOOTSTRAP_ADMIN_EMAIL: ${MICROLIFT_BOOTSTRAP_ADMIN_EMAIL:-}
       MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD: ${MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD:-}
-    volumes:
-      - kyc-files:/app/uploads
+      # Asked about a KYC document before it is recorded for an account.
+      MEDIA_SERVICE_URL: http://media-service:8084
     healthcheck:
       <<: *service-healthcheck
       test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health/readiness | grep -q UP"]
@@ -171,6 +171,8 @@ services:
       SPRING_DATASOURCE_USERNAME: microlift_campaign
       SPRING_DATASOURCE_PASSWORD: ${CAMPAIGN_DB_PASSWORD:?set CAMPAIGN_DB_PASSWORD in .env}
       JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      # Asked about a picture or document before a campaign refers to it.
+      MEDIA_SERVICE_URL: http://media-service:8084
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USERNAME: microlift
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
@@ -288,5 +290,4 @@ services:
 volumes:
   mysql84-data:
   rabbitmq-data:
-  kyc-files:
   storage-data:

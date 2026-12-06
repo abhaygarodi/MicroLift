@@ -12,31 +12,25 @@ import com.microlift.mail.AccountMail;
 import com.microlift.repository.UserRepository;
 import com.microlift.security.OneTimeTokenService;
 import com.microlift.security.TokenDenylist;
-import java.net.MalformedURLException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What administrators do to accounts: review KYC, look at KYC documents, delete users and
- * invite other administrators.
+ * What administrators do to accounts: review KYC, delete users and invite other
+ * administrators. (KYC documents themselves are opened through the media service, which
+ * records each time one is.)
  * Every such action is written to the audit trail in the same transaction.
  */
 @Service
 @Transactional
 public class AdminUserService {
 
-    static final String UPLOAD_DIR = "uploads";
     static final Duration ADMIN_INVITE_LIFETIME = Duration.ofHours(24);
 
     private final UserRepository users;
@@ -95,6 +89,10 @@ public class AdminUserService {
     public void reviewKyc(CurrentUser admin, Long userId, String status) {
         KycStatus kycStatus = KycStatus.parse(status);
         User user = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        // Nobody is verified on trust: there has to be a document that was looked at.
+        if (kycStatus == KycStatus.VERIFIED && (user.getKycDocumentUrl() == null || user.getKycDocumentUrl().isBlank())) {
+            throw new ConflictException("This account has not submitted a KYC document, so it cannot be verified.");
+        }
         user.setKycStatus(kycStatus.name());
         user.setVerified(kycStatus == KycStatus.VERIFIED);
         audit.record(admin, "USER_KYC_REVIEWED", "USER", userId, kycStatus.name());
@@ -113,22 +111,5 @@ public class AdminUserService {
         // Refresh tokens go with the account (database cascade); cancel live access tokens too.
         denylist.revokeAllFor(userId);
         audit.record(admin, "USER_DELETED", "USER", userId, null);
-    }
-
-    /** Opens a stored KYC document. Looking at an identity document is itself recorded. */
-    public Resource loadKycFile(CurrentUser admin, String fileName) {
-        Path directory = Paths.get(UPLOAD_DIR).toAbsolutePath().normalize();
-        Path filePath = directory.resolve(fileName).normalize();
-        // A name that climbs out of the upload directory is treated as not found.
-        if (!filePath.startsWith(directory) || !Files.isRegularFile(filePath)) {
-            throw new ResourceNotFoundException("File not found");
-        }
-        try {
-            Resource file = new UrlResource(filePath.toUri());
-            audit.record(admin, "KYC_DOCUMENT_VIEWED", "KYC_FILE", filePath.getFileName(), null);
-            return file;
-        } catch (MalformedURLException e) {
-            throw new ResourceNotFoundException("File not found");
-        }
     }
 }

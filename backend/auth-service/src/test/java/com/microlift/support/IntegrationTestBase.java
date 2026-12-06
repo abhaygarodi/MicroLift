@@ -1,5 +1,7 @@
 package com.microlift.support;
 
+import com.microlift.common.files.MediaFiles;
+import com.microlift.common.files.MediaServiceStub;
 import com.microlift.entity.User;
 import com.microlift.repository.UserRepository;
 import com.microlift.security.JwtKeys;
@@ -23,7 +25,8 @@ import org.springframework.web.client.RestClient;
 /**
  * Starts the whole service on a random port against an empty MySQL 8.4 container, with a
  * token signing key generated for this test run. Every subclass shares one application and
- * one database, so tests must use their own data.
+ * one database, so tests must use their own data. The media service, which the auth
+ * service asks about KYC documents, is replaced by {@link MediaServiceStub}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(MySqlContainerConfig.class)
@@ -33,12 +36,15 @@ public abstract class IntegrationTestBase {
     };
     protected static final String PASSWORD = "Correct-horse-9";
 
+    protected static final MediaServiceStub MEDIA_SERVICE = MediaServiceStub.start();
+
     private static final String SIGNING_KEY = JwtKeys.generate().toBase64Pkcs8();
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
 
     @DynamicPropertySource
     static void signingKey(DynamicPropertyRegistry registry) {
         registry.add("microlift.security.jwt.private-key", () -> SIGNING_KEY);
+        registry.add("microlift.services.media.url", MEDIA_SERVICE::url);
     }
 
     @Value("${local.server.port}")
@@ -56,6 +62,11 @@ public abstract class IntegrationTestBase {
     protected RestClient http;
 
     @BeforeEach
+    void mediaServiceAnswers() {
+        MEDIA_SERVICE.reset();
+    }
+
+    @BeforeEach
     void client() {
         // Error statuses are returned, not thrown, so tests can assert on them.
         http = RestClient.builder().baseUrl("http://localhost:" + port)
@@ -70,6 +81,18 @@ public abstract class IntegrationTestBase {
         user.setFullName("Test " + role.name().charAt(0) + role.name().substring(1).toLowerCase());
         user.setPassword(passwordEncoder.encode(PASSWORD));
         user.setRole(role);
+        return users.save(user);
+    }
+
+    /** The address of a finished KYC document this user uploaded to the media service. */
+    protected static String kycDocumentOf(User user) {
+        return MEDIA_SERVICE.file(MediaFiles.KYC_DOCUMENT, user.getId());
+    }
+
+    /** Puts a KYC document on record for the user, as if they had submitted it. */
+    protected User withKycDocument(User user) {
+        user.setKycDocumentUrl(kycDocumentOf(user));
+        user.setKycStatus("PENDING");
         return users.save(user);
     }
 

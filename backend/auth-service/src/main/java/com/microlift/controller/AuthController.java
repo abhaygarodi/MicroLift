@@ -16,11 +16,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.core.io.Resource;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,7 +27,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -112,22 +107,17 @@ public class AuthController {
         accountService.changePassword(CurrentUser.from(jwt), request.currentPassword(), request.newPassword());
     }
 
-    @PostMapping(value = "/upload-kyc", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Upload a KYC document for your own account (administrators: any account)")
-    public void uploadKyc(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam("email") String email,
-            @RequestParam("file") MultipartFile file) {
-        authService.uploadKyc(CurrentUser.from(jwt), email, file);
-    }
-
     @PostMapping("/update-kyc")
-    @Operation(summary = "Record an uploaded KYC document for your own account (administrators: any account)")
+    @Operation(summary = "Submit a KYC document for your own account (administrators: any account)",
+            description = "kycUrl names a file uploaded to the media service as KYC_DOCUMENT by the account's owner."
+                    + " The account goes back to PENDING until an administrator has reviewed the document.")
     public void updateKyc(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody KycUpdateRequest request) {
         authService.updateKycUrl(CurrentUser.from(jwt), request.getEmail(), request.getKycUrl());
     }
 
     @PostMapping("/verify-user/{userId}")
-    @Operation(summary = "Set the KYC status of a user (administrators)")
+    @Operation(summary = "Set the KYC status of a user (administrators)",
+            description = "VERIFIED is refused with 409 for an account that has not submitted a document.")
     public void verifyUser(@AuthenticationPrincipal Jwt jwt, @PathVariable Long userId, @RequestParam String status) {
         adminUserService.reviewKyc(CurrentUser.from(jwt), userId, status);
     }
@@ -136,14 +126,5 @@ public class AuthController {
     @Operation(summary = "Read a user: the full profile for yourself or an administrator, otherwise the name only")
     public UserResponse getUser(@AuthenticationPrincipal Jwt jwt, @PathVariable Long userId) {
         return authService.getUser(CurrentUser.from(jwt), userId);
-    }
-
-    @GetMapping("/kyc-files/{fileName:.+}")
-    @Operation(summary = "Download a KYC document (administrators); each download is recorded")
-    public ResponseEntity<Resource> getKycFile(@AuthenticationPrincipal Jwt jwt, @PathVariable String fileName) {
-        Resource file = adminUserService.loadKycFile(CurrentUser.from(jwt), fileName);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + file.getFilename() + "\"")
-                .body(file);
     }
 }

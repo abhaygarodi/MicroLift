@@ -2,6 +2,7 @@ package com.microlift;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.microlift.common.files.MediaFiles;
 import com.microlift.entity.User;
 import com.microlift.support.IntegrationTestBase;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -109,7 +110,7 @@ class AuthApiIT extends IntegrationTestBase {
 
     @Test
     void anAdministratorCanVerifyABeneficiaryAndSeesThemListed() {
-        User beneficiary = user(User.Role.BENEFICIARY);
+        User beneficiary = withKycDocument(user(User.Role.BENEFICIARY));
         String adminToken = tokenFor(user(User.Role.ADMIN));
 
         assertThat(post("/api/auth/verify-user/" + beneficiary.getId() + "?status=NOT-A-STATUS", null, adminToken)
@@ -127,20 +128,76 @@ class AuthApiIT extends IntegrationTestBase {
     }
 
     @Test
-    void uploadingANewKycDocumentPutsTheUserBackToPending() {
+    void anAccountThatSubmittedNoDocumentCannotBeVerified() {
         User beneficiary = user(User.Role.BENEFICIARY);
         String adminToken = tokenFor(user(User.Role.ADMIN));
-        post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
 
+        ResponseEntity<Map<String, Object>> refused =
+                post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
+
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(get("/api/auth/users/" + beneficiary.getId(), adminToken).getBody()).containsEntry("verified", false);
+        // Rejecting needs no document.
+        assertThat(post("/api/auth/verify-user/" + beneficiary.getId() + "?status=REJECTED", null, adminToken)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void uploadingANewKycDocumentPutsTheUserBackToPending() {
+        User beneficiary = withKycDocument(user(User.Role.BENEFICIARY));
+        String adminToken = tokenFor(user(User.Role.ADMIN));
+        post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
+        String newDocument = kycDocumentOf(beneficiary);
+        String fileId = newDocument.substring(newDocument.lastIndexOf('/') + 1);
+        String token = tokenFor(beneficiary);
+
+        // The client names the file by whatever address it knows it under.
         ResponseEntity<Map<String, Object>> updated = post("/api/auth/update-kyc",
-                Map.of("email", beneficiary.getEmail(), "kycUrl", "http://localhost/files/new-id.pdf"),
-                tokenFor(beneficiary));
+                Map.of("email", beneficiary.getEmail(), "kycUrl", "http://localhost:8080/api/media/documents/" + fileId),
+                token);
 
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(get("/api/auth/users/" + beneficiary.getId(), adminToken).getBody())
                 .containsEntry("kycStatus", "PENDING")
                 .containsEntry("verified", false)
-                .containsEntry("kycDocumentUrl", "http://localhost/files/new-id.pdf");
+                .containsEntry("kycDocumentUrl", newDocument);
+        // The media service was asked with the beneficiary's own token.
+        assertThat(MEDIA_SERVICE.calls()).singleElement()
+                .satisfies(call -> assertThat(call.authorization()).isEqualTo("Bearer " + token));
+    }
+
+    @Test
+    void aKycDocumentMustBeTheAccountsOwnFinishedPrivateUpload() {
+        User beneficiary = user(User.Role.BENEFICIARY);
+        User someoneElse = user(User.Role.BENEFICIARY);
+        String token = tokenFor(beneficiary);
+
+        for (String refused : List.of(
+                "http://localhost/files/id.pdf",
+                "https://evil.example/tracker.png",
+                MEDIA_SERVICE.missingFile(),
+                kycDocumentOf(someoneElse),
+                MEDIA_SERVICE.file(MediaFiles.CAMPAIGN_IMAGE, beneficiary.getId()),
+                MEDIA_SERVICE.file(MediaFiles.CAMPAIGN_DOCUMENT, beneficiary.getId()),
+                MEDIA_SERVICE.unfinishedFile(MediaFiles.KYC_DOCUMENT, beneficiary.getId()))) {
+            assertThat(post("/api/auth/update-kyc", Map.of("email", beneficiary.getEmail(), "kycUrl", refused), token)
+                    .getStatusCode()).as(refused).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+
+        assertThat(users.findById(beneficiary.getId()).orElseThrow().getKycDocumentUrl()).isNull();
+    }
+
+    @Test
+    void whenTheMediaServiceIsDownNoDocumentIsRecorded() {
+        User beneficiary = user(User.Role.BENEFICIARY);
+        String document = kycDocumentOf(beneficiary);
+        MEDIA_SERVICE.unavailable(true);
+
+        ResponseEntity<Map<String, Object>> answer = post("/api/auth/update-kyc",
+                Map.of("email", beneficiary.getEmail(), "kycUrl", document), tokenFor(beneficiary));
+
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(users.findById(beneficiary.getId()).orElseThrow().getKycDocumentUrl()).isNull();
     }
 
     @Test

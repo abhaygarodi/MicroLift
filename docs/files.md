@@ -66,8 +66,22 @@ why it is short-lived, never stored, and why handing one out is what gets record
 
 `GET /internal/media/files/{fileId}` (not routed by the gateway) describes a file: owner,
 purpose, status, type and size. It is called with the token of the user who is acting, and
-answers only to the owner and administrators. It lets the auth and campaign services
-accept a document only if it is a finished private file that belongs to the user.
+answers only to the owner and administrators.
+
+The auth service asks it before recording a KYC document, and the campaign service before
+a campaign refers to a picture or a document. Both go through one shared class
+(`MediaFiles` in `microlift-common`), which applies the same rules everywhere:
+
+- The client names a file by any address that ends with its ID. That address is never
+  stored. What is stored is the address the media service itself gives the file.
+- The file must be finished (`READY`), of the purpose wanted, and uploaded by the user it
+  is for or by the administrator acting for them.
+- A file that does not exist and a file that belongs to somebody else get the same answer
+  (`400`, "was not found").
+- If the media service cannot be reached the request fails with `502` and nothing is
+  recorded.
+
+Neither service holds storage credentials or ever sees the bytes.
 
 ## Storage
 
@@ -95,9 +109,6 @@ missing signature, expired link) are proven against storage and not against a mo
 
 ## Not built yet
 
-- The auth service (KYC) and the campaign service (verification documents) still have
-  their own older upload endpoints. They move onto the private documents described here
-  in the next step.
 - Browsers sending files straight to storage need a CORS rule on the bucket. It comes with
   the new web app and the Terraform for the buckets.
 - Virus scanning of uploads.

@@ -13,8 +13,9 @@ RUN --mount=type=cache,target=/root/.m2 \
     && cp "$SERVICE"/target/"$SERVICE"-*.jar /workspace/app.jar
 
 FROM eclipse-temurin:21-jre-alpine
+# No service writes to its own disk: uploaded files live in object storage.
 RUN addgroup -S app && adduser -S -G app app \
-    && mkdir -p /app/uploads /app/microlift-uploads \
+    && mkdir -p /app \
     && chown -R app:app /app
 WORKDIR /app
 COPY --from=build --chown=app:app /workspace/app.jar app.jar

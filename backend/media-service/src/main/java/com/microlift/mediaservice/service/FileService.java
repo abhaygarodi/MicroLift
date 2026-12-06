@@ -194,7 +194,8 @@ public class FileService {
 
     /** What another MicroLift service may know about a file, asked with the token of its owner or an administrator. */
     public FileDescription describe(CurrentUser caller, String fileId) {
-        return FileDescription.of(visibleTo(caller, fileId));
+        StoredFile file = visibleTo(caller, fileId);
+        return FileDescription.of(file, addressOf(file));
     }
 
     /** Who was given a link to a private document, newest first. */
@@ -275,8 +276,12 @@ public class FileService {
     }
 
     private FileResponse response(StoredFile file) {
-        String path = file.getPurpose().isPublic() ? "/api/media/files/" : "/api/media/documents/";
         return new FileResponse(file.getId(), file.getPurpose().name(), file.getContentType(), file.getSizeBytes(),
-                apiBaseUrl + path + file.getId());
+                addressOf(file));
+    }
+
+    /** The address other records keep for a file: where it is shown, or where a link to it is asked for. */
+    private String addressOf(StoredFile file) {
+        return apiBaseUrl + (file.getPurpose().isPublic() ? "/api/media/files/" : "/api/media/documents/") + file.getId();
     }
 }

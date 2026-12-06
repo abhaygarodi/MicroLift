@@ -28,7 +28,9 @@ same open store as campaign images, and committed uploaded files to git.
   reads the stored size and the first bytes itself before the file can be used; what the
   browser claimed is not trusted.
 - Other services refer to a file by its address on the API and check it through an internal
-  endpoint with the acting user's token. They never hold storage credentials.
+  endpoint with the acting user's token. They never hold storage credentials. The auth
+  service (KYC documents) and the campaign service (pictures and documents) no longer
+  store or serve any file themselves, so no service writes to its own disk.
 - KMS encryption, the bucket policies and the CORS rule for browser uploads are part of the
   Terraform for the buckets (AWS phase).
 

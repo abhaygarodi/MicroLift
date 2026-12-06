@@ -13,6 +13,14 @@ All notable changes are recorded here. The format follows
   every link handed out is recorded (`GET /api/media/documents/{id}/access-log`).
 - An uploaded file is accepted by what it is, not by what it is called: the service reads
   the first bytes and the size from storage before the file becomes usable.
+- A KYC document, a campaign document and a campaign picture are accepted only if they are
+  finished uploads of the right kind made by the user they are for. Any other address,
+  somebody else's file included, is refused with `400`. Before this any text was stored as
+  the document's address, and a campaign could show a picture from any website.
+- An account that has not submitted a KYC document can no longer be marked as verified.
+- The auth and campaign services no longer store or serve files. `POST
+  /api/auth/upload-kyc`, `GET /api/auth/kyc-files/{name}` and `POST
+  /api/campaigns/{id}/upload-document` are removed.
 - Email verification: registration emails a single-use confirmation link;
   `POST /api/auth/verify-email` confirms the address and `emailVerified` is reported at
   sign-in.
@@ -70,6 +78,7 @@ All notable changes are recorded here. The format follows
   /api/media/uploads/{id}/complete`. See `docs/files.md`.
 - `GET /internal/media/files/{id}` on the media service (not routed by the gateway), for
   services that need to check a file before accepting it.
+- `POST /api/campaigns/{id}/documents` attaches an uploaded document to a campaign.
 - `storage` (RustFS) and `db-setup` in the local stack. `db-setup` creates any missing
   database and user at every start, so a new service no longer needs an empty MySQL volume.
 - A nightly reconciliation in the donation service. It compares every campaign's raised

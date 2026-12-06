@@ -2,6 +2,7 @@ package com.microlift.campaignservice.controller;
 
 import com.microlift.campaignservice.dto.CampaignRequest;
 import com.microlift.campaignservice.dto.CampaignResponse;
+import com.microlift.campaignservice.dto.DocumentRequest;
 import com.microlift.campaignservice.dto.DocumentResponse;
 import com.microlift.campaignservice.entity.Campaign;
 import com.microlift.campaignservice.entity.Document;
@@ -13,9 +14,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import java.util.List;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,7 +25,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/campaigns")
@@ -42,11 +40,14 @@ public class CampaignController {
     }
 
     @PostMapping
-    @Operation(summary = "Create a campaign for yourself; it starts as PENDING until an administrator approves it")
+    @Operation(summary = "Create a campaign for yourself; it starts as PENDING until an administrator approves it",
+            description = "imageUrl and documentUrls name files uploaded to the media service beforehand: a"
+                    + " CAMPAIGN_IMAGE and CAMPAIGN_DOCUMENTs. Any other address is refused.")
     public CampaignResponse createCampaign(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CampaignRequest request) {
         // The beneficiary in the request must be the caller: nobody can raise money in another's name.
-        CurrentUser.from(jwt).requireSelfOrAdmin(request.getBeneficiaryId());
-        return CampaignResponse.withDocuments(campaignService.createCampaign(request));
+        CurrentUser caller = CurrentUser.from(jwt);
+        caller.requireSelfOrAdmin(request.getBeneficiaryId());
+        return CampaignResponse.withDocuments(campaignService.createCampaign(caller, request));
     }
 
     @GetMapping("/active")
@@ -112,15 +113,14 @@ public class CampaignController {
         audit.record(CurrentUser.from(jwt), "CAMPAIGN_DELETED", "CAMPAIGN", id, null);
     }
 
-    @PostMapping(value = "/{id}/upload-document", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Attach a document to your own campaign")
-    public CampaignResponse uploadDocument(
-            @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id,
-            @RequestParam @NotBlank(message = "Document type is required") String documentType,
-            @RequestParam MultipartFile file) {
-        CurrentUser.from(jwt).requireSelfOrAdmin(campaignService.getCampaignById(id).getBeneficiaryId());
-        return CampaignResponse.withDocuments(campaignService.uploadDocument(id, documentType, file));
+    @PostMapping("/{id}/documents")
+    @Operation(summary = "Attach an uploaded document to your own campaign",
+            description = "The document is uploaded to the media service first, as CAMPAIGN_DOCUMENT.")
+    public CampaignResponse attachDocument(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+            @Valid @RequestBody DocumentRequest request) {
+        CurrentUser caller = CurrentUser.from(jwt);
+        caller.requireSelfOrAdmin(campaignService.getCampaignById(id).getBeneficiaryId());
+        return CampaignResponse.withDocuments(campaignService.attachDocument(caller, id, request));
     }
 
     @GetMapping("/documents/{documentId}")

@@ -4,14 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.microlift.common.error.ConflictException;
 import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.files.MediaFiles;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.dto.AuthResponse;
 import com.microlift.dto.LoginRequest;
@@ -44,6 +47,9 @@ import org.springframework.web.server.ResponseStatusException;
 class AuthServiceImplTest {
 
     private static final CurrentUser ADMIN = new CurrentUser(1, Set.of("ADMIN"), "VERIFIED");
+    private static final String FILE_ID = "0b0e7a52-6f0c-4c53-9a4e-2f6f8f2f1a11";
+    private static final String SENT_ADDRESS = "http://localhost:8080/api/media/documents/" + FILE_ID;
+    private static final String KEPT_ADDRESS = "https://api.microlift.example/api/media/documents/" + FILE_ID;
 
     @Mock
     private UserRepository repository;
@@ -66,6 +72,9 @@ class AuthServiceImplTest {
     @Mock
     private AccountService accounts;
 
+    @Mock
+    private MediaFiles mediaFiles;
+
     private AuthServiceImpl authService;
 
     @BeforeEach
@@ -76,7 +85,7 @@ class AuthServiceImplTest {
         lenient().when(refreshTokens.lifetimeSeconds()).thenReturn(1_209_600L);
         lenient().when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         authService = new AuthServiceImpl(repository, passwordEncoder, tokenService, refreshTokens, denylist,
-                loginAttempts, accounts);
+                loginAttempts, accounts, mediaFiles);
     }
 
     @Test
@@ -237,25 +246,59 @@ class AuthServiceImplTest {
         when(repository.findById(5L)).thenReturn(Optional.of(own));
         CurrentUser dana = new CurrentUser(5, Set.of("BENEFICIARY"), "VERIFIED");
 
-        assertThatThrownBy(() -> authService.updateKycUrl(dana, "someone-else@example.com", "http://x/y.pdf"))
+        assertThatThrownBy(() -> authService.updateKycUrl(dana, "someone-else@example.com", SENT_ADDRESS))
                 .isInstanceOf(AccessDeniedException.class);
         verify(repository, never()).save(any());
+        verifyNoInteractions(mediaFiles);
 
-        authService.updateKycUrl(dana, "Dana@Example.com", "http://x/y.pdf");
+        when(mediaFiles.require(eq(SENT_ADDRESS), eq(MediaFiles.KYC_DOCUMENT), anyString(), any(Long[].class)))
+                .thenReturn(document(5));
+        authService.updateKycUrl(dana, "Dana@Example.com", SENT_ADDRESS);
 
-        assertThat(own.getKycDocumentUrl()).isEqualTo("http://x/y.pdf");
+        // What is kept is the address the media service gives the file, not what the client sent.
+        assertThat(own.getKycDocumentUrl()).isEqualTo(KEPT_ADDRESS);
         assertThat(own.getKycStatus()).isEqualTo("PENDING");
         assertThat(own.isVerified()).isFalse();
+        // The file must have been uploaded by the account's owner (here also the caller).
+        verify(mediaFiles).require(SENT_ADDRESS, MediaFiles.KYC_DOCUMENT, "The KYC document", 5L, 5L);
     }
 
     @Test
     void anAdministratorCanRecordKycForAnyAccount() {
         User target = user(8L, "ben@example.com", User.Role.BENEFICIARY);
         when(repository.findByEmail("ben@example.com")).thenReturn(Optional.of(target));
+        when(mediaFiles.require(eq(SENT_ADDRESS), eq(MediaFiles.KYC_DOCUMENT), anyString(), any(Long[].class)))
+                .thenReturn(document(8));
 
-        authService.updateKycUrl(ADMIN, "ben@example.com", "http://x/id.pdf");
+        authService.updateKycUrl(ADMIN, "ben@example.com", SENT_ADDRESS);
 
-        assertThat(target.getKycDocumentUrl()).isEqualTo("http://x/id.pdf");
+        assertThat(target.getKycDocumentUrl()).isEqualTo(KEPT_ADDRESS);
+        // Uploaded by the account's owner, or by the administrator acting for them.
+        verify(mediaFiles).require(SENT_ADDRESS, MediaFiles.KYC_DOCUMENT, "The KYC document", 8L, 1L);
+    }
+
+    @Test
+    void aDocumentTheMediaServiceDoesNotVouchForIsNotRecorded() {
+        User own = user(5L, "dana@example.com", User.Role.BENEFICIARY);
+        own.setVerified(true);
+        own.setKycStatus("VERIFIED");
+        when(repository.findById(5L)).thenReturn(Optional.of(own));
+        when(mediaFiles.require(anyString(), anyString(), anyString(), any(Long[].class)))
+                .thenThrow(new IllegalArgumentException("The KYC document was not found. Upload it again."));
+
+        assertThatThrownBy(() -> authService.updateKycUrl(new CurrentUser(5, Set.of("BENEFICIARY"), "VERIFIED"),
+                "dana@example.com", "http://somewhere-else.example/id.pdf"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verify(repository, never()).save(any());
+        assertThat(own.getKycDocumentUrl()).isNull();
+        assertThat(own.getKycStatus()).isEqualTo("VERIFIED");
+        assertThat(own.isVerified()).isTrue();
+    }
+
+    private static MediaFiles.UploadedFile document(long ownerId) {
+        return new MediaFiles.UploadedFile(FILE_ID, ownerId, MediaFiles.KYC_DOCUMENT, "READY", "application/pdf", 1024,
+                KEPT_ADDRESS);
     }
 
     private static User user(Long id, String email, User.Role role) {
