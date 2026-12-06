@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- Identity and verification documents can now be kept privately: the media service stores
+  them in a separate bucket and opens them only through a link valid for five minutes,
+  given to the owner or an administrator. To anyone else the document does not exist, and
+  every link handed out is recorded (`GET /api/media/documents/{id}/access-log`).
+- An uploaded file is accepted by what it is, not by what it is called: the service reads
+  the first bytes and the size from storage before the file becomes usable.
 - Email verification: registration emails a single-use confirmation link;
   `POST /api/auth/verify-email` confirms the address and `emailVerified` is reported at
   sign-in.
@@ -57,6 +63,15 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- The media service keeps files in S3-compatible object storage (Amazon S3 in production,
+  RustFS in the local stack and in tests) and their records in its own database
+  (`microlift_media`). Uploads go straight from the browser to storage in three steps:
+  `POST /api/media/uploads`, `PUT` to the returned link, `POST
+  /api/media/uploads/{id}/complete`. See `docs/files.md`.
+- `GET /internal/media/files/{id}` on the media service (not routed by the gateway), for
+  services that need to check a file before accepting it.
+- `storage` (RustFS) and `db-setup` in the local stack. `db-setup` creates any missing
+  database and user at every start, so a new service no longer needs an empty MySQL volume.
 - A nightly reconciliation in the donation service. It compares every campaign's raised
   total with the ledger, looks for events that were never sent and for payouts that exceed
   a campaign's money, and checks each donation of the last 48 hours against the payment
@@ -138,6 +153,10 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- `GET /api/media/files/{id}` answers with a redirect to the file instead of the bytes, and
+  serves public files only. `POST /api/media/upload` takes an optional `purpose`.
+- Files uploaded to the media service before this change are not carried over (they were
+  local test data in a Docker volume).
 - Approving a payout no longer marks it as paid with an invented reference. It becomes
   `APPROVED`, and `PROCESSED` only when the bank reference is recorded.
 - `POST /api/payouts/request` (current web app) needs a `campaignId`; the admin screen now

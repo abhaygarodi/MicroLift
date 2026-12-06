@@ -284,13 +284,15 @@ shows every service as `healthy` when the stack is ready.
   They are caught locally; nothing is sent to a real address.
 - **Message broker (RabbitMQ) screen**: http://localhost:15672, user `microlift`, password
   from `RABBITMQ_PASSWORD` in `.env`.
+- **File storage** (S3 protocol, RustFS): http://localhost:9000. Browsers are sent there by
+  signed links; there is nothing to open by hand.
 
 Payments run against a stand-in provider by default (`PAYMENT_GATEWAY=fake`): the whole
 donation flow works and no money moves. To use Razorpay's test or live keys see
 [docs/payments.md](docs/payments.md).
 
-If port 80, 8080 or 3306 is already in use, set `WEB_PORT`, `GATEWAY_PORT` or
-`MYSQL_HOST_PORT` in `.env` (and make `CORS_ALLOWED_ORIGINS` match the web address).
+If port 80, 8080, 3306 or 9000 is already in use, set `WEB_PORT`, `GATEWAY_PORT`,
+`MYSQL_HOST_PORT` or `STORAGE_PORT` in `.env` (and make `CORS_ALLOWED_ORIGINS` match the web address).
 
 ### First administrator
 Administrator accounts cannot be created through the registration page. Set
@@ -300,8 +302,8 @@ values. An existing account is never changed.
 
 ### Working on the backend
 All commands run from `backend/` and need only Java 21 (Maven comes from the wrapper).
-Docker must be running for the integration tests, which start MySQL 8.4 and RabbitMQ in
-containers.
+Docker must be running for the integration tests, which start MySQL 8.4, RabbitMQ and
+RustFS (file storage) in containers.
 
 | Command | What it does |
 |---|---|
@@ -318,6 +320,7 @@ On Windows use `mvnw.cmd` in place of `./mvnw`.
 - API specifications are in [docs/api](docs/api/).
 - Who may call each endpoint is in [docs/security/access-rules.md](docs/security/access-rules.md).
 - How a donation becomes money held for a campaign is in [docs/payments.md](docs/payments.md).
+- How files are uploaded, stored and opened is in [docs/files.md](docs/files.md).
 - To prove the running stack works as a whole, run the live checks in
   [tests/smoke](tests/smoke/): `python tests/smoke/live_check.py`.
 
@@ -616,7 +619,8 @@ docker-compose down -v
 
 ### Docker Services
 - **MySQL**: Port 3306
-- **Redis**, **RabbitMQ** (screen on port 15672), **Mailpit** (port 8025)
+- **Redis**, **RabbitMQ** (screen on port 15672), **Mailpit** (port 8025), **RustFS** file
+  storage (port 9000)
 - **API Gateway**: Port 8080
 - **Auth Service**: Port 8081
 - **Campaign Service**: Port 8082

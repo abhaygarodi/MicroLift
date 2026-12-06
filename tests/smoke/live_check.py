@@ -161,6 +161,68 @@ check("file upload through the gateway", status == 200 and bool(image_url), "HTT
 status, _ = call("GET", GATEWAY + "/api/media/files/" + image_url.rsplit("/", 1)[-1]) if image_url else (0, "")
 check("uploaded file can be fetched", status == 200, "HTTP %s" % status)
 
+# ---- files: direct upload to storage, and private documents behind short-lived links ----
+pdf = b"%PDF-1.4\n" + b"live check document\n" * 20 + b"%%EOF\n"
+status, body = call("POST", GATEWAY + "/api/media/uploads",
+                    {"purpose": "KYC_DOCUMENT", "contentType": "application/pdf", "sizeBytes": len(pdf)},
+                    token=ben.get("token"))
+ticket = json.loads(body) if status == 201 else {}
+document_id = ticket.get("fileId", "")
+check("an upload is announced and answered with a link straight to storage",
+      status == 201 and ticket.get("method") == "PUT" and "/api/" not in ticket.get("uploadUrl", "/api/"),
+      "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/media/uploads/%s/complete" % document_id, token=ben.get("token"))
+check("an upload cannot be completed before the file has been sent", status == 409, "HTTP %s" % status)
+
+status, _ = call("PUT", ticket.get("uploadUrl", GATEWAY), raw=pdf, headers={"Content-Type": "image/png"})
+check("storage refuses a file of another type than was announced", status == 403, "HTTP %s" % status)
+
+status, _ = call("PUT", ticket.get("uploadUrl", GATEWAY), raw=pdf + b"more", headers=ticket.get("headers"))
+check("storage refuses a file of another size than was announced", status == 403, "HTTP %s" % status)
+
+status, _ = call("PUT", ticket.get("uploadUrl", GATEWAY), raw=pdf, headers=ticket.get("headers"))
+check("the file is sent straight to storage with the link", status == 200, "HTTP %s" % status)
+
+status, body = call("POST", GATEWAY + "/api/media/uploads/%s/complete" % document_id, token=ben.get("token"))
+document = json.loads(body) if status == 200 else {}
+check("the upload is completed and the document has a private address",
+      status == 200 and document.get("url", "").endswith("/api/media/documents/" + document_id), "HTTP %s" % status)
+
+status, _ = call("GET", GATEWAY + "/api/media/files/" + document_id)
+check("a private document cannot be fetched like a public file", status == 404, "HTTP %s" % status)
+
+status, _ = call("GET", GATEWAY + "/api/media/documents/" + document_id)
+check("a private document needs a login", status == 401, "HTTP %s" % status)
+
+status, _ = call("GET", GATEWAY + "/api/media/documents/" + document_id, token=donor.get("token"))
+check("to another user a private document does not exist", status == 404, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/media/documents/" + document_id, token=ben.get("token"))
+link = json.loads(body).get("url", "") if status == 200 else ""
+check("the owner gets a short-lived link to the document", status == 200 and "X-Amz-Signature" in link,
+      "HTTP %s" % status)
+
+status, body = call("GET", link or GATEWAY)
+check("the link opens the document", status == 200 and body.startswith("%PDF"), "HTTP %s" % status)
+
+status, _ = call("GET", link.split("?")[0] if link else GATEWAY)
+check("the same address without the signature is refused by storage", status == 403, "HTTP %s" % status)
+
+status, _ = call("GET", GATEWAY + "/api/media/documents/" + document_id, token=admin.get("token"))
+check("an administrator gets a link to the document", status == 200, "HTTP %s" % status)
+
+status, body = call("GET", GATEWAY + "/api/media/documents/%s/access-log" % document_id, token=admin.get("token"))
+viewers = [entry.get("actorId") for entry in json.loads(body)] if status == 200 else []
+check("every link handed out is on record, newest first",
+      status == 200 and viewers == [admin.get("id"), ben.get("id")], "HTTP %s, %d entries" % (status, len(viewers)))
+
+status, _ = call("GET", GATEWAY + "/api/media/documents/%s/access-log" % document_id, token=ben.get("token"))
+check("only administrators read who opened a document", status == 403, "HTTP %s" % status)
+
+status, _ = call("GET", GATEWAY + "/internal/media/files/" + document_id, token=admin.get("token"))
+check("the gateway does not route the media service's internal endpoint", status == 404, "HTTP %s" % status)
+
 status, body = call("POST", GATEWAY + "/api/campaigns",
                     {"title": "Smoke campaign " + stamp, "description": "Created by the live check.",
                      "category": "EDUCATION", "goalAmount": 1000, "location": "Pune", "imageUrl": image_url,

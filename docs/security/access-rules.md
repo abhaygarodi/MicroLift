@@ -87,13 +87,19 @@ switched on under a production profile.
 
 ## Media (media-service)
 
-| Endpoint | Anyone | User |
-|---|---|---|
-| `GET /api/media/files/{name}` | yes | yes |
-| `POST /api/media/upload` | no | yes |
+| Endpoint | Anyone | User | Owner of the file | Administrator |
+|---|---|---|---|---|
+| `GET /api/media/files/{id}` (public files only) | yes | yes | yes | yes |
+| `POST /api/media/uploads`, `POST /api/media/upload` | no | yes | yes | yes |
+| `POST /api/media/uploads/{id}/complete` | no | no (404) | yes | no (404) |
+| `GET /api/media/documents/{id}` (private documents) | no | no (404) | yes | yes |
+| `GET /api/media/documents/{id}/access-log` | no | no | no | yes |
 
-File names are random and unguessable, but anyone holding a link can open the file. Identity
-documents still use this store and move to a private one in the files phase (ADR 0006).
+Public files (campaign pictures) can be opened by anyone. Private documents (identity and
+verification documents) are in a separate bucket and are opened only through a link that
+is valid for five minutes, given to the owner or an administrator; to anyone else the
+document does not exist. Every link handed out is recorded. A private document asked for
+at `/api/media/files/{id}` does not exist either. See [files](../files.md).
 
 ## Never reachable from outside
 

@@ -1,9 +1,101 @@
 {
   "components": {
     "schemas": {
+      "AccessLogEntry": {
+        "properties": {
+          "accessedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "actorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "actorRoles": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DocumentLink": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "FileResponse": {
         "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Upload": {
+        "properties": {
+          "contentType": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "CAMPAIGN_IMAGE",
+              "KYC_DOCUMENT",
+              "CAMPAIGN_DOCUMENT"
+            ],
+            "type": "string"
+          },
+          "sizeBytes": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contentType",
+          "purpose",
+          "sizeBytes"
+        ],
+        "type": "object"
+      },
+      "UploadTicket": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fileId": {
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "method": {
+            "type": "string"
+          },
+          "uploadUrl": {
             "type": "string"
           }
         },
@@ -25,13 +117,14 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/media/files/{filename}": {
+    "/api/media/documents/{fileId}": {
       "get": {
-        "operationId": "getFile",
+        "description": "Every link handed out is recorded. To anyone else the document does not exist.",
+        "operationId": "document",
         "parameters": [
           {
             "in": "path",
-            "name": "filename",
+            "name": "fileId",
             "required": true,
             "schema": {
               "type": "string"
@@ -43,15 +136,72 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "format": "binary",
-                  "type": "string"
+                  "$ref": "#/components/schemas/DocumentLink"
                 }
               }
             },
             "description": "OK"
           }
         },
-        "summary": "Download an uploaded file",
+        "summary": "Get a short-lived link to a private document (its owner and administrators)",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/media/documents/{fileId}/access-log": {
+      "get": {
+        "operationId": "accessLog",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccessLogEntry"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Who was given a link to a private document (administrators)",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/media/files/{fileId}": {
+      "get": {
+        "operationId": "publicFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Show a public file (redirects to where it is stored)",
         "tags": [
           "Media"
         ]
@@ -59,7 +209,24 @@
     },
     "/api/media/upload": {
       "post": {
+        "deprecated": true,
         "operationId": "uploadFile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "default": "CAMPAIGN_IMAGE",
+              "enum": [
+                "CAMPAIGN_IMAGE",
+                "KYC_DOCUMENT",
+                "CAMPAIGN_DOCUMENT"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -90,7 +257,71 @@
             "description": "OK"
           }
         },
-        "summary": "Upload an image or PDF and receive its address",
+        "summary": "Upload a file in one request (current web app; use POST /api/media/uploads)",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/media/uploads": {
+      "post": {
+        "description": "Send the file itself with the returned method and headers to uploadUrl, then call complete.",
+        "operationId": "announce",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Upload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTicket"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "Announce a file and get the link to send it to",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/media/uploads/{fileId}/complete": {
+      "post": {
+        "description": "The stored file is checked against what was announced. 409 if nothing was uploaded yet, 400 if the size or the kind of file differs (the upload is then discarded).",
+        "operationId": "complete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Finish your upload",
         "tags": [
           "Media"
         ]
@@ -109,7 +340,7 @@
   ],
   "tags": [
     {
-      "description": "Upload and download of images and documents",
+      "description": "Uploaded files: public campaign images and private documents",
       "name": "Media"
     }
   ]
