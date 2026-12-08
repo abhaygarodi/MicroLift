@@ -113,7 +113,7 @@ The web app (`web/`) sends files to storage itself, so storage must accept cross
 `PUT` requests from the site's address, and from no other.
 
 - Locally the `storage` container allows `STORAGE_CORS_ALLOWED_ORIGINS` (default
-  `http://localhost:3001`, the new web app) through `RUSTFS_CORS_ALLOWED_ORIGINS`.
+  `http://localhost:<WEB_PORT>`, the web app) through `RUSTFS_CORS_ALLOWED_ORIGINS`.
 - On Amazon S3 the same rule is a CORS configuration on both buckets: allowed origin the
   site's address, methods `PUT` and `GET`, header `Content-Type`. It is written with the
   Terraform for the buckets.

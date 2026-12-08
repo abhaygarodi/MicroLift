@@ -71,7 +71,10 @@ public class SecurityConfig {
         return decoder;
     }
 
-    /** Only the web app's own address may call the API from a browser. */
+    /**
+     * Web addresses allowed to call the API from a page in a browser. None by default: the web
+     * app calls the gateway from its own server, so no browser needs to.
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${microlift.gateway.cors.allowed-origins}") List<String> allowedOrigins) {

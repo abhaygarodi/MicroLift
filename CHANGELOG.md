@@ -205,6 +205,11 @@ All notable changes are recorded here. The format follows
 - Integration tests that start each service against an empty MySQL 8.4 in a container and
   prove the migrations, constraints and repositories.
 
+### Removed
+- The old React/Vite app (`frontend/`) and its compose service, with its browser-side
+  EmailJS emails and its `VITE_*` settings. The web app in `web/` has every screen it had;
+  its four Playwright specs are replaced by `tests/e2e`.
+
 ### Fixed
 - A file picker in the web app lost its purpose from its accessible name once a file was
   chosen (a screen reader heard only "photo.png"); it now says "Choose a picture: photo.png".
@@ -221,11 +226,13 @@ All notable changes are recorded here. The format follows
 - Signing in, registering, signing out and changing a password now load the next page in
   full, so no form value typed in one session is kept in pages Next preserves in the
   background.
-- Links in confirmation and password-reset emails point at the new web app
-  (`WEB_BASE_URL`, default `http://localhost:3001`).
-- Access tokens last 15 minutes in local use too. The old web app (`frontend/`), which cannot
-  renew a token, signs out when it ends. The new app now has every screen the old one had;
-  the old one is removed next.
+- Links in confirmation, password-reset and invitation emails point at the web app
+  (`WEB_BASE_URL`, default `http://localhost:<WEB_PORT>`).
+- The web app is served on `WEB_PORT` (default 3000), the port the old app used;
+  `WEB_V2_PORT` is gone. Storage accepts uploads from that address by default.
+- The gateway allows no browser origin by default (`CORS_ALLOWED_ORIGINS` is empty): browsers
+  talk to the web app, which calls the gateway from its server.
+- Access tokens last 15 minutes in local use too.
 - The web app no longer sends donation emails from the browser (EmailJS); the server sends
   the receipt and the beneficiary's notice once the money is taken.
 - `GET /api/media/files/{id}` answers with a redirect to the file instead of the bytes, and

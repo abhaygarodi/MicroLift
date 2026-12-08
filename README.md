@@ -80,8 +80,7 @@ which calls the gateway on the user's behalf.
 ```mermaid
 graph TB
     Browser[Browser]
-    Web[Web app - Next.js :3001]
-    Legacy[Old React app :3000 - until replaced]
+    Web[Web app - Next.js :3000]
     Gateway[API Gateway :8080]
     Auth[Auth Service :8081]
     Campaign[Campaign Service :8082]
@@ -94,8 +93,6 @@ graph TB
     Razorpay[Razorpay]
 
     Browser -->|same origin, session cookies| Web
-    Browser -.->|old app only| Legacy
-    Legacy -.-> Gateway
     Web -->|Bearer token| Gateway
     Gateway --> Auth
     Gateway --> Campaign
@@ -151,9 +148,6 @@ graph TB
 | **React Hook Form + Zod** | Forms and validation |
 | **Jest + Testing Library** | Unit tests |
 | **ESLint + Prettier** | Code rules and formatting |
-
-The old React/Vite app in `frontend/` is still in the stack; the new app has all of its
-screens, and it is removed next.
 
 ### DevOps & Tools
 - **Docker** & **Docker Compose**: local stack; non-root images with health checks
@@ -293,8 +287,7 @@ The first build downloads dependencies and takes several minutes. `docker compos
 shows every service as `healthy` when the stack is ready.
 
 #### 4️⃣ Open the application
-- **Web app**: http://localhost:3001 (`WEB_V2_PORT`)
-- **Old web app** (to be removed): http://localhost (`WEB_PORT`)
+- **Web app**: http://localhost:3000 (`WEB_PORT`)
 - **API gateway**: http://localhost:8080
 - **API documentation (Swagger UI)**: http://localhost:8080/swagger-ui.html
 - **Emails the app sends** (confirmation and password-reset links): http://localhost:8025.
@@ -308,8 +301,8 @@ Payments run against a stand-in provider by default (`PAYMENT_GATEWAY=fake`): th
 donation flow works and no money moves. To use Razorpay's test or live keys see
 [docs/payments.md](docs/payments.md).
 
-If port 80, 3001, 8080, 3306 or 9000 is already in use, set `WEB_PORT`, `WEB_V2_PORT`, `GATEWAY_PORT`,
-`MYSQL_HOST_PORT` or `STORAGE_PORT` in `.env` (and make `CORS_ALLOWED_ORIGINS` match the web address).
+If port 3000, 8080, 3306 or 9000 is already in use, set `WEB_PORT`, `GATEWAY_PORT`,
+`MYSQL_HOST_PORT` or `STORAGE_PORT` in `.env`.
 
 ### First administrator
 Administrator accounts cannot be created through the registration page. Set
@@ -343,10 +336,11 @@ On Windows use `mvnw.cmd` in place of `./mvnw`.
 
 ### Working on the web app
 ```bash
+docker compose stop web   # the development server takes the stack's web address
 cd web
 npm ci
-npm run dev        # http://localhost:3000, calls the gateway at http://localhost:8080
-npm run verify     # type check, ESLint, Prettier and Jest
+npm run dev               # http://localhost:3000, calls the gateway at http://localhost:8080
+npm run verify            # type check, ESLint, Prettier and Jest
 ```
 Needs Node.js 24. See [web/README.md](web/README.md).
 
@@ -364,16 +358,6 @@ npm test
 Paying journeys need `PAYMENT_GATEWAY=fake`; with Razorpay they are skipped and the report
 says why. Never run it against production: it creates accounts and data. See
 [tests/e2e/README.md](tests/e2e/README.md).
-
-### Old frontend in development mode
-```bash
-cd frontend
-cp .env.example .env
-npm ci
-npm run dev
-```
-The dev server runs on http://localhost:5173, so set
-`CORS_ALLOWED_ORIGINS=http://localhost:5173` in the root `.env`.
 
 ---
 
@@ -497,10 +481,10 @@ microlift/
 │   ├── campaign-service/         # Campaigns and documents (:8082)
 │   ├── donation-service/         # Donations, payments, payouts (:8083)
 │   └── media-service/            # File uploads and private documents (:8084)
-├── web/                          # New web app (Next.js, TypeScript)
-├── frontend/                     # Old React app, removed once web/ covers every screen
+├── web/                          # Web app (Next.js, TypeScript)
 ├── deploy/docker/                # Files used by the local stack
 ├── docs/                         # ADRs, API specifications, security and payment notes
+├── tests/e2e/                    # Browser journeys (Playwright)
 ├── tests/smoke/                  # Live checks against the running stack
 ├── compose.yaml                  # Local stack
 └── .env.example                  # Every setting, explained
@@ -510,57 +494,48 @@ microlift/
 
 ## 🔄 Workflows
 
-### 1. User Registration & KYC Workflow
+### 1. Registration and email confirmation
 
 ```mermaid
 sequenceDiagram
-    participant U as User
-    participant F as Frontend
-    participant G as API Gateway
+    participant U as Person
+    participant W as Web app
     participant A as Auth Service
-    participant E as EmailJS
-    
-    U->>F: Fill Registration Form
-    F->>G: POST /auth/register
-    G->>A: Forward Request
-    A->>A: Hash Password
-    A->>A: Create User (KYC: PENDING)
-    A-->>G: User Created
-    G-->>F: Success Response
-    F->>E: Send Welcome Email
-    E-->>U: Welcome Email Received
+    participant M as Mail (Mailpit locally)
+
+    U->>W: Register as donor or beneficiary
+    W->>A: POST /auth/register (through the gateway)
+    A->>A: Hash the password, create the account
+    A->>M: "Confirm your email address" with a one-time link
+    A-->>W: Account and tokens
+    W-->>U: Signed in (tokens kept in httpOnly cookies)
+    U->>W: Opens the link, presses "Confirm my email"
+    W->>A: POST /auth/verify-email
+    A-->>W: Email confirmed
 ```
 
-### 2. Campaign Creation & Approval Workflow
+### 2. Campaign creation and approval
 
 ```mermaid
 sequenceDiagram
     participant B as Beneficiary
-    participant F as Frontend
+    participant W as Web app
+    participant MS as Media Service
+    participant S as Storage
     participant C as Campaign Service
-    participant M as Media Service
-    participant A as Admin
-    participant E as EmailJS
-    
-    B->>F: Create Campaign + Upload Files
-    F->>M: Upload Thumbnail & Documents
-    M-->>F: File URLs
-    F->>C: POST /campaigns (with URLs)
-    C->>C: Save Campaign (Status: PENDING)
-    C-->>F: Campaign Created
-    
-    A->>F: View Pending Campaigns
-    F->>C: GET /admin/campaigns?status=PENDING
-    C-->>F: Pending Campaigns List
-    
-    A->>F: Click "View Beneficiary"
-    F->>F: Show KYC Modal (Campaign + Beneficiary)
-    A->>F: Click "Approve Campaign"
-    F->>C: PUT /admin/campaigns/{id}/verify?status=ACTIVE
-    C->>C: Update Status to ACTIVE
-    C-->>F: Success
-    F->>E: Send Campaign Approved Email
-    E-->>B: Email Notification
+    participant A as Administrator
+
+    B->>W: Fill in the campaign, choose a picture and documents
+    W->>MS: POST /media/uploads (one per file)
+    MS-->>W: Signed upload link
+    W->>S: PUT the file
+    W->>MS: POST /media/uploads/{id}/complete (type and size checked)
+    W->>C: POST /campaigns with the file addresses
+    C->>MS: Are these finished uploads of this beneficiary?
+    C->>C: Save the campaign as PENDING
+    A->>W: Open the verification queue (/admin)
+    W->>C: PUT /campaigns/{id}/verify?status=ACTIVE
+    C-->>W: The campaign is live
 ```
 
 ### 3. Donation Workflow
@@ -591,19 +566,16 @@ sequenceDiagram
     CS->>CS: raised = raised + amount, once per donation
 ```
 
-### 4. Admin KYC Verification Workflow
+### 4. Identity check (KYC)
 
 ```mermaid
 flowchart TD
-    A[Beneficiary Uploads KYC] --> B[Status: PENDING]
-    B --> C[Admin Opens Modal]
-    C --> D{Admin Decision}
-    D -->|Verify| E[Status: VERIFIED]
-    D -->|Reject| F[Status: REJECTED]
-    E --> G[Send Verification Email]
-    F --> H[User Notified]
-    E --> I[User Can Create Campaigns]
-    F --> J[User Cannot Create Campaigns]
+    A[Beneficiary sends an ID document] --> B[Stored in the private bucket; status PENDING]
+    B --> C[Administrator opens it through a 5-minute link; the view is recorded]
+    C --> D{Decision}
+    D -->|Accept identity| E[VERIFIED]
+    D -->|Not accepted| F[REJECTED: the beneficiary can send a new document]
+    E --> G[Their campaigns can be approved]
 ```
 
 ---
@@ -687,7 +659,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 - Spring Boot Team for excellent microservices framework
 - React Team for powerful UI library
-- EmailJS for easy email integration
 - All contributors and supporters
 
 ---

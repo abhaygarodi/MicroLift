@@ -21,7 +21,7 @@ function fromDotEnv(name: string): string | undefined {
 
 export const settings = {
   /** The web app under test. */
-  baseUrl: process.env.E2E_BASE_URL ?? `http://localhost:${fromDotEnv("WEB_V2_PORT") ?? "3001"}`,
+  baseUrl: process.env.E2E_BASE_URL ?? `http://localhost:${fromDotEnv("WEB_PORT") ?? "3000"}`,
   /** Mailpit, which catches the emails the stack sends (confirmation, reset and invitation links). */
   mailUrl: process.env.E2E_MAIL_URL ?? "http://localhost:8025",
 };

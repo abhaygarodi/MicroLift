@@ -23,7 +23,7 @@ for line in open(ENV_PATH, encoding="utf-8"):
         env[k] = v
 
 GATEWAY = "http://localhost:" + (env.get("GATEWAY_PORT") or "8080")
-WEB = "http://localhost:" + (env.get("WEB_PORT") or "80")
+WEB = "http://localhost:" + (env.get("WEB_PORT") or "3000")
 
 
 def call(method, url, body=None, token=None, raw=None, headers=None):
@@ -86,7 +86,7 @@ for name in probes:
     check("gateway reaches " + name + "-service", name in ready, "HTTP %s" % ready.get(name, "no answer"))
 
 status, body = call("GET", WEB + "/")
-check("web app serves the page", status == 200 and "<div id=\"root\"" in body, "HTTP %s" % status)
+check("web app serves the page", status == 200 and "<title>MicroLift" in body, "HTTP %s" % status)
 
 status, body = call("GET", GATEWAY + "/api/campaigns/active")
 check("campaign list is returned", status == 200 and body.strip().startswith("["), "HTTP %s" % status)
@@ -541,7 +541,7 @@ check("a new account starts with an unconfirmed email address",
 text = mail_text(mail_email, "Confirm your email address")
 token = link_token(text)
 check("a confirmation email arrives with a link to the web app",
-      bool(token) and env.get("WEB_BASE_URL", "http://localhost:" + env.get("WEB_PORT", "80")) + "/verify-email?token=" in text,
+      bool(token) and env.get("WEB_BASE_URL", "http://localhost:" + env.get("WEB_PORT", "3000")) + "/verify-email?token=" in text,
       "token found" if token else "no email")
 
 status, body = call("POST", GATEWAY + "/api/auth/verify-email", {"token": token})

@@ -8,8 +8,6 @@ payouts with two approvals, manage users, and follow reconciliation and the audi
 Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, React Hook Form
 and Zod.
 
-It replaces the old React app in `../frontend`, which is removed next.
-
 ## How it talks to the API
 
 The browser never calls the API gateway and never holds a token.
@@ -59,13 +57,15 @@ locally only.
 ## Run it
 
 With the whole stack (from the repository root): `docker compose up --build -d`, then open
-http://localhost:3001 (`WEB_V2_PORT`).
+http://localhost:3000 (`WEB_PORT`).
 
-For work on the pages, against a stack that is already running:
+For work on the pages, against a stack that is already running, stop the stack's copy of the
+app first so the development server takes its address (email links and uploads expect it):
 
 ```bash
+docker compose stop web   # from the repository root
 npm ci
-npm run dev        # http://localhost:3000, API_URL defaults to http://localhost:8080
+npm run dev               # http://localhost:3000, API_URL defaults to http://localhost:8080
 ```
 
 Use Node.js 24.

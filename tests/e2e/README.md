@@ -32,7 +32,7 @@ login are read from the repository's `.env`. They are never printed or written t
 
 | Variable                                | Default                                   | What it is                                   |
 | --------------------------------------- | ----------------------------------------- | -------------------------------------------- |
-| `E2E_BASE_URL`                          | `http://localhost:${WEB_V2_PORT}` (3001)  | The web app under test                       |
+| `E2E_BASE_URL`                          | `http://localhost:${WEB_PORT}` (3000)     | The web app under test                       |
 | `E2E_MAIL_URL`                          | `http://localhost:8025`                   | Mailpit, where the stack's emails are caught |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | `MICROLIFT_BOOTSTRAP_ADMIN_*` from `.env` | An administrator that can invite others      |
 | `E2E_ENV_FILE`                          | `../../.env`                              | Another `.env` to read the defaults from     |
