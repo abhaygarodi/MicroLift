@@ -13,3 +13,4 @@ Records are never rewritten; a later record supersedes an earlier one.
 | [0006](0006-files-and-kyc-documents.md) | Storage of media and identity documents | Accepted |
 | [0007](0007-service-discovery-and-messaging.md) | Kubernetes discovery, RabbitMQ for events | Accepted |
 | [0008](0008-delivery-pipeline-and-gitops.md) | Jenkins pipeline, Argo CD and a separate GitOps repository | Accepted |
+| [0009](0009-web-app-sessions-and-api-access.md) | Web app sessions in cookies, API calls through the web server | Accepted |

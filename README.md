@@ -74,45 +74,54 @@
 
 ## 🏗️ Architecture
 
-MicroLift follows **Microservices Architecture** with Spring Cloud for service orchestration.
+Version 2 keeps four services behind one gateway. The browser talks only to the web app,
+which calls the gateway on the user's behalf.
 
 ```mermaid
 graph TB
-    Client[React Frontend :5173]
+    Browser[Browser]
+    Web[Web app - Next.js :3001]
+    Legacy[Old React app :3000 - until replaced]
     Gateway[API Gateway :8080]
-    Eureka[Discovery Server :8761]
     Auth[Auth Service :8081]
     Campaign[Campaign Service :8082]
     Donation[Donation Service :8083]
     Media[Media Service :8084]
-    
-    AuthDB[(Auth DB)]
-    CampaignDB[(Campaign DB)]
-    DonationDB[(Donation DB)]
-    
-    Client -->|HTTP Requests| Gateway
-    Gateway -->|Routes| Auth
-    Gateway -->|Routes| Campaign
-    Gateway -->|Routes| Donation
-    Gateway -->|Routes| Media
-    
-    Auth -.->|Register| Eureka
-    Campaign -.->|Register| Eureka
-    Donation -.->|Register| Eureka
-    Media -.->|Register| Eureka
-    Gateway -.->|Discover| Eureka
-    
-    Auth -->|CRUD| AuthDB
-    Campaign -->|CRUD| CampaignDB
-    Donation -->|CRUD| DonationDB
+    Redis[(Redis)]
+    Rabbit[(RabbitMQ)]
+    MySQL[(MySQL 8.4 - one schema per service)]
+    Storage[(S3 / RustFS)]
+    Razorpay[Razorpay]
+
+    Browser -->|same origin, session cookies| Web
+    Browser -.->|old app only| Legacy
+    Legacy -.-> Gateway
+    Web -->|Bearer token| Gateway
+    Gateway --> Auth
+    Gateway --> Campaign
+    Gateway --> Donation
+    Gateway --> Media
+    Gateway -->|rate limits, cancelled tokens| Redis
+    Donation -->|donation events| Rabbit
+    Rabbit --> Campaign
+    Rabbit --> Auth
+    Auth --> MySQL
+    Campaign --> MySQL
+    Donation --> MySQL
+    Media --> MySQL
+    Media --> Storage
+    Donation --> Razorpay
 ```
 
 ### Architecture Highlights
-- **API Gateway**: Single entry point, handles routing and CORS
-- **Service Discovery**: Eureka server for dynamic service registration
-- **Database Per Service**: Each microservice has its own MySQL database
-- **Decoupled Services**: Independent deployment and scaling
-- **REST APIs**: JSON-based communication between services
+- **Web app as backend-for-frontend**: tokens stay in `httpOnly` cookies on the web server's
+  side; see [ADR 0009](docs/adr/0009-web-app-sessions-and-api-access.md).
+- **API Gateway**: checks tokens, rate-limits by client address and routes to each service.
+- **Every service checks the token again** and enforces roles and ownership itself.
+- **Database per service**: one MySQL schema and user each, changed only by Flyway migrations.
+- **Events over RabbitMQ** with a transactional outbox, so a captured donation updates the
+  campaign total exactly once.
+- Decisions are recorded in [docs/adr](docs/adr/).
 
 ---
 
@@ -121,29 +130,36 @@ graph TB
 ### Backend
 | Technology | Purpose |
 |-----------|---------|
-| **Spring Boot 3.0** | Microservices framework |
-| **Spring Cloud Gateway** | API routing and filtering |
-| **Spring Cloud Netflix Eureka** | Service discovery |
-| **Spring Data JPA** | Database ORM |
-| **Spring Security + JWT** | Authentication & authorization |
-| **MySQL 8.0** | Relational database |
-| **Lombok** | Boilerplate code reduction |
-| **EmailJS** | Email notifications |
+| **Spring Boot 4.1, Java 21** | Microservices |
+| **Spring Cloud Gateway** | API routing, token checks, rate limits |
+| **Spring Security (OAuth2 resource server)** | RS256 JWT checks in every service |
+| **Spring Data JPA + Flyway** | Database access and versioned migrations |
+| **MySQL 8.4** | One schema per service |
+| **Redis** | Rate limits, sign-in lockouts, cancelled tokens |
+| **RabbitMQ** | Domain events (outbox) |
+| **S3-compatible storage** | Campaign pictures and private documents |
+| **Razorpay** | Payments (test mode until launch) |
+| **springdoc OpenAPI** | API specifications and Swagger UI |
+| **JUnit 5, Mockito, Testcontainers** | Unit and integration tests |
 
-### Frontend
+### Web app (`web/`)
 | Technology | Purpose |
 |-----------|---------|
-| **React 18** | UI library |
-| **Vite** | Build tool and dev server |
-| **React Router v6** | Client-side routing |
-| **Axios** | HTTP client |
-| **React Bootstrap** | UI components |
-| **Context API** | State management |
+| **Next.js 16 (App Router), React 19** | Pages, server rendering, session routes |
+| **TypeScript** | Strict types; API types generated from OpenAPI |
+| **Tailwind CSS 4** | Styling with the design's colour and type tokens |
+| **React Hook Form + Zod** | Forms and validation |
+| **Jest + Testing Library** | Unit tests |
+| **ESLint + Prettier** | Code rules and formatting |
+
+The old React/Vite app in `frontend/` is kept until the new one has the beneficiary and
+administrator screens.
 
 ### DevOps & Tools
-- **Docker** & **Docker Compose**: Containerization
-- **PowerShell Scripts**: Service management
-- **Git**: Version control
+- **Docker** & **Docker Compose**: local stack; non-root images with health checks
+- **Checkstyle**, **ESLint**: code rules
+- Planned (see the roadmap in `CHANGELOG.md` and `docs/adr`): Jenkins, SonarQube, Trivy,
+  Nexus, ECR, EKS with Helm and Argo CD, Terraform, Prometheus, Grafana, Loki, Jaeger
 
 ---
 
@@ -250,7 +266,7 @@ Flyway migrations in `backend/donation-service/src/main/resources/db/migration`.
 - **Docker Desktop** (runs the database, the services and the web app)
 - **Git**
 
-For working on the code directly you also need **Java 21** and **Node.js 20+**.
+For working on the code directly you also need **Java 21** and **Node.js 24**.
 Maven is not required: use the wrapper, `./mvnw verify` (or `mvnw.cmd verify` on Windows)
 from `backend/`.
 
@@ -277,7 +293,8 @@ The first build downloads dependencies and takes several minutes. `docker compos
 shows every service as `healthy` when the stack is ready.
 
 #### 4️⃣ Open the application
-- **Web app**: http://localhost
+- **Web app**: http://localhost:3001 (`WEB_V2_PORT`)
+- **Old web app** (beneficiary and admin screens until they move): http://localhost (`WEB_PORT`)
 - **API gateway**: http://localhost:8080
 - **API documentation (Swagger UI)**: http://localhost:8080/swagger-ui.html
 - **Emails the app sends** (confirmation and password-reset links): http://localhost:8025.
@@ -291,7 +308,7 @@ Payments run against a stand-in provider by default (`PAYMENT_GATEWAY=fake`): th
 donation flow works and no money moves. To use Razorpay's test or live keys see
 [docs/payments.md](docs/payments.md).
 
-If port 80, 8080, 3306 or 9000 is already in use, set `WEB_PORT`, `GATEWAY_PORT`,
+If port 80, 3001, 8080, 3306 or 9000 is already in use, set `WEB_PORT`, `WEB_V2_PORT`, `GATEWAY_PORT`,
 `MYSQL_HOST_PORT` or `STORAGE_PORT` in `.env` (and make `CORS_ALLOWED_ORIGINS` match the web address).
 
 ### First administrator
@@ -324,7 +341,16 @@ On Windows use `mvnw.cmd` in place of `./mvnw`.
 - To prove the running stack works as a whole, run the live checks in
   [tests/smoke](tests/smoke/): `python tests/smoke/live_check.py`.
 
-### Frontend in development mode
+### Working on the web app
+```bash
+cd web
+npm ci
+npm run dev        # http://localhost:3000, calls the gateway at http://localhost:8080
+npm run verify     # type check, ESLint, Prettier and Jest
+```
+Needs Node.js 24. See [web/README.md](web/README.md).
+
+### Old frontend in development mode
 ```bash
 cd frontend
 cp .env.example .env
@@ -448,50 +474,21 @@ Content-Type: application/json
 ## 📁 Project Structure
 
 ```
-MicroLift/
-├── backend/
-│   ├── discovery-server/         # Eureka Server (:8761)
+microlift/
+├── backend/                      # Maven multi-module build (Java 21)
+│   ├── microlift-common/         # Shared: error format, security, outbox, test bases
 │   ├── api-gateway/              # Spring Cloud Gateway (:8080)
-│   ├── auth-service/             # Authentication & Users (:8081)
-│   │   └── src/main/java/com/microlift/
-│   │       ├── controller/       # REST Controllers
-│   │       ├── service/          # Business Logic
-│   │       ├── repository/       # JPA Repositories
-│   │       ├── entity/           # JPA Entities
-│   │       ├── dto/              # Data Transfer Objects
-│   │       └── securityconfig/   # JWT & Security
-│   ├── campaign-service/         # Campaigns & Documents (:8082)
-│   ├── donation-service/         # Donations & Payouts (:8083)
-│   └── media-service/            # File Upload/Storage (:8084)
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/           # Reusable UI Components
-│   │   │   ├── CampaignCard.jsx
-│   │   │   ├── DonationModal.jsx
-│   │   │   ├── Navbar.jsx
-│   │   │   └── Footer.jsx
-│   │   ├── pages/                # Route Components
-│   │   │   ├── Home.jsx
-│   │   │   ├── CampaignList.jsx
-│   │   │   ├── CampaignDetail.jsx
-│   │   │   ├── CreateCampaign.jsx
-│   │   │   ├── AdminDashboard.jsx
-│   │   │   ├── BeneficiaryDashboard.jsx
-│   │   │   └── DonorDashboard.jsx
-│   │   ├── context/              # React Context
-│   │   │   └── AuthContext.jsx   # Global Auth State
-│   │   ├── services/             # API Services
-│   │   │   ├── api.js            # Axios Configuration
-│   │   │   └── emailService.js   # EmailJS Integration
-│   │   └── App.jsx               # Main App Component
-│   ├── public/                   # Static Assets
-│   └── package.json
-│
-├── docker-compose.yml            # Multi-container Orchestration
-├── start_services_visible.ps1   # Start All Services
-├── stop_services.ps1             # Stop All Services
-└── README.md                     # This File
+│   ├── auth-service/             # Accounts, tokens, KYC status (:8081)
+│   ├── campaign-service/         # Campaigns and documents (:8082)
+│   ├── donation-service/         # Donations, payments, payouts (:8083)
+│   └── media-service/            # File uploads and private documents (:8084)
+├── web/                          # New web app (Next.js, TypeScript)
+├── frontend/                     # Old React app, removed once web/ covers every screen
+├── deploy/docker/                # Files used by the local stack
+├── docs/                         # ADRs, API specifications, security and payment notes
+├── tests/smoke/                  # Live checks against the running stack
+├── compose.yaml                  # Local stack
+└── .env.example                  # Every setting, explained
 ```
 
 ---
