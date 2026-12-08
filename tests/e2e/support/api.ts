@@ -116,9 +116,10 @@ export async function liveCampaign(admin: APIRequestContext, who: string) {
 }
 
 /**
- * Which provider the stack pays through. The stand-in's checkout answers 200; with Razorpay it
- * answers 410. A service that is still starting (5xx) is waited for; any other answer stops the
- * run, so a half-started stack is never mistaken for one that can take test payments.
+ * Which provider the stack pays through. The stand-in's checkout does not know the made-up
+ * order and says "Order not found" (404); with Razorpay the endpoint answers 410. A service that
+ * is still starting (5xx) is waited for; any other answer stops the run, so a half-started stack
+ * is never mistaken for one that can take test payments.
  */
 export async function paymentGateway(client: APIRequestContext): Promise<"FAKE" | "RAZORPAY"> {
   const deadline = Date.now() + 90_000;
@@ -128,7 +129,7 @@ export async function paymentGateway(client: APIRequestContext): Promise<"FAKE" 
       data: { orderId: "order_probe" },
       headers: ORIGIN,
     });
-    if (probe.status() === 200) return "FAKE";
+    if (probe.status() === 404 && (await probe.text()).includes("Order not found")) return "FAKE";
     if (probe.status() === 410) return "RAZORPAY";
     if (probe.status() < 500 || Date.now() > deadline) {
       throw new Error(
