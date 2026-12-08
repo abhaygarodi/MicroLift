@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
-# One Dockerfile for every backend service. Build with:
-#   docker build --build-arg SERVICE=auth-service -t microlift/auth-service backend/
+# One Dockerfile for every backend service. Build with the service and the port it listens on
+# (as in deploy/helm/services/<service>.yaml):
+#   docker build --build-arg SERVICE=auth-service --build-arg PORT=8081 -t microlift/auth-service backend/
 
 FROM maven:3.9-eclipse-temurin-21 AS build
 ARG SERVICE
@@ -13,12 +14,24 @@ RUN --mount=type=cache,target=/root/.m2 \
     && cp "$SERVICE"/target/"$SERVICE"-*.jar /workspace/app.jar
 
 FROM eclipse-temurin:21-jre-alpine
-# No service writes to its own disk: uploaded files live in object storage.
-RUN addgroup -S app && adduser -S -G app app \
-    && mkdir -p /app \
-    && chown -R app:app /app
+ARG PORT
+# No service writes to its own disk: uploaded files live in object storage. The jar belongs to
+# root and can only be read, so the running service cannot change its own code. The user is
+# given by number, so Kubernetes can check that it is not root (runAsNonRoot). Security fixes
+# released since the base image was published are installed here; the pipeline's image scan
+# fails on any that are still missing.
+RUN test -n "$PORT" \
+    && apk upgrade --no-cache \
+    && addgroup -S -g 10001 app \
+    && adduser -S -D -H -u 10001 -G app app
 WORKDIR /app
-COPY --from=build --chown=app:app /workspace/app.jar app.jar
-USER app
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+COPY --from=build --chmod=0444 /workspace/app.jar app.jar
+USER 10001:10001
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError" \
+    MICROLIFT_DEFAULT_PORT=${PORT}
+EXPOSE ${PORT}
+# For Docker and Compose; Kubernetes uses the chart's probes instead. The port follows the
+# same settings as the service (PORT, then SERVER_PORT, then its own default).
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=6 \
+    CMD wget -qO- "http://127.0.0.1:${PORT:-${SERVER_PORT:-$MICROLIFT_DEFAULT_PORT}}/actuator/health/readiness" | grep -q UP || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]

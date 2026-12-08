@@ -4,9 +4,19 @@
 
 name: microlift
 
+# The backend services. As in Kubernetes (deploy/helm), the file system is read-only except
+# /tmp, the process has no Linux capabilities and cannot gain privileges. The health check is
+# the image's own (backend/Dockerfile); only its timing is set here.
 x-service-defaults: &service-defaults
   restart: unless-stopped
-  healthcheck: &service-healthcheck
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  healthcheck:
     interval: 10s
     timeout: 5s
     retries: 18
@@ -122,6 +132,7 @@ services:
       context: ./backend
       args:
         SERVICE: auth-service
+        PORT: "8081"
     depends_on:
       db-setup:
         condition: service_completed_successfully
@@ -154,9 +165,6 @@ services:
       MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD: ${MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD:-}
       # Asked about a KYC document before it is recorded for an account.
       MEDIA_SERVICE_URL: http://media-service:8084
-    healthcheck:
-      <<: *service-healthcheck
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health/readiness | grep -q UP"]
 
   campaign-service:
     <<: *service-defaults
@@ -164,6 +172,7 @@ services:
       context: ./backend
       args:
         SERVICE: campaign-service
+        PORT: "8082"
     depends_on:
       db-setup:
         condition: service_completed_successfully
@@ -180,9 +189,6 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USERNAME: microlift
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
-    healthcheck:
-      <<: *service-healthcheck
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health/readiness | grep -q UP"]
 
   donation-service:
     <<: *service-defaults
@@ -190,6 +196,7 @@ services:
       context: ./backend
       args:
         SERVICE: donation-service
+        PORT: "8083"
     depends_on:
       db-setup:
         condition: service_completed_successfully
@@ -209,9 +216,6 @@ services:
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
-    healthcheck:
-      <<: *service-healthcheck
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/readiness | grep -q UP"]
 
   media-service:
     <<: *service-defaults
@@ -219,6 +223,7 @@ services:
       context: ./backend
       args:
         SERVICE: media-service
+        PORT: "8084"
     depends_on:
       db-setup:
         condition: service_completed_successfully
@@ -237,9 +242,6 @@ services:
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY in .env}
       STORAGE_PATH_STYLE: "true"
       STORAGE_CREATE_BUCKETS: "true"
-    healthcheck:
-      <<: *service-healthcheck
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health/readiness | grep -q UP"]
 
   api-gateway:
     <<: *service-defaults
@@ -247,6 +249,7 @@ services:
       context: ./backend
       args:
         SERVICE: api-gateway
+        PORT: "8080"
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
     depends_on:
@@ -277,9 +280,6 @@ services:
       RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-40}
       RATE_LIMIT_LOGIN_PER_SECOND: ${RATE_LIMIT_LOGIN_PER_SECOND:-1}
       RATE_LIMIT_LOGIN_BURST: ${RATE_LIMIT_LOGIN_BURST:-10}
-    healthcheck:
-      <<: *service-healthcheck
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q UP"]
 
   # The web app (Next.js). The browser talks only to it; it calls the gateway on the
   # browser's behalf and keeps the session in httpOnly cookies. See web/README.md.
@@ -287,6 +287,15 @@ services:
     restart: unless-stopped
     build:
       context: ./web
+    # As in Kubernetes: read-only except /tmp and Next.js's cache, no capabilities.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=10001,gid=10001
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "${WEB_PORT:-3000}:3000"
     depends_on:
