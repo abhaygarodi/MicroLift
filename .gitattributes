@@ -11,3 +11,4 @@ mvnw text eol=lf
 *.ico binary
 *.pdf binary
 *.jar binary
+.gitleaksignore text eol=lf
