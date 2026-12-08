@@ -1,0 +1,113 @@
+# MicroLift web app
+
+The website of MicroLift: browse causes, donate through Razorpay, register, sign in, confirm an
+email address and reset a password. Built with Next.js 16 (App Router), React 19, TypeScript,
+Tailwind CSS 4, React Hook Form and Zod.
+
+It replaces the old React app in `../frontend`, which stays until the beneficiary and
+administrator screens are rebuilt here.
+
+## How it talks to the API
+
+The browser never calls the API gateway and never holds a token.
+
+```
+browser ──same origin──▶ web (Next.js server) ──Bearer token──▶ api-gateway ──▶ services
+         cookies:                 adds the token from the cookie,
+         ml_at, ml_rt, ml_user    forwards the browser's address
+```
+
+- **Sessions.** `POST /api/session` signs in, `DELETE /api/session` signs out,
+  `POST /api/session/register` creates an account. The access token, refresh token and a
+  short profile are kept in `httpOnly`, `Secure`, `SameSite=Lax` cookies; answers never
+  contain a token.
+- **Renewal.** When the access cookie has run out, `src/proxy.ts` renews it with the refresh
+  token before the page or API call runs, so users stay signed in for the life of the refresh
+  token (14 days by default).
+- **API calls.** `/api/<area>/...` (`src/app/api/[...path]/route.ts`) forwards to the gateway
+  for the areas `auth`, `admin`, `campaigns`, `donations`, `payouts`, `media` and
+  `reconciliation`. Sign-in, registration, renewal, sign-out and webhooks are not forwarded:
+  they go through the session routes or straight to the gateway.
+- **Cross-site requests.** Writes (`POST`, `PUT`, `PATCH`, `DELETE`) from another origin are
+  refused with `403`, on top of `SameSite=Lax` cookies.
+- **Types.** Request and response types come from the OpenAPI specifications in
+  `../docs/api`. After an API change run `npm run api:types` and commit the result in
+  `src/lib/api/generated`.
+
+The design decision is recorded in [ADR 0009](../docs/adr/0009-web-app-sessions-and-api-access.md).
+
+## Settings
+
+All read when the server starts; nothing is baked into the build, so one image runs in every
+environment. None of them reaches the browser.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `API_URL` | `http://localhost:8080` | The API gateway as this server reaches it (`http://api-gateway:8080` in compose) |
+| `COOKIE_SECURE` | on in production builds | `false` only for a plain-http address other than `localhost` |
+| `TRUSTED_PROXY_HOPS` | `1` | Proxies of ours in front of this site that add `X-Forwarded-For` |
+| `PORT`, `HOSTNAME` | `3000`, `0.0.0.0` in the image | Where the server listens |
+
+`TRUSTED_PROXY_HOPS` decides which address the gateway's rate limits count. Behind one load
+balancer keep `1`, and let the site be reached only through it. On a developer's machine
+nothing is in front, so a caller can choose the address it is counted under; that is accepted
+locally only.
+
+## Run it
+
+With the whole stack (from the repository root): `docker compose up --build -d`, then open
+http://localhost:3001 (`WEB_V2_PORT`).
+
+For work on the pages, against a stack that is already running:
+
+```bash
+npm ci
+npm run dev        # http://localhost:3000, API_URL defaults to http://localhost:8080
+```
+
+Use Node.js 24.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server with hot reload |
+| `npm run build` / `npm start` | Production build (`.next/standalone`) and server |
+| `npm run verify` | Type check, ESLint, Prettier check and Jest, as the pipeline runs them |
+| `npm test` | Jest unit tests |
+| `npm run api:types` | Regenerate API types from `../docs/api/*.json` |
+| `npm run format` | Format the code with Prettier |
+
+## Layout
+
+```
+src/
+  app/(site)/      public pages, campaign pages, donation panel, dashboard, legal pages
+  app/(auth)/      sign in, register, forgot/reset password, confirm email
+  app/api/         session routes and the forwarding route to the gateway
+  proxy.ts         renews expired sessions, sends signed-out users to /login
+  components/      shared interface pieces (buttons, cards, form fields, header, footer)
+  lib/             money, validation, dates, navigation helpers (unit tested)
+  lib/server/      server-only code: settings, session cookies, API clients
+  lib/api/         generated API types and the browser client
+```
+
+## Rules kept in this code
+
+- Money is handled in paise (`amountMinor`) as integers, never as floating point. Rupee
+  text is converted by `rupeesToPaise`; amounts are shown with `formatPaise` (en-IN).
+- Dates are shown in Asia/Kolkata time.
+- Every form field has a label, its error is linked with `aria-describedby`, and invalid
+  fields are marked with `aria-invalid`.
+- Nothing is kept in `localStorage` or `sessionStorage`.
+
+## Known gaps
+
+- The Content Security Policy restricts framing, plug-ins and `<base>` only. Restricting
+  scripts needs per-request nonces, which comes with the security review.
+- `npm audit` reports moderate findings in development-only packages used by Jest's coverage
+  tooling (`glob`, `minimatch`). `npm audit --omit=dev` is clean.
+- Beneficiary screens (identity documents, new campaign, payouts) and administrator screens
+  are not built yet; the old app covers them for now.
+- The terms, privacy and refund pages are drafts with `[BRACKETED]` places for the
+  operator's legal details.

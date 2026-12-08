@@ -7,6 +7,13 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- The new web app keeps the session in `httpOnly`, `Secure`, `SameSite=Lax` cookies and
+  calls the API from its own server. Browser JavaScript never sees a token, and nothing is
+  stored in `localStorage`. Writes from another origin are refused with `403`.
+- The gateway counts rate limits by the browser's address, which the web app passes on in
+  `X-Forwarded-For` (`TRUSTED_PROXY_HOPS=1`), instead of by the web server's address.
+- The web app sends `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a
+  referrer policy, a permissions policy and HSTS with every answer.
 - Identity and verification documents can now be kept privately: the media service stores
   them in a separate bucket and opens them only through a link valid for five minutes,
   given to the owner or an administrator. To anyone else the document does not exist, and
@@ -71,6 +78,16 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- New web app in `web/` (Next.js 16, React 19, TypeScript, Tailwind CSS 4, React Hook Form,
+  Zod), in the new teal design: home page, causes list with category filters, campaign page
+  with Razorpay checkout, registration as donor or beneficiary, sign-in, email
+  confirmation, forgot and reset password, a dashboard of the user's donations and
+  campaigns, and draft terms, privacy and refund pages. Sessions renew without the user
+  noticing. See `web/README.md` and ADR 0009.
+- API types for the web app are generated from the OpenAPI specifications in `docs/api`.
+- `web` service in `compose.yaml` on port 3001 (`WEB_V2_PORT`), with a container health
+  check at `/healthz`; the image runs as a non-root user.
+- Jest unit tests for money, validation, dates, navigation and forwarding rules (61 tests).
 - The media service keeps files in S3-compatible object storage (Amazon S3 in production,
   RustFS in the local stack and in tests) and their records in its own database
   (`microlift_media`). Uploads go straight from the browser to storage in three steps:
@@ -166,6 +183,11 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- Links in confirmation and password-reset emails point at the new web app
+  (`WEB_BASE_URL`, default `http://localhost:3001`).
+- Access tokens last 15 minutes in local use too. The old web app (`frontend/`), which cannot
+  renew a token, signs out when it ends; it stays until the new app has the beneficiary and
+  administrator screens.
 - The web app no longer sends donation emails from the browser (EmailJS); the server sends
   the receipt and the beneficiary's notice once the money is taken.
 - `GET /api/media/files/{id}` answers with a redirect to the file instead of the bytes, and

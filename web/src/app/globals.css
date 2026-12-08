@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/*
+ * MicroLift design tokens, taken from the shared design (teal on a light grey page,
+ * navy for dark surfaces, Inter for text and Space Grotesk for headings).
+ * Use the token names (bg-brand, text-ink, border-line ...) instead of raw colours.
+ */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+}
+
+@theme {
+  --color-brand: #0f766e;
+  --color-brand-dark: #115e59;
+  --color-brand-soft: #e6f4f1;
+  --color-brand-bright: #14b8a6;
+
+  --color-ink: #0b1b2b;
+  --color-ink-2: #1e3347;
+  --color-body: #374151;
+  --color-muted: #4b5563;
+  --color-faint: #6b7280;
+  --color-subtle: #94a3b8;
+  --color-on-dark: #cbd5e1;
+
+  --color-page: #f6f7f9;
+  --color-line: #e5e7eb;
+  --color-line-soft: #f1f5f9;
+  --color-control: #d1d5db;
+  --color-placeholder: #e2e8f0;
+
+  --color-ok: #15803d;
+  --color-ok-soft: #dcfce7;
+  --color-ok-ink: #166534;
+  --color-warn: #f59e0b;
+  --color-warn-soft: #fef3c7;
+  --color-warn-ink: #92400e;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fdecec;
+  --color-danger-line: #fca5a5;
+  --color-info-soft: #e0ecff;
+  --color-info-ink: #1e40af;
+
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+
+  --shadow-panel: 0 20px 40px -24px rgb(11 27 43 / 0.25);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-page font-sans text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  a {
+    @apply text-brand hover:text-brand-dark;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand-bright);
+    outline-offset: 2px;
+  }
+}
