@@ -1,9 +1,8 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { loadFreshPage } from "@/lib/full-page-load";
 
 export function SignOutButton({ className = "" }: { className?: string }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   async function signOut() {
@@ -11,8 +10,7 @@ export function SignOutButton({ className = "" }: { className?: string }) {
     try {
       await fetch("/api/session", { method: "DELETE" });
     } finally {
-      router.push("/");
-      router.refresh();
+      loadFreshPage("/");
     }
   }
 

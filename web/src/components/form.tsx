@@ -2,21 +2,23 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 const CONTROL =
-  "h-12 w-full rounded-control border border-control bg-white px-3.5 text-[15px] text-ink " +
-  "placeholder:text-faint aria-[invalid=true]:border-danger";
+  "w-full rounded-control border border-control bg-white px-3.5 text-[15px] text-ink " +
+  "placeholder:text-faint aria-[invalid=true]:border-danger disabled:bg-page";
 
-type FieldProps = {
+type Shell = {
   id: string;
   label: string;
   error?: string;
   hint?: ReactNode;
   aside?: ReactNode;
-} & ComponentPropsWithoutRef<"input">;
+};
 
-export function TextField({ id, label, error, hint, aside, className = "", ...input }: FieldProps) {
-  const errorId = `${id}-error`;
-  const hintId = `${id}-hint`;
-  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ") || undefined;
+function describedBy(id: string, error?: string, hint?: ReactNode): string | undefined {
+  return [error ? `${id}-error` : null, hint && !error ? `${id}-hint` : null].filter(Boolean).join(" ") || undefined;
+}
+
+/** Label above, hint or error below, for any one control. */
+function Field({ id, label, error, hint, aside, children }: Shell & { children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
@@ -25,24 +27,87 @@ export function TextField({ id, label, error, hint, aside, className = "", ...in
         </label>
         {aside}
       </div>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        className={`${CONTROL} ${className}`}
-        {...input}
-      />
+      {children}
       {hint && !error ? (
-        <p id={hintId} className="text-[13px] text-muted">
+        <p id={`${id}-hint`} className="text-[13px] text-muted">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} className="text-[13px] font-medium text-danger">
+        <p id={`${id}-error`} className="text-[13px] font-medium text-danger">
           {error}
         </p>
       ) : null}
     </div>
+  );
+}
+
+export function TextField({
+  id,
+  label,
+  error,
+  hint,
+  aside,
+  className = "",
+  ...input
+}: Shell & ComponentPropsWithoutRef<"input">) {
+  return (
+    <Field id={id} label={label} error={error} hint={hint} aside={aside}>
+      <input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, error, hint)}
+        className={`${CONTROL} h-12 ${className}`}
+        {...input}
+      />
+    </Field>
+  );
+}
+
+export function SelectField({
+  id,
+  label,
+  error,
+  hint,
+  aside,
+  className = "",
+  children,
+  ...select
+}: Shell & ComponentPropsWithoutRef<"select">) {
+  return (
+    <Field id={id} label={label} error={error} hint={hint} aside={aside}>
+      <select
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, error, hint)}
+        className={`${CONTROL} h-12 ${className}`}
+        {...select}
+      >
+        {children}
+      </select>
+    </Field>
+  );
+}
+
+export function TextAreaField({
+  id,
+  label,
+  error,
+  hint,
+  aside,
+  className = "",
+  ...textarea
+}: Shell & ComponentPropsWithoutRef<"textarea">) {
+  return (
+    <Field id={id} label={label} error={error} hint={hint} aside={aside}>
+      <textarea
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, error, hint)}
+        className={`${CONTROL} min-h-40 py-3 leading-relaxed ${className}`}
+        {...textarea}
+      />
+    </Field>
   );
 }
 

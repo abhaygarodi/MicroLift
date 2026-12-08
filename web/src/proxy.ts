@@ -17,7 +17,7 @@ import {
 // 2. It sends people who are not signed in away from account pages to the sign-in page.
 //    The pages check again on the server; this only saves a round trip.
 
-const SIGNED_IN_AREAS = ["/dashboard", "/account", "/admin"];
+const SIGNED_IN_AREAS = ["/dashboard", "/admin"];
 
 function needsSignIn(pathname: string): boolean {
   return SIGNED_IN_AREAS.some((area) => pathname === area || pathname.startsWith(`${area}/`));

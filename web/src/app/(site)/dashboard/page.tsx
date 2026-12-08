@@ -10,18 +10,16 @@ import { firstParam } from "@/lib/navigation";
 import { userApi } from "@/lib/server/api";
 import { publicCampaign } from "@/lib/server/campaigns";
 import type { SessionUser } from "@/lib/server/session";
-import { campaignStatus, donationStatus, kycStatus } from "@/lib/status";
+import { campaignStatus, donationStatus, identityState } from "@/lib/status";
 import { ResendVerification } from "./resend-verification";
 
 export const metadata: Metadata = { title: "My dashboard" };
 
 export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
-    <div className="mx-auto flex max-w-[1240px] flex-col gap-7 px-5 py-10 sm:px-8">
-      <Suspense fallback={<div className="h-[420px] animate-pulse rounded-card bg-white" aria-busy="true" />}>
-        <Dashboard searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<div className="h-[420px] animate-pulse rounded-card bg-white" aria-busy="true" />}>
+      <Dashboard searchParams={searchParams} />
+    </Suspense>
   );
 }
 
@@ -76,7 +74,9 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/dashboard
         <Kpi label="Donations" value={String(captured.length)} />
       </div>
 
-      {user.role === "BENEFICIARY" ? <BeneficiaryCampaigns user={user} api={api} /> : null}
+      {user.role === "BENEFICIARY" ? (
+        <BeneficiaryCampaigns user={user} api={api} documentSent={Boolean(profile?.kycDocumentUrl)} />
+      ) : null}
       {user.role === "ADMIN" ? (
         <Notice tone="info">
           The administration screens (verification queue, payouts, users) are being rebuilt next.
@@ -163,22 +163,41 @@ async function DonationTable({ donations }: { donations: Donation[] }) {
 async function BeneficiaryCampaigns({
   user,
   api,
+  documentSent,
 }: {
   user: SessionUser;
   api: Awaited<ReturnType<typeof userApi>>["api"];
+  documentSent: boolean;
 }) {
   const { data: campaigns } = await api.GET("/api/campaigns/beneficiary/{beneficiaryId}", {
     params: { path: { beneficiaryId: user.id } },
   });
-  const kyc = kycStatus(user.kycStatus);
+  const kyc = identityState(user.kycStatus, documentSent);
   return (
     <Card className="p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold">Your campaigns</h2>
-        <span className="text-sm text-muted">
-          Identity check: <Pill className={kyc.className}>{kyc.label}</Pill>
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/dashboard/identity" className="text-sm text-muted">
+            Identity check: <Pill className={kyc.className}>{kyc.label}</Pill>
+          </Link>
+          <Link href="/dashboard/campaigns/new" className={buttonClass("primary")}>
+            Start a campaign
+          </Link>
+        </div>
       </div>
+      {user.kycStatus !== "VERIFIED" ? (
+        <div className="mt-4">
+          <Notice tone="warn">
+            {documentSent
+              ? "Your identity document is waiting for review. A campaign goes live only after your identity is checked."
+              : "Before a campaign can go live, our team checks your identity."}{" "}
+            <Link href="/dashboard/identity" className="font-semibold">
+              {documentSent ? "See your identity check" : "Send your ID document"}
+            </Link>
+          </Notice>
+        </div>
+      ) : null}
       {!campaigns ? (
         <p role="alert" className="mt-3 text-muted">
           Your campaigns could not be loaded right now. Please refresh in a moment.
@@ -196,13 +215,9 @@ async function BeneficiaryCampaigns({
                 className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line px-4 py-3"
               >
                 <div>
-                  {campaign.status === "ACTIVE" || campaign.status === "COMPLETED" ? (
-                    <Link href={`/campaigns/${campaign.id}`} className="font-semibold">
-                      {campaign.title}
-                    </Link>
-                  ) : (
-                    <span className="font-semibold">{campaign.title}</span>
-                  )}
+                  <Link href={`/dashboard/campaigns/${campaign.id}`} className="font-semibold">
+                    {campaign.title}
+                  </Link>
                   <div className="text-sm text-muted">
                     {formatPaise(campaign.raisedAmountMinor)} of {formatPaise(campaign.goalAmountMinor)} ({percent}%)
                   </div>

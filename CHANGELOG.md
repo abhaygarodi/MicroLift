@@ -85,6 +85,14 @@ All notable changes are recorded here. The format follows
   campaigns, and draft terms, privacy and refund pages. Sessions renew without the user
   noticing. See `web/README.md` and ADR 0009.
 - API types for the web app are generated from the OpenAPI specifications in `docs/api`.
+- Beneficiary screens in the new web app: identity check (send an ID document, see its
+  review state, open it), start a campaign (details, goal, end date, picture and verification
+  documents with their kind), and a page per campaign with its review progress, money raised,
+  paid out and available, payouts with bank references, recent donations and documents, where
+  more documents can be added.
+- Account page: profile, email confirmation state and password change (signs out everywhere).
+- Uploads go from the browser straight to storage with the media service's signed links;
+  the local storage allows the new web app's address (`STORAGE_CORS_ALLOWED_ORIGINS`).
 - `web` service in `compose.yaml` on port 3001 (`WEB_V2_PORT`), with a container health
   check at `/healthz`; the image runs as a non-root user.
 - Jest unit tests for money, validation, dates, navigation and forwarding rules (61 tests).
@@ -175,6 +183,8 @@ All notable changes are recorded here. The format follows
   prove the migrations, constraints and repositories.
 
 ### Fixed
+- Dates from the services without a time zone are read as UTC, so they no longer show a
+  day early or late in the web app.
 - The timed jobs of the donation service shared one thread, so asking the payment provider
   about pending donations could hold up the events sent to other services. They now have
   three.
@@ -183,6 +193,9 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- Signing in, registering, signing out and changing a password now load the next page in
+  full, so no form value typed in one session is kept in pages Next preserves in the
+  background.
 - Links in confirmation and password-reset emails point at the new web app
   (`WEB_BASE_URL`, default `http://localhost:3001`).
 - Access tokens last 15 minutes in local use too. The old web app (`frontend/`), which cannot

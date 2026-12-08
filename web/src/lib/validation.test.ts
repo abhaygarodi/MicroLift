@@ -1,4 +1,13 @@
-import { donationSchema, loginSchema, registerSchema, resetPasswordSchema } from "./validation";
+import {
+  campaignDocumentSchema,
+  campaignSchema,
+  changePasswordSchema,
+  donationSchema,
+  indiaDate,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+} from "./validation";
 
 const firstError = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
   result.error?.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`)[0];
@@ -81,4 +90,72 @@ it("resetPasswordSchema needs matching passwords", () => {
     true,
   );
   expect(resetPasswordSchema.safeParse({ newPassword: "long-enough", confirmPassword: "other" }).success).toBe(false);
+});
+
+describe("changePasswordSchema", () => {
+  const valid = { currentPassword: "old-password-1", newPassword: "new-password-1", confirmPassword: "new-password-1" };
+
+  it("accepts a new matching password", () => {
+    expect(changePasswordSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it("refuses a mismatch and an unchanged password", () => {
+    const mismatch = changePasswordSchema.safeParse({ ...valid, confirmPassword: "other-password" });
+    expect(mismatch.error?.issues[0].path).toEqual(["confirmPassword"]);
+    const same = changePasswordSchema.safeParse({
+      currentPassword: "same-password-1",
+      newPassword: "same-password-1",
+      confirmPassword: "same-password-1",
+    });
+    expect(same.error?.issues[0].message).toMatch(/different/);
+  });
+});
+
+describe("campaignSchema", () => {
+  // 20:00 UTC on 8 Dec is already 9 Dec in India, so "tomorrow" is 10 Dec.
+  const today = new Date("2026-12-08T20:00:00Z");
+  const schema = campaignSchema(today);
+  const valid = {
+    title: "Help Ravi finish his diploma",
+    category: "EDUCATION",
+    description: "Ravi is in the last year of an electrical diploma. ".repeat(3),
+    goal: "50,000",
+    endDate: "2027-01-31",
+    location: "Pune, Maharashtra",
+  };
+
+  it("accepts a complete campaign and gives the goal in rupees", () => {
+    const result = schema.safeParse(valid);
+    expect(result.success).toBe(true);
+    expect(result.data?.goal).toBe(50_000);
+  });
+
+  it("asks for whole rupees within the limits", () => {
+    expect(schema.safeParse({ ...valid, goal: "999" }).error?.issues[0].message).toMatch(/between ₹1,000/);
+    expect(schema.safeParse({ ...valid, goal: "1,00,00,001" }).success).toBe(false);
+    expect(schema.safeParse({ ...valid, goal: "1500.50" }).error?.issues[0].message).toBe(
+      "Enter whole rupees, like 50000",
+    );
+    expect(schema.safeParse({ ...valid, goal: "lots" }).success).toBe(false);
+  });
+
+  it("counts the end date in India's time zone", () => {
+    expect(indiaDate(0, today)).toBe("2026-12-09");
+    expect(schema.safeParse({ ...valid, endDate: "2026-12-09" }).error?.issues[0].message).toMatch(/tomorrow/);
+    expect(schema.safeParse({ ...valid, endDate: "2026-12-10" }).success).toBe(true);
+    expect(schema.safeParse({ ...valid, endDate: "2027-12-10" }).error?.issues[0].message).toMatch(/365 days/);
+  });
+
+  it("needs a real title, category and story", () => {
+    const result = schema.safeParse({ ...valid, title: "Help", category: "SPORTS", description: "Short." });
+    const fields = result.error?.issues.map((issue) => issue.path[0]);
+    expect(fields).toEqual(expect.arrayContaining(["title", "category", "description"]));
+  });
+});
+
+describe("campaignDocumentSchema", () => {
+  it("accepts the listed kinds only", () => {
+    expect(campaignDocumentSchema.safeParse({ kind: "MEDICAL_REPORT" }).success).toBe(true);
+    expect(campaignDocumentSchema.safeParse({ kind: "SELFIE" }).success).toBe(false);
+  });
 });

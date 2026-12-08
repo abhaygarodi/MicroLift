@@ -53,7 +53,9 @@ async function AccountLinks() {
       <Link href="/dashboard" className={buttonClass("secondary")}>
         {user.role === "ADMIN" ? "Admin" : "My dashboard"}
       </Link>
-      <span className="hidden text-sm text-muted md:inline">Hi, {firstName}</span>
+      <Link href="/dashboard/account" className="hidden text-sm text-muted hover:text-ink md:inline">
+        Hi, {firstName}
+      </Link>
       <SignOutButton className="text-sm font-semibold text-muted hover:text-ink" />
     </div>
   );

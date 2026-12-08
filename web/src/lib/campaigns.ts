@@ -57,9 +57,45 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 
-/** "2026-11-03T10:00:00Z" -> "03 Nov 2026". */
+/**
+ * Reads a time the services sent. They keep times in UTC and some send them without a zone
+ * ("2026-12-08T05:13:06.98"); read as local time, that would shift by the browser's offset.
+ */
+export function parseServiceTime(value: string | undefined): number | null {
+  if (!value) return null;
+  const zoned = /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value) ? `${value}Z` : value;
+  const time = Date.parse(zoned);
+  return Number.isNaN(time) ? null : time;
+}
+
+/** "2026-11-03T10:00:00Z" -> "03 Nov 2026", in India's time zone. */
 export function formatDate(value: string | undefined): string {
-  if (!value) return "";
-  const time = Date.parse(value);
-  return Number.isNaN(time) ? "" : dateFormat.format(time);
+  const time = parseServiceTime(value);
+  return time === null ? "" : dateFormat.format(time);
+}
+
+/** Parses the [id] of an address; null for anything that is not a campaign ID. */
+export function parseCampaignId(id: string): number | null {
+  const value = Number(id);
+  return /^\d{1,15}$/.test(id) && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/** Kinds of verification document a beneficiary can add to a campaign. */
+export const DOCUMENT_KINDS = {
+  ID_PROOF: "Identity proof",
+  MEDICAL_REPORT: "Medical report",
+  COST_ESTIMATE: "Cost estimate",
+  BILL: "Bill or invoice",
+  FEE_RECEIPT: "School or college fee notice",
+  OTHER: "Other document",
+} as const;
+export type DocumentKind = keyof typeof DOCUMENT_KINDS;
+
+/** What a stored document type is called on screen; older free-text types are shown tidied. */
+export function documentKindLabel(type: string | undefined): string {
+  if (!type) return "Document";
+  if (type in DOCUMENT_KINDS) return DOCUMENT_KINDS[type as DocumentKind];
+  if (type === "VERIFICATION_DOCUMENT") return "Verification document";
+  const words = type.replace(/[_-]+/g, " ").trim().toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : "Document";
 }

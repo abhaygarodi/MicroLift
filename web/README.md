@@ -1,11 +1,13 @@
 # MicroLift web app
 
 The website of MicroLift: browse causes, donate through Razorpay, register, sign in, confirm an
-email address and reset a password. Built with Next.js 16 (App Router), React 19, TypeScript,
+email address and reset or change a password. Beneficiaries send their ID for the identity
+check, start campaigns with a picture and documents, and follow donations, payouts and
+reviews of each campaign. Built with Next.js 16 (App Router), React 19, TypeScript,
 Tailwind CSS 4, React Hook Form and Zod.
 
-It replaces the old React app in `../frontend`, which stays until the beneficiary and
-administrator screens are rebuilt here.
+It replaces the old React app in `../frontend`, which stays until the administrator screens
+are rebuilt here.
 
 ## How it talks to the API
 
@@ -41,12 +43,12 @@ The design decision is recorded in [ADR 0009](../docs/adr/0009-web-app-sessions-
 All read when the server starts; nothing is baked into the build, so one image runs in every
 environment. None of them reaches the browser.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `API_URL` | `http://localhost:8080` | The API gateway as this server reaches it (`http://api-gateway:8080` in compose) |
-| `COOKIE_SECURE` | on in production builds | `false` only for a plain-http address other than `localhost` |
-| `TRUSTED_PROXY_HOPS` | `1` | Proxies of ours in front of this site that add `X-Forwarded-For` |
-| `PORT`, `HOSTNAME` | `3000`, `0.0.0.0` in the image | Where the server listens |
+| Variable             | Default                        | Meaning                                                                          |
+| -------------------- | ------------------------------ | -------------------------------------------------------------------------------- |
+| `API_URL`            | `http://localhost:8080`        | The API gateway as this server reaches it (`http://api-gateway:8080` in compose) |
+| `COOKIE_SECURE`      | on in production builds        | `false` only for a plain-http address other than `localhost`                     |
+| `TRUSTED_PROXY_HOPS` | `1`                            | Proxies of ours in front of this site that add `X-Forwarded-For`                 |
+| `PORT`, `HOSTNAME`   | `3000`, `0.0.0.0` in the image | Where the server listens                                                         |
 
 `TRUSTED_PROXY_HOPS` decides which address the gateway's rate limits count. Behind one load
 balancer keep `1`, and let the site be reached only through it. On a developer's machine
@@ -69,20 +71,21 @@ Use Node.js 24.
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Development server with hot reload |
-| `npm run build` / `npm start` | Production build (`.next/standalone`) and server |
-| `npm run verify` | Type check, ESLint, Prettier check and Jest, as the pipeline runs them |
-| `npm test` | Jest unit tests |
-| `npm run api:types` | Regenerate API types from `../docs/api/*.json` |
-| `npm run format` | Format the code with Prettier |
+| Command                       | What it does                                                           |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `npm run dev`                 | Development server with hot reload                                     |
+| `npm run build` / `npm start` | Production build (`.next/standalone`) and server                       |
+| `npm run verify`              | Type check, ESLint, Prettier check and Jest, as the pipeline runs them |
+| `npm test`                    | Jest unit tests                                                        |
+| `npm run api:types`           | Regenerate API types from `../docs/api/*.json`                         |
+| `npm run format`              | Format the code with Prettier                                          |
 
 ## Layout
 
 ```
 src/
-  app/(site)/      public pages, campaign pages, donation panel, dashboard, legal pages
+  app/(site)/      public pages, campaign pages, donation panel, legal pages
+  app/(site)/dashboard/  overview, account, identity check, new campaign, campaign management
   app/(auth)/      sign in, register, forgot/reset password, confirm email
   app/api/         session routes and the forwarding route to the gateway
   proxy.ts         renews expired sessions, sends signed-out users to /login
@@ -100,6 +103,13 @@ src/
 - Every form field has a label, its error is linked with `aria-describedby`, and invalid
   fields are marked with `aria-invalid`.
 - Nothing is kept in `localStorage` or `sessionStorage`.
+- Files go from the browser straight to storage in the media service's three steps
+  (`src/lib/api/upload.ts`); storage must allow this site's address (see `docs/files.md`).
+- Signing in, registering, signing out and changing a password load the next page in full
+  (`loadFreshPage`). With Cache Components, Next keeps up to three recent pages alive with their
+  form values; a full load makes sure nothing typed in one session survives it.
+- Private documents are opened through a link fetched when the button is pressed: links last
+  five minutes and every one handed out is recorded.
 
 ## Known gaps
 
@@ -107,7 +117,9 @@ src/
   scripts needs per-request nonces, which comes with the security review.
 - `npm audit` reports moderate findings in development-only packages used by Jest's coverage
   tooling (`glob`, `minimatch`). `npm audit --omit=dev` is clean.
-- Beneficiary screens (identity documents, new campaign, payouts) and administrator screens
-  are not built yet; the old app covers them for now.
+- Administrator screens (verification queue, identity and campaign review, payouts, users,
+  audit) are not built yet; the old app covers them for now.
+- A page that decides "not found" inside a streamed section answers `200` with the not-found
+  view and `noindex`, because the status is sent before the section is rendered.
 - The terms, privacy and refund pages are drafts with `[BRACKETED]` places for the
   operator's legal details.

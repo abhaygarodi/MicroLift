@@ -22,3 +22,15 @@ export function problemMessage(error: unknown, status: number | undefined, fallb
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
+
+/** The per-field messages of a validation problem ({ errors: [{ field, message }] }). */
+export function fieldErrors(error: unknown): { field: string; message: string }[] {
+  if (!error || typeof error !== "object") return [];
+  const list = (error as { errors?: unknown }).errors;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry) =>
+    entry && typeof entry.field === "string" && typeof entry.message === "string"
+      ? [{ field: entry.field, message: entry.message }]
+      : [],
+  );
+}

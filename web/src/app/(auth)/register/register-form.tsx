@@ -1,13 +1,13 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Checkbox, TextField } from "@/components/form";
 import { Notice, buttonClass } from "@/components/ui";
 import { problemMessage } from "@/lib/api/browser";
 import { registerSchema, type RegisterInput } from "@/lib/validation";
+import { loadFreshPage } from "@/lib/full-page-load";
 
 const ROLES = [
   { value: "DONOR", label: "Donor", hint: "Give & track" },
@@ -15,7 +15,6 @@ const ROLES = [
 ] as const;
 
 export function RegisterForm({ initialRole }: { initialRole: RegisterInput["role"] }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const {
     register,
@@ -53,8 +52,7 @@ export function RegisterForm({ initialRole }: { initialRole: RegisterInput["role
       setError(problemMessage(body, response.status, "The account could not be created. Please try again."));
       return;
     }
-    router.replace("/dashboard?welcome=1");
-    router.refresh();
+    loadFreshPage("/dashboard?welcome=1");
   }
 
   return (

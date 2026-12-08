@@ -1,16 +1,15 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { TextField } from "@/components/form";
 import { Notice, buttonClass } from "@/components/ui";
 import { problemMessage } from "@/lib/api/browser";
 import { loginSchema, type LoginInput } from "@/lib/validation";
+import { loadFreshPage } from "@/lib/full-page-load";
 
 export function LoginForm({ next }: { next: string }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const {
     register,
@@ -40,8 +39,7 @@ export function LoginForm({ next }: { next: string }) {
       );
       return;
     }
-    router.replace(next);
-    router.refresh();
+    loadFreshPage(next);
   }
 
   return (

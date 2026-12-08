@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Notice } from "@/components/ui";
 import { firstParam, safeNextPath } from "@/lib/navigation";
 import { LoginForm } from "./login-form";
 
@@ -24,5 +25,12 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 
 async function LoginFormWithDestination({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const query = await searchParams;
-  return <LoginForm next={safeNextPath(firstParam(query.next))} />;
+  return (
+    <>
+      {firstParam(query.changed) ? (
+        <Notice tone="ok">Your password was changed and every device was signed out. Sign in with the new one.</Notice>
+      ) : null}
+      <LoginForm next={safeNextPath(firstParam(query.next))} />
+    </>
+  );
 }

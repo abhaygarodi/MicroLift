@@ -4,20 +4,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CampaignPicture } from "@/components/campaign-card";
 import { Card, Pill, ProgressBar } from "@/components/ui";
-import { categoryLabel, categoryPill, daysLeft, formatDate } from "@/lib/campaigns";
+import { categoryLabel, categoryPill, daysLeft, formatDate, parseCampaignId } from "@/lib/campaigns";
 import { formatPaise, percentRaised } from "@/lib/money";
 import { currentUser } from "@/lib/server/api";
 import { publicCampaign } from "@/lib/server/campaigns";
 import { DonatePanel } from "./donate-panel";
 
-/** Parses the [id] of the address; null for anything that is not a campaign ID. */
-function campaignIdOf(id: string): number | null {
-  const value = Number(id);
-  return /^\d+$/.test(id) && Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
 export async function generateMetadata({ params }: PageProps<"/campaigns/[id]">): Promise<Metadata> {
-  const campaignId = campaignIdOf((await params).id);
+  const campaignId = parseCampaignId((await params).id);
   const campaign = campaignId ? await publicCampaign(campaignId).catch(() => null) : null;
   if (!campaign?.title) return { title: "Cause" };
   const description = (campaign.description ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
@@ -37,7 +31,7 @@ export default function CampaignPage({ params }: PageProps<"/campaigns/[id]">) {
 }
 
 async function CampaignDetail({ params }: { params: PageProps<"/campaigns/[id]">["params"] }) {
-  const campaignId = campaignIdOf((await params).id);
+  const campaignId = parseCampaignId((await params).id);
   if (!campaignId) notFound();
 
   const [campaign, user] = await Promise.all([publicCampaign(campaignId), currentUser()]);

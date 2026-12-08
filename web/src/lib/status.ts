@@ -27,6 +27,19 @@ const KYC: Record<string, Shown> = {
   REJECTED: { label: "Not accepted", className: BAD },
 };
 
+const PAYOUT: Record<string, Shown> = {
+  PENDING: { label: "Waiting for a second approval", className: WAIT },
+  APPROVED: { label: "Approved, transfer on its way", className: "bg-info-soft text-info-ink" },
+  PROCESSED: { label: "Paid", className: OK },
+  REJECTED: { label: "Not paid", className: BAD },
+};
+
+const DOCUMENT: Record<string, Shown> = {
+  PENDING: { label: "Waiting for review", className: WAIT },
+  VERIFIED: { label: "Checked", className: OK },
+  REJECTED: { label: "Not accepted", className: BAD },
+};
+
 function lookup(table: Record<string, Shown>, value: string | undefined): Shown {
   return (value && table[value]) || { label: value ? value.toLowerCase() : "unknown", className: NEUTRAL };
 }
@@ -34,3 +47,12 @@ function lookup(table: Record<string, Shown>, value: string | undefined): Shown 
 export const donationStatus = (value: string | undefined) => lookup(DONATION, value);
 export const campaignStatus = (value: string | undefined) => lookup(CAMPAIGN, value);
 export const kycStatus = (value: string | undefined) => lookup(KYC, value);
+export const payoutStatus = (value: string | undefined) => lookup(PAYOUT, value);
+export const documentStatus = (value: string | undefined) => lookup(DOCUMENT, value);
+
+/** The identity check as the beneficiary sees it: nothing sent yet is not the same as waiting. */
+export function identityState(kyc: string | undefined, documentSent: boolean): Shown {
+  if (kyc === "PENDING" && !documentSent) return { label: "Not started", className: NEUTRAL };
+  if (kyc === "PENDING") return { label: "Waiting for review", className: WAIT };
+  return lookup(KYC, kyc);
+}
