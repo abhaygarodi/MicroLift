@@ -235,6 +235,11 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- The README describes version 2. Changes: current stack badges; features as built; the
+  calls between services; a schema overview that matches the migrations; the approval
+  identity check and the payout flow; the `docker compose` commands; and a roadmap. Links
+  to screenshots that never existed, the placeholder author section and the unsupported
+  licence claim are gone. CONTRIBUTING lists the checks to run before a pull request.
 - Signing in, registering, signing out and changing a password now load the next page in
   full, so no form value typed in one session is kept in pages Next preserves in the
   background.

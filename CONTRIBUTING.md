@@ -23,6 +23,18 @@ Scopes are service or area names: `auth`, `campaign`, `donation`, `media`, `gate
 - Fill in the template, especially **How it was verified**.
 - A change is done when it runs, its tests pass in CI, quality gates are green and its docs are updated.
 
+## Before you open a pull request
+
+| Change touches | Run | Needs |
+|---|---|---|
+| `backend/` | `./mvnw verify` in `backend/` (Checkstyle, unit and integration tests) | Java 21, Docker |
+| `web/` | `npm run verify` in `web/` (types, ESLint, Prettier, Jest) | Node.js 24 |
+| an API | re-export the specs and run `npm run api:types` in `web/` (see [docs/api](docs/api/README.md)) | the running stack |
+| a user journey | `npm test` in `tests/e2e/` | the running stack with `PAYMENT_GATEWAY=fake` |
+| anything across services | `python tests/smoke/live_check.py` | the running stack with `PAYMENT_GATEWAY=fake` |
+
+Write in the pull request what you ran and what it showed.
+
 ## Versions
 
 Releases follow [Semantic Versioning](https://semver.org/) and are recorded in `CHANGELOG.md`.

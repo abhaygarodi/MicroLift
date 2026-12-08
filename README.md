@@ -1,19 +1,20 @@
 # MicroLift - Crowdfunding Platform for Social Impact
 
-> **Status: version 2 in progress.** This branch is being rebuilt for production use
-> (hardened services, real payments, automated tests, CI/CD, Kubernetes on AWS). Sections
-> below that describe architecture, schema and API still reflect version 1 and are being
-> replaced phase by phase. See [docs/adr](docs/adr/) for the decisions taken so far,
-> [CHANGELOG.md](CHANGELOG.md) for what has changed, and [SECURITY.md](SECURITY.md) to
-> report a vulnerability. Version 1 must not be exposed to the internet.
+> **Status: version 2, in development, not deployed yet.** These parts work and are tested
+> on a local stack: the services, payments in Razorpay test mode, file handling, and the
+> new web app. The build pipeline, deployment to AWS and monitoring come next; see
+> [Roadmap](#-roadmap). Decisions are recorded in [docs/adr](docs/adr/) and changes in
+> [CHANGELOG.md](CHANGELOG.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+> Version 1 must not be exposed to the internet.
 
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.0-brightgreen)](https://spring.io/projects/spring-boot)
-[![React](https://img.shields.io/badge/React-18.0-blue)](https://reactjs.org/)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0-orange)](https://www.mysql.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Java](https://img.shields.io/badge/Java-21-red)](https://openjdk.org/projects/jdk/21/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-brightgreen)](https://spring.io/projects/spring-boot)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
+[![MySQL](https://img.shields.io/badge/MySQL-8.4-orange)](https://www.mysql.com/)
+[![Payments](https://img.shields.io/badge/Payments-Razorpay%20test%20mode-blue)](docs/payments.md)
 
-> A full-stack microservices-based crowdfunding platform connecting donors with beneficiaries for Education, Medical, and Emergency campaigns.
-
+> A crowdfunding platform built as microservices. Donors fund verified Education, Medical
+> and Emergency campaigns for beneficiaries.
 
 ---
 
@@ -28,7 +29,7 @@
 - [API Documentation](#-api-documentation)
 - [Project Structure](#-project-structure)
 - [Workflows](#-workflows)
-- [Docker Deployment](#-docker-deployment)
+- [Roadmap](#-roadmap)
 - [Contributing](#-contributing)
 - [License](#-license)
 
@@ -36,46 +37,60 @@
 
 ## 🌟 Overview
 
-**MicroLift** is a modern crowdfunding platform built with microservices architecture that enables:
-- **Beneficiaries** to create verified campaigns for education, medical treatment, or emergencies
-- **Donors** to discover and support campaigns with secure payments
-- **Admins** to verify KYC documents and approve campaigns
+**MicroLift** connects three kinds of people:
+- **Beneficiaries** prove who they are and raise money for education, medical treatment or
+  an emergency.
+- **Donors** find live campaigns and give through Razorpay's checkout.
+- **Administrators** check identity documents, put campaigns live and pay the money out.
 
-### Why MicroLift?
-- ✅ **Verified Campaigns**: Admin-approved campaigns ensure authenticity
-- ✅ **Transparent Tracking**: Real-time fund tracking and progress updates
-- ✅ **Secure Payments**: Mock payment system (production-ready for Stripe/Razorpay)
-- ✅ **Email Notifications**: Automated updates for all stakeholders
-- ✅ **Scalable Architecture**: Microservices for independent scaling
+### What makes it trustworthy
+- **Verified campaigns**: a campaign goes live only after an administrator has accepted the
+  beneficiary's identity document and approved the campaign. Both checks are enforced by
+  the services, not only by the screens.
+- **Every rupee counted once**: amounts are whole paise, never floating point. A paid
+  donation reaches the campaign total exactly once, even if the message broker is down at
+  the time. A nightly check compares totals, payouts and the payment provider with the
+  ledger.
+- **Private documents stay private**: identity and supporting documents sit in a separate
+  storage bucket. They open only through 5-minute links for the owner or an administrator,
+  and every view is recorded.
+- **Two people for every payout**: the administrator who requests a payout cannot approve
+  it, and a payout can never exceed the money a campaign actually holds.
 
 ---
 
 ## 🚀 Features
 
-### For Beneficiaries
-- 📝 **Campaign Creation**: Create campaigns with title, description, goal amount, and supporting documents
-- 📤 **Document Upload**: Upload KYC documents and campaign proofs
-- 📊 **Dashboard Analytics**: Track donations, raised amounts, and campaign status
-- 📧 **Notifications**: Receive emails on campaign approval and donations
+### For beneficiaries
+- **Identity check**: upload an ID document privately and follow its review.
+- **Campaigns**: start a campaign with a picture and supporting documents (fee letters,
+  medical reports). It goes live once an administrator approves it.
+- **Campaign dashboard**: progress, donations, money available and payouts for each campaign.
+- **Emails** when a donation arrives.
 
-### For Donors
-- 🔍 **Browse Campaigns**: Filter by category (Education/Medical/Emergency), location, and status
-- 👤 **See Beneficiaries**: View beneficiary names and details for transparency
-- 💳 **Mock Payments**: Simulate donations (ready for real payment gateway integration)
-- 📜 **Donation History**: View past donations and payment confirmations
+### For donors
+- **Browse** live campaigns by category.
+- **Donate** through Razorpay's checkout, anonymously if they want.
+- **Receipt by email** and a history of their donations.
 
-### For Admins
-- ✅ **KYC Verification**: Review and verify beneficiary documents
-- 🎯 **Campaign Approval**: Approve/reject campaigns with full context
-- 📋 **Integrated Review**: See campaign details AND beneficiary KYC in one modal
-- 💰 **Payout Management**: Manage cash disbursements to beneficiaries
+### For administrators
+- **One review queue** for campaigns and identity documents.
+- **Payouts** with the two-person rule, finished with the bank's transfer reference.
+- **Users**: invite another administrator by email, remove accounts.
+- **Reconciliation**: the nightly result, plus a "check now" button.
+- **Audit log** of account actions, recording who did what.
+
+### For everyone
+- Email confirmation, password reset by emailed link and password change. A reset or a
+  change signs out every device.
+- Sessions that renew themselves, sign-in lockout after repeated failures, and rate limits.
 
 ---
 
 ## 🏗️ Architecture
 
-Version 2 keeps four services behind one gateway. The browser talks only to the web app,
-which calls the gateway on the user's behalf.
+Four services sit behind one gateway. The browser talks only to the web app, which calls
+the gateway on the user's behalf.
 
 ```mermaid
 graph TB
@@ -91,6 +106,7 @@ graph TB
     MySQL[(MySQL 8.4 - one schema per service)]
     Storage[(S3 / RustFS)]
     Razorpay[Razorpay]
+    Mail[Email - Mailpit locally, SES later]
 
     Browser -->|same origin, session cookies| Web
     Web -->|Bearer token| Gateway
@@ -99,9 +115,14 @@ graph TB
     Gateway --> Donation
     Gateway --> Media
     Gateway -->|rate limits, cancelled tokens| Redis
+    Donation -->|is the campaign open?| Campaign
+    Campaign -->|is the identity accepted?| Auth
+    Campaign -->|is this the user's upload?| Media
+    Auth -->|is this the user's upload?| Media
     Donation -->|donation events| Rabbit
     Rabbit --> Campaign
     Rabbit --> Auth
+    Auth --> Mail
     Auth --> MySQL
     Campaign --> MySQL
     Donation --> MySQL
@@ -110,11 +131,14 @@ graph TB
     Donation --> Razorpay
 ```
 
-### Architecture Highlights
+### Architecture highlights
 - **Web app as backend-for-frontend**: tokens stay in `httpOnly` cookies on the web server's
   side; see [ADR 0009](docs/adr/0009-web-app-sessions-and-api-access.md).
 - **API Gateway**: checks tokens, rate-limits by client address and routes to each service.
-- **Every service checks the token again** and enforces roles and ownership itself.
+  It never routes the services' internal endpoints.
+- **Every service checks the token again** and enforces roles and ownership itself. A call
+  one service makes to another for a user passes on that user's token, with explicit
+  timeouts.
 - **Database per service**: one MySQL schema and user each, changed only by Flyway migrations.
 - **Events over RabbitMQ** with a transactional outbox, so a captured donation updates the
   campaign total exactly once.
@@ -133,11 +157,11 @@ graph TB
 | **Spring Data JPA + Flyway** | Database access and versioned migrations |
 | **MySQL 8.4** | One schema per service |
 | **Redis** | Rate limits, sign-in lockouts, cancelled tokens |
-| **RabbitMQ** | Domain events (outbox) |
+| **RabbitMQ** | Domain events (outbox), dead-letter queues |
 | **S3-compatible storage** | Campaign pictures and private documents |
 | **Razorpay** | Payments (test mode until launch) |
 | **springdoc OpenAPI** | API specifications and Swagger UI |
-| **JUnit 5, Mockito, Testcontainers** | Unit and integration tests |
+| **JUnit 5, Mockito, Testcontainers** | Unit and integration tests against real MySQL, RabbitMQ and storage |
 
 ### Web app (`web/`)
 | Technology | Purpose |
@@ -147,110 +171,40 @@ graph TB
 | **Tailwind CSS 4** | Styling with the design's colour and type tokens |
 | **React Hook Form + Zod** | Forms and validation |
 | **Jest + Testing Library** | Unit tests |
+| **Playwright** | Browser journeys against the running stack (`tests/e2e`) |
 | **ESLint + Prettier** | Code rules and formatting |
 
-### DevOps & Tools
-- **Docker** & **Docker Compose**: local stack; non-root images with health checks
-- **Checkstyle**, **ESLint**: code rules
-- Planned (see the roadmap in `CHANGELOG.md` and `docs/adr`): Jenkins, SonarQube, Trivy,
-  Nexus, ECR, EKS with Helm and Argo CD, Terraform, Prometheus, Grafana, Loki, Jaeger
+### DevOps and tools
+- **Docker** and **Docker Compose**: the local stack; images run as a non-root user and
+  every long-running container has a health check.
+- **Checkstyle**, **ESLint**: code rules.
+- **Live checks** in Python (`tests/smoke`): about 150 checks against the running stack,
+  plus a drill that stops the message broker in the middle of donations.
+- Planned (see [Roadmap](#-roadmap)): Jenkins, SonarQube, Trivy, OWASP Dependency-Check,
+  Nexus, ECR, EKS with Helm and Argo CD, Terraform, Prometheus, Grafana, Loki,
+  OpenTelemetry and Jaeger, k6.
 
 ---
 
 ## 🗄️ Database Schema
 
-Each microservice has its own dedicated database following the **Database Per Service** pattern.
+Each service owns one MySQL schema and its own database user; no service reads another's
+tables. The Flyway migrations in each service's `src/main/resources/db/migration` are the
+complete, authoritative definition. The services check at start-up that the database
+matches them.
 
-### Auth Service (`microlift_auth_db`)
+| Schema (service) | Tables |
+|---|---|
+| `microlift_auth` (auth) | `users` (accounts, role, identity-check status), `refresh_tokens` (stored hashed, rotated on use), `user_tokens` (one-time email confirmation and password links), `audit_events`, `sent_notifications` (each email sent once) |
+| `microlift_campaign` (campaign) | `campaigns`, `documents`, `campaign_contributions` (every donation event applied once) |
+| `microlift_donation` (donation) | `donations` (the ledger), `payment_events` (provider notifications already handled), `outbox_events`, `payouts`, `campaign_fund_locks`, `reconciliation_runs`, `reconciliation_findings` |
+| `microlift_media` (media) | `files` (every upload, its owner, purpose and checks), `file_access_log` (every link handed out for a private document) |
 
-#### Table: `users`
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| `id` | BIGINT | PRIMARY KEY, AUTO_INCREMENT | Unique user identifier |
-| `full_name` | VARCHAR(255) | NOT NULL | User's full name |
-| `email` | VARCHAR(255) | UNIQUE, NOT NULL | User email (login) |
-| `password` | VARCHAR(255) | NOT NULL | Bcrypt hashed password |
-| `phone_number` | VARCHAR(20) | | Contact number |
-| `role` | ENUM | NOT NULL | `DONOR`, `BENEFICIARY`, `ADMIN` |
-| `kyc_status` | ENUM | DEFAULT 'PENDING' | `PENDING`, `VERIFIED`, `REJECTED` |
-| `kyc_document_url` | TEXT | | Path to KYC document |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Registration timestamp |
-
-**Indexes:**
-- `idx_email` on `email`
-- `idx_role` on `role`
-- `idx_kyc_status` on `kyc_status`
-
----
-
-### Campaign Service (`microlift_campaign_db`)
-
-#### Table: `campaigns`
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| `id` | BIGINT | PRIMARY KEY, AUTO_INCREMENT | Campaign identifier |
-| `title` | VARCHAR(255) | NOT NULL | Campaign title |
-| `description` | TEXT | NOT NULL | Detailed description |
-| `category` | ENUM | NOT NULL | `EDUCATION`, `MEDICAL`, `EMERGENCY` |
-| `goal_amount` | DECIMAL(15,2) | NOT NULL | Target amount |
-| `raised_amount` | DECIMAL(15,2) | DEFAULT 0.00 | Current raised amount |
-| `status` | ENUM | DEFAULT 'PENDING' | `PENDING`, `ACTIVE`, `REJECTED`, `COMPLETED` |
-| `location` | VARCHAR(255) | | Beneficiary location |
-| `end_date` | DATE | | Campaign end date |
-| `thumbnail_url` | TEXT | | Main campaign image |
-| `beneficiary_id` | BIGINT | NOT NULL | Foreign key to User |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Creation timestamp |
-
-#### Table: `documents`
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| `id` | BIGINT | PRIMARY KEY, AUTO_INCREMENT | Document identifier |
-| `name` | VARCHAR(255) | | Document filename |
-| `url` | TEXT | NOT NULL | File path/URL |
-| `type` | VARCHAR(50) | | Document type |
-| `campaign_id` | BIGINT | FOREIGN KEY | References campaigns(id) |
-| `uploaded_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Upload timestamp |
-
-**Indexes:**
-- `idx_beneficiary` on `beneficiary_id`
-- `idx_status` on `status`
-- `idx_category` on `category`
-
----
-
-### Donation Service (`microlift_donation_db`)
-
-#### Table: `donations`
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | BIGINT, primary key | Donation identifier |
-| `campaign_id`, `donor_id` | BIGINT | Target campaign and donor |
-| `amount_minor` | BIGINT | Amount in paise (100 paise = 1 rupee) |
-| `currency` | VARCHAR(3) | `INR` |
-| `status` | VARCHAR | `PENDING`, `CAPTURED`, `FAILED`, `REFUNDED` |
-| `gateway`, `gateway_order_id`, `gateway_payment_id` | VARCHAR, unique IDs | The payment provider and its references |
-| `fee_minor`, `tax_minor` | BIGINT | What the provider charged for the payment |
-| `idempotency_key` | VARCHAR, unique per donor | Makes a retried request return the same order |
-| `is_anonymous` | BOOLEAN | Hide the donor from everyone but themselves and administrators |
-| `created_at`, `captured_at` | TIMESTAMP | When the order was made and when the money arrived |
-
-`outbox_events` holds donation events waiting to be sent to the message broker, and
-`payment_events` the provider notifications already handled. The schema is owned by the
-Flyway migrations in `backend/donation-service/src/main/resources/db/migration`.
-
-#### Table: `payouts`
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| `id` | BIGINT | PRIMARY KEY, AUTO_INCREMENT | Payout identifier |
-| `campaign_id` | BIGINT | NOT NULL | Campaign receiving payout |
-| `amount` | DECIMAL(15,2) | NOT NULL | Payout amount |
-| `status` | VARCHAR(50) | DEFAULT 'PENDING' | `PENDING`, `COMPLETED` |
-| `processed_at` | TIMESTAMP | | Processing timestamp |
-
-**Indexes:**
-- `idx_campaign` on `campaign_id`
-- `idx_donor` on `donor_id`
-- `idx_payment_id` on `payment_id`
+Conventions:
+- Money is `BIGINT` paise in columns ending `_minor`, with a `currency` column. There is no
+  floating point anywhere on the money path.
+- Rows in other services are referred to by ID only, with no foreign keys across schemas.
+- A change is a new `V<n>__description.sql`; a merged migration is never edited.
 
 ---
 
@@ -270,6 +224,7 @@ from `backend/`.
 ```bash
 git clone https://github.com/abhaygarodi/MicroLift.git
 cd MicroLift
+git checkout v2   # until version 2 replaces main
 ```
 
 #### 2️⃣ Create your local settings
@@ -302,13 +257,27 @@ donation flow works and no money moves. To use Razorpay's test or live keys see
 [docs/payments.md](docs/payments.md).
 
 If port 3000, 8080, 3306 or 9000 is already in use, set `WEB_PORT`, `GATEWAY_PORT`,
-`MYSQL_HOST_PORT` or `STORAGE_PORT` in `.env`.
+`MYSQL_HOST_PORT` or `STORAGE_PORT` in `.env`. Every port except the web app's and the
+gateway's is open to this computer only (`127.0.0.1`).
+
+#### Everyday commands
+```bash
+docker compose ps                      # what is running and whether it is healthy
+docker compose logs -f campaign-service
+docker compose up --build -d web       # rebuild and restart one service
+docker compose stop                    # stop everything, keep the data
+docker compose down -v                 # remove everything, data included
+```
+The whole stack runs in Docker Desktop with 8 GB of memory. Building every image at once
+while the stack runs can exhaust that: build one image at a time
+(`docker compose build auth-service`, and so on).
 
 ### First administrator
 Administrator accounts cannot be created through the registration page. Set
 `MICROLIFT_BOOTSTRAP_ADMIN_EMAIL` and `MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD` in `.env`
 before the first start; the auth service creates that account once. Afterwards clear both
-values. An existing account is never changed.
+values. An existing account is never changed. Further administrators are invited from the
+users page.
 
 ### Working on the backend
 All commands run from `backend/` and need only Java 21 (Maven comes from the wrapper).
@@ -324,15 +293,15 @@ RustFS (file storage) in containers.
 
 On Windows use `mvnw.cmd` in place of `./mvnw`.
 
-- Database changes are Flyway migrations in `src/main/resources/db/migration` of each
-  service. Add a new `V<n>__description.sql`; never edit one that has been merged.
-- Shared behaviour (error format, validation, API docs) lives in `backend/microlift-common`.
+- Shared behaviour (error format, security, outbox, test support) lives in
+  `backend/microlift-common`.
 - API specifications are in [docs/api](docs/api/).
 - Who may call each endpoint is in [docs/security/access-rules.md](docs/security/access-rules.md).
 - How a donation becomes money held for a campaign is in [docs/payments.md](docs/payments.md).
 - How files are uploaded, stored and opened is in [docs/files.md](docs/files.md).
 - To prove the running stack works as a whole, run the live checks in
-  [tests/smoke](tests/smoke/): `python tests/smoke/live_check.py`.
+  [tests/smoke](tests/smoke/): `python tests/smoke/live_check.py` (with
+  `PAYMENT_GATEWAY=fake`).
 
 ### Working on the web app
 ```bash
@@ -433,8 +402,11 @@ GET /campaigns/{id}
 POST /campaigns/{id}/verify?status=ACTIVE
 Authorization: Bearer <administrator token>
 ```
+`409` until the beneficiary's identity document has been accepted
+(`POST /auth/verify-user/{id}?status=VERIFIED`). `REJECTED` takes a campaign down. A
+campaign that has received money cannot be deleted, only taken down.
 
-### Donation Endpoints
+### Donations
 
 Amounts are in paise. The full flow, the webhook and the states are described in
 [docs/payments.md](docs/payments.md). Every night the service checks that campaign totals,
@@ -477,19 +449,21 @@ Content-Type: application/json
 ```
 microlift/
 ├── backend/                      # Maven multi-module build (Java 21)
-│   ├── microlift-common/         # Shared: error format, security, outbox, test bases
+│   ├── microlift-common/         # Shared: error format, security, outbox, test support
 │   ├── api-gateway/              # Spring Cloud Gateway (:8080)
-│   ├── auth-service/             # Accounts, tokens, KYC status (:8081)
-│   ├── campaign-service/         # Campaigns and documents (:8082)
-│   ├── donation-service/         # Donations, payments, payouts (:8083)
+│   ├── auth-service/             # Accounts, tokens, identity checks, emails (:8081)
+│   ├── campaign-service/         # Campaigns, documents, raised totals (:8082)
+│   ├── donation-service/         # Donations, payments, payouts, reconciliation (:8083)
 │   └── media-service/            # File uploads and private documents (:8084)
 ├── web/                          # Web app (Next.js, TypeScript)
 ├── deploy/docker/                # Files used by the local stack
-├── docs/                         # ADRs, API specifications, security and payment notes
+├── docs/                         # ADRs, API specifications, security, payments and files
 ├── tests/e2e/                    # Browser journeys (Playwright)
-├── tests/smoke/                  # Live checks against the running stack
+├── tests/smoke/                  # Live checks and the broker outage drill
+├── .github/                      # Code owners, pull request and issue templates
 ├── compose.yaml                  # Local stack
-└── .env.example                  # Every setting, explained
+├── .env.example                  # Every setting, explained
+├── CHANGELOG.md  CONTRIBUTING.md  SECURITY.md
 ```
 
 ---
@@ -525,6 +499,7 @@ sequenceDiagram
     participant MS as Media Service
     participant S as Storage
     participant C as Campaign Service
+    participant AU as Auth Service
     participant A as Administrator
 
     B->>W: Fill in the campaign, choose a picture and documents
@@ -536,11 +511,13 @@ sequenceDiagram
     C->>MS: Are these finished uploads of this beneficiary?
     C->>C: Save the campaign as PENDING
     A->>W: Open the verification queue (/admin)
-    W->>C: PUT /campaigns/{id}/verify?status=ACTIVE
-    C-->>W: The campaign is live
+    W->>C: POST /campaigns/{id}/verify?status=ACTIVE
+    C->>AU: Is the beneficiary's identity accepted? (administrator's token)
+    AU-->>C: VERIFIED
+    C-->>W: The campaign is live (409 if the identity is not accepted yet)
 ```
 
-### 3. Donation Workflow
+### 3. Donation
 
 ```mermaid
 sequenceDiagram
@@ -572,132 +549,74 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A[Beneficiary sends an ID document] --> B[Stored in the private bucket; status PENDING]
-    B --> C[Administrator opens it through a 5-minute link; the view is recorded]
+    A[Beneficiary sends an ID document] --> B["Stored in the private bucket; status PENDING"]
+    B --> C["Administrator opens it through a 5-minute link; the view is recorded"]
     C --> D{Decision}
     D -->|Accept identity| E[VERIFIED]
     D -->|Not accepted| F[REJECTED: the beneficiary can send a new document]
     E --> G[Their campaigns can be approved]
 ```
 
----
+### 5. Payout
 
-## 🐳 Docker Deployment
-
-Run the entire stack with Docker Compose:
-
-```bash
-# Build and start all services
-docker-compose up --build
-
-# Run in detached mode
-docker-compose up -d
-
-# View logs
-docker-compose logs -f
-
-# Stop all services
-docker-compose down
-
-# Stop and remove volumes (clean slate)
-docker-compose down -v
+```mermaid
+flowchart TD
+    A[Administrator 1 requests a payout for a campaign] --> B{Within the money the campaign holds?}
+    B -->|No| X[Refused]
+    B -->|Yes| C[PENDING]
+    C --> D["Administrator 2 approves; the requester cannot"]
+    D --> E[Bank transfer made outside MicroLift]
+    E --> F[Marked PROCESSED with the bank's reference]
 ```
 
-### Docker Services
-- **MySQL**: Port 3306
-- **Redis**, **RabbitMQ** (screen on port 15672), **Mailpit** (port 8025), **RustFS** file
-  storage (port 9000)
-- **API Gateway**: Port 8080
-- **Auth Service**: Port 8081
-- **Campaign Service**: Port 8082
-- **Donation Service**: Port 8083
-- **Media Service**: Port 8084
+---
+
+## 🗺️ Roadmap
+
+Version 2 is built in phases; each ends with its checks passing and a written report.
+
+| Phase | What | Status |
+|---|---|---|
+| 0 | Clean start: new branch, backdoors and committed secrets removed | Done; history clean-up and key rotation are waiting on the owner |
+| 1 | Backend foundation: Spring Boot 4.1, Flyway, validation, error format, tests | Done |
+| 2 | CI: Jenkins, SonarQube, Nexus on AWS | Waiting for an AWS account |
+| 3 | Identity and access: tokens, sessions, email flows, rate limits, audit | Done |
+| 4 | Money path: Razorpay, ledger, outbox, payouts, reconciliation | Done in test mode; webhook needs a public address, settlement comparison and refund/payout emails to come |
+| 5 | Files and identity documents on object storage | Done |
+| 6 | New web app (Next.js) and browser tests | Done |
+| 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Next |
+| 8 | AWS with Terraform, EKS, Argo CD | Waiting for an AWS account |
+| 9 | Monitoring, logs, tracing, alerts to Slack | Planned |
+| 10 | Production launch: load test, restore drill, security review, live keys | Planned |
+
+Product ideas not yet planned: updates from beneficiaries on their campaigns, sharing to
+social media, and Hindi and other Indian languages.
 
 ---
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please follow these steps:
-
-1. **Fork the repository**
-2. **Create a feature branch**
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-3. **Commit your changes**
-   ```bash
-   git commit -m "Add amazing feature"
-   ```
-4. **Push to the branch**
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-5. **Open a Pull Request**
-
-### Coding Standards
-- Follow Spring Boot best practices for backend
-- Use ESLint/Prettier for frontend code
-- Write meaningful commit messages
-- Add tests for new features
+See [CONTRIBUTING.md](CONTRIBUTING.md): short-lived branches, Conventional Commits, pull
+requests with a "how it was verified" section, and an ADR for every real design choice.
+Before opening a pull request run `./mvnw verify` in `backend/` and `npm run verify` in
+`web/`.
 
 ---
 
 ## 📝 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+The repository has no licence file yet. The version 1 README named the MIT License; the
+owner will confirm the licence and add a `LICENSE` file before the first release.
 
 ---
 
-## 👨‍💻 Author
+## 🙏 Credits
 
-**Your Name**
-- GitHub: [@abhaygarodi](https://github.com/abhaygarodi)
-- LinkedIn: [Your LinkedIn](https://linkedin.com/in/abhaygarodi)
-- Email: abhayhgarodi365@gmail.com
-
----
-
-## 🙏 Acknowledgments
-
-- Spring Boot Team for excellent microservices framework
-- React Team for powerful UI library
-- All contributors and supporters
-
----
-
-## 📸 Screenshots
-
-### Home Page
-![Home Page](screenshots/home.png)
-
-### Campaign List
-![Campaign List](screenshots/campaigns.png)
-
-### Admin Dashboard
-![Admin Dashboard](screenshots/admin.png)
-
-### Donation Modal
-![Donation Modal](screenshots/donation.png)
-
----
-
-## 🔮 Future Enhancements
-
-- [ ] Real payment gateway integration (Stripe/Razorpay)
-- [ ] Real-time notifications with WebSockets
-- [ ] Campaign updates and milestone tracking
-- [ ] Social media sharing
-- [ ] Mobile app (React Native)
-- [ ] Advanced analytics dashboard
-- [ ] Multi-language support
-- [ ] Campaign comments and reviews
-
----
+Version 1 of MicroLift was created by [abhaygarodi](https://github.com/abhaygarodi).
+Version 2 rebuilds it for production on the same features and workflow.
 
 <div align="center">
 
-**Made with ❤️ for Social Impact**
-
-[⬆ Back to Top](#-microlift---crowdfunding-platform-for-social-impact)
+[⬆ Back to Top](#microlift---crowdfunding-platform-for-social-impact)
 
 </div>
