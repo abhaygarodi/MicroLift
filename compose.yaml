@@ -176,6 +176,7 @@ services:
       JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
       # Asked about a picture or document before a campaign refers to it.
       MEDIA_SERVICE_URL: http://media-service:8084
+      AUTH_SERVICE_URL: http://auth-service:8081
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USERNAME: microlift
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}

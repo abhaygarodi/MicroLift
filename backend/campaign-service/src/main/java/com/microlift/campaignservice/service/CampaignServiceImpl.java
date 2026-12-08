@@ -1,5 +1,6 @@
 package com.microlift.campaignservice.service;
 
+import com.microlift.campaignservice.client.AccountClient;
 import com.microlift.campaignservice.dto.CampaignRequest;
 import com.microlift.campaignservice.dto.DocumentRequest;
 import com.microlift.campaignservice.entity.Campaign;
@@ -26,12 +27,14 @@ public class CampaignServiceImpl implements CampaignService {
     private final CampaignRepository campaignRepository;
     private final DocumentRepository documentRepository;
     private final MediaFiles mediaFiles;
+    private final AccountClient accounts;
 
     public CampaignServiceImpl(CampaignRepository campaignRepository, DocumentRepository documentRepository,
-            MediaFiles mediaFiles) {
+            MediaFiles mediaFiles, AccountClient accounts) {
         this.campaignRepository = campaignRepository;
         this.documentRepository = documentRepository;
         this.mediaFiles = mediaFiles;
+        this.accounts = accounts;
     }
 
     @Override
@@ -113,6 +116,11 @@ public class CampaignServiceImpl implements CampaignService {
     public Campaign verifyCampaign(Long id, String status) {
         Campaign.Status newStatus = parseStatus(status);
         Campaign campaign = getCampaignById(id);
+        if (newStatus == Campaign.Status.ACTIVE && campaign.getStatus() != Campaign.Status.ACTIVE
+                && !AccountClient.VERIFIED.equals(accounts.identityStatus(campaign.getBeneficiaryId()))) {
+            throw new ConflictException(
+                    "Accept the beneficiary's identity document before approving the campaign");
+        }
         campaign.setStatus(newStatus);
         return campaignRepository.save(campaign);
     }
@@ -120,10 +128,14 @@ public class CampaignServiceImpl implements CampaignService {
     @Override
     @Transactional
     public void deleteCampaign(Long id) {
-        if (!campaignRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Campaign not found");
+        Campaign campaign = campaignRepository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign not found"));
+        // Donations, payouts and the reconciliation refer to the campaign; its record stays.
+        if (campaign.getRaisedAmountMinor() > 0) {
+            throw new ConflictException("A campaign that has received money cannot be deleted. Take it down instead:"
+                    + " it stops taking donations and its records are kept.");
         }
-        campaignRepository.deleteById(id);
+        campaignRepository.delete(campaign);
     }
 
     private static Document document(Campaign campaign, String url, String type) {

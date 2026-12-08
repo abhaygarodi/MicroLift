@@ -32,7 +32,10 @@ export interface paths {
         get: operations["getCampaignById"];
         put?: never;
         post?: never;
-        /** Delete a campaign (administrators) */
+        /**
+         * Delete a campaign (administrators)
+         * @description 409 once the campaign has received money: take it down (REJECTED) instead.
+         */
         delete: operations["deleteCampaign"];
         options?: never;
         head?: never;
@@ -68,7 +71,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED (administrators) */
+        /**
+         * Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED (administrators)
+         * @description A campaign goes live (ACTIVE) only once its beneficiary's identity is accepted: 409 otherwise. The auth service is asked; 502 if it cannot answer.
+         */
         post: operations["verifyCampaign"];
         delete?: never;
         options?: never;

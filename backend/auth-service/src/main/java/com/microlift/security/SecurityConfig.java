@@ -40,6 +40,8 @@ public class SecurityConfig {
 
                 .requestMatchers("/api/admin/**").hasRole(CurrentUser.ADMIN)
                 .requestMatchers("/api/auth/verify-user/**").hasRole(CurrentUser.ADMIN)
+                // Asked by the campaign service with the approving administrator's token.
+                .requestMatchers("/internal/users/**").hasRole(CurrentUser.ADMIN)
 
                 .anyRequest().authenticated());
     }

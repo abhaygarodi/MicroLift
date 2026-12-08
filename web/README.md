@@ -128,10 +128,6 @@ src/
   scripts needs per-request nonces, which comes with the security review.
 - `npm audit` reports moderate findings in development-only packages used by Jest's coverage
   tooling (`glob`, `minimatch`). `npm audit --omit=dev` is clean.
-- Some rules are kept by the administrator screens only, not yet by the services: a
-  campaign can be approved only once its beneficiary's identity is accepted, and only a
-  campaign that has received no money can be deleted. They move into the campaign service
-  next.
 - Beneficiaries' bank details are not collected yet: the payout screen asks administrators to
   confirm the account with the beneficiary before making the transfer.
 - Donor accounts are not listed on the users page; the account service has no list for them.

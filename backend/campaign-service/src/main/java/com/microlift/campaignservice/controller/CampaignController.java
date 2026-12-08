@@ -98,7 +98,9 @@ public class CampaignController {
     }
 
     @PostMapping("/{id}/verify")
-    @Operation(summary = "Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED (administrators)")
+    @Operation(summary = "Set the status of a campaign: PENDING, ACTIVE, COMPLETED or REJECTED (administrators)",
+            description = "A campaign goes live (ACTIVE) only once its beneficiary's identity is accepted: 409"
+                    + " otherwise. The auth service is asked; 502 if it cannot answer.")
     public CampaignResponse verifyCampaign(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
             @RequestParam String status) {
         Campaign campaign = campaignService.verifyCampaign(id, status);
@@ -107,7 +109,8 @@ public class CampaignController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a campaign (administrators)")
+    @Operation(summary = "Delete a campaign (administrators)",
+            description = "409 once the campaign has received money: take it down (REJECTED) instead.")
     public void deleteCampaign(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         campaignService.deleteCampaign(id);
         audit.record(CurrentUser.from(jwt), "CAMPAIGN_DELETED", "CAMPAIGN", id, null);

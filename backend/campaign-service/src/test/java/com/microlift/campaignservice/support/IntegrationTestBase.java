@@ -25,7 +25,8 @@ import org.springframework.web.client.RestClient;
  * container and makes it trust tokens from {@link TestTokens}. Every subclass shares one
  * application, one database and one broker, so tests must use their own data. The media
  * service, which is asked about every picture and document, is replaced by
- * {@link MediaServiceStub}.
+ * {@link MediaServiceStub}; the auth service, asked whether a beneficiary's identity is checked
+ * before a campaign goes live, by {@link AuthServiceStub}.
  *
  * <p>Message retries are shortened so a test of a failing message takes a second, not ten.
  */
@@ -45,12 +46,14 @@ public abstract class IntegrationTestBase {
     protected static final String ADMIN = TestTokens.token(1, "ADMIN");
 
     protected static final MediaServiceStub MEDIA_SERVICE = MediaServiceStub.start();
+    protected static final AuthServiceStub AUTH_SERVICE = AuthServiceStub.start();
 
     private static final AtomicLong USER_IDS = new AtomicLong(1000);
 
     @DynamicPropertySource
-    static void mediaServiceAddress(DynamicPropertyRegistry registry) {
+    static void serviceAddresses(DynamicPropertyRegistry registry) {
         registry.add("microlift.services.media.url", MEDIA_SERVICE::url);
+        registry.add("microlift.services.auth.url", AUTH_SERVICE::url);
     }
 
     @Value("${local.server.port}")
@@ -59,8 +62,9 @@ public abstract class IntegrationTestBase {
     protected RestClient http;
 
     @BeforeEach
-    void mediaServiceAnswers() {
+    void otherServicesAnswer() {
         MEDIA_SERVICE.reset();
+        AUTH_SERVICE.reset();
     }
 
     @BeforeEach

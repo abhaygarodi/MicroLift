@@ -351,6 +351,7 @@
     },
     "/api/campaigns/{id}": {
       "delete": {
+        "description": "409 once the campaign has received money: take it down (REJECTED) instead.",
         "operationId": "deleteCampaign",
         "parameters": [
           {
@@ -450,6 +451,7 @@
     },
     "/api/campaigns/{id}/verify": {
       "post": {
+        "description": "A campaign goes live (ACTIVE) only once its beneficiary's identity is accepted: 409 otherwise. The auth service is asked; 502 if it cannot answer.",
         "operationId": "verifyCampaign",
         "parameters": [
           {

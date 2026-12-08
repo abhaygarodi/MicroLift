@@ -285,6 +285,19 @@ status, body = call("GET", GATEWAY + "/api/campaigns/%s" % cid, token=donor.get(
 check("a campaign's documents are not listed for other users",
       status == 404 or (status == 200 and not json.loads(body).get("documents")), "HTTP %s" % status)
 
+# ---- a campaign goes live only once its beneficiary's identity is accepted ----
+status, _ = call("POST", GATEWAY + "/api/campaigns/%s/verify?status=ACTIVE" % cid, token=admin.get("token"))
+status2, body2 = call("GET", GATEWAY + "/api/campaigns/%s" % cid, token=admin.get("token"))
+check("a campaign is not approved while its beneficiary's identity waits for review",
+      status == 409 and status2 == 200 and json.loads(body2).get("status") == "PENDING", "HTTP %s" % status)
+
+status, _ = call("GET", GATEWAY + "/internal/users/%s/identity" % ben.get("id"), token=admin.get("token"))
+check("the gateway does not route the auth service's internal endpoint", status == 404, "HTTP %s" % status)
+
+kyc_status, _ = call("POST", GATEWAY + "/api/auth/verify-user/%s?status=VERIFIED" % ben.get("id"),
+                     token=admin.get("token"))
+check("administrator accepts the beneficiary's identity document", kyc_status == 200, "HTTP %s" % kyc_status)
+
 status, body = call("POST", GATEWAY + "/api/campaigns/%s/verify?status=ACTIVE" % cid, token=admin.get("token"))
 check("administrator can approve the campaign",
       status == 200 and json.loads(body).get("status") == "ACTIVE" if status == 200 else False, "HTTP %s" % status)
@@ -454,6 +467,11 @@ check("a donor cannot approve or reject a campaign", status == 403, "HTTP %s" % 
 status, body = call("DELETE", GATEWAY + "/api/campaigns/%s" % cid, token=ben.get("token"))
 check("only an administrator can delete a campaign", status == 403, "HTTP %s" % status)
 
+status, body = call("DELETE", GATEWAY + "/api/campaigns/%s" % cid, token=admin.get("token"))
+status2, _ = call("GET", GATEWAY + "/api/campaigns/%s" % cid)
+check("a campaign that has received money cannot be deleted, even by an administrator",
+      status == 409 and status2 == 200, "HTTP %s" % status)
+
 status, body = call("PUT", GATEWAY + "/api/campaigns/%s/add-funds?amount=100000" % cid, token=donor.get("token"))
 check("the old add-funds endpoint is gone", status == 404, "HTTP %s" % status)
 
@@ -597,13 +615,13 @@ check("the audit trail is readable by an administrator", status == 200 and isins
 status, body = call("GET", GATEWAY + "/api/admin/audit", token=donor.get("token"))
 check("the audit trail is closed to everyone else", status == 403, "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + "/api/auth/verify-user/%s?status=VERIFIED" % ben.get("id"), token=admin.get("token"))
+# The identity was accepted above, before the campaign was approved.
 status2, body2 = call("GET", GATEWAY + "/api/admin/audit?size=200", token=admin.get("token"))
 recorded = [e for e in (json.loads(body2).get("items", []) if status2 == 200 else [])
             if e.get("action") == "USER_KYC_REVIEWED" and e.get("targetId") == str(ben.get("id"))]
 check("a KYC decision is recorded with who made it",
-      status == 200 and len(recorded) == 1 and recorded[0].get("actorId") == admin.get("id")
-      and recorded[0].get("detail") == "VERIFIED", "HTTP %s, %d entries" % (status, len(recorded)))
+      kyc_status == 200 and len(recorded) == 1 and recorded[0].get("actorId") == admin.get("id")
+      and recorded[0].get("detail") == "VERIFIED", "HTTP %s, %d entries" % (status2, len(recorded)))
 
 # ---- emails about the donations made above: a receipt for the donor, a notice for the beneficiary ----
 receipt = mail_text(donor_email, "Thank you for your donation to Smoke campaign " + stamp)

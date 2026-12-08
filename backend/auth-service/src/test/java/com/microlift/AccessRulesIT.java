@@ -44,6 +44,9 @@ class AccessRulesIT extends IntegrationTestBase {
         expect(rules, "GET  /api/admin/beneficiaries", c -> getList("/api/admin/beneficiaries", c), 401, 403, 403, 403, 200);
         expect(rules, "POST /api/auth/verify-user/{id}",
                 c -> post("/api/auth/verify-user/" + owner.getId() + "?status=PENDING", null, c), 401, 403, 403, 403, 200);
+        // Asked by the campaign service with the approving administrator's token.
+        expect(rules, "GET  /internal/users/{id}/identity",
+                c -> get("/internal/users/" + owner.getId() + "/identity", c), 401, 403, 403, 403, 200);
         // Documents are no longer stored or served here; they are opened through the media service.
         expect(rules, "GET  /api/auth/kyc-files/{name} (removed)",
                 c -> get("/api/auth/kyc-files/none.pdf", c), 401, 404, 404, 404, 404);
@@ -82,6 +85,23 @@ class AccessRulesIT extends IntegrationTestBase {
         assertThat(seenByOther.get("kycDocumentUrl")).isNull();
         assertThat(seenByOwner).containsEntry("email", owner.getEmail());
         assertThat(seenByAdmin).containsEntry("email", owner.getEmail());
+    }
+
+    @Test
+    void theIdentityAnswerForTheCampaignServiceHoldsNoContactDetails() {
+        String admin = callers.get("admin");
+        withKycDocument(owner);
+        assertThat(status(post("/api/auth/verify-user/" + owner.getId() + "?status=VERIFIED", null, admin)))
+                .isEqualTo(HttpStatus.OK);
+
+        assertThat(get("/internal/users/" + owner.getId() + "/identity", admin).getBody())
+                .containsOnlyKeys("userId", "role", "kycStatus")
+                .containsEntry("userId", owner.getId().intValue())
+                .containsEntry("role", "BENEFICIARY")
+                .containsEntry("kycStatus", "VERIFIED");
+        assertThat(get("/internal/users/" + otherBeneficiary.getId() + "/identity", admin).getBody())
+                .containsEntry("kycStatus", null);
+        assertThat(status(get("/internal/users/99999999/identity", admin))).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test

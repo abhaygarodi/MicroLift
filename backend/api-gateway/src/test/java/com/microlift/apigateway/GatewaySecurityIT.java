@@ -119,6 +119,7 @@ class GatewaySecurityIT {
         String admin = TestTokens.token(1, "ADMIN");
 
         assertThat(send("PUT", "/internal/campaigns/42/funds?amount=100000", admin).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/internal/users/42/identity", admin).statusCode()).isEqualTo(404);
         assertThat(send("GET", "/.well-known/jwks.json", admin).statusCode()).isEqualTo(404);
         assertThat(send("GET", "/campaign-service/api/campaigns/pending", admin).statusCode()).isEqualTo(404);
         assertThat(send("GET", "/actuator/env", admin).statusCode()).isEqualTo(404);

@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- The campaign service keeps two rules that only the administrator screens kept before. A
+  campaign goes live only once its beneficiary's identity document has been accepted: the
+  service asks the auth service (`GET /internal/users/{id}/identity`, administrators only,
+  not routed by the gateway) and refuses with `409`, or `502` if it cannot find out. A
+  campaign that has received money can no longer be deleted (`409`); it is taken down
+  instead. See ADR 0010.
 - Every form in the new web app is sent with `POST`. A form pressed before the page had
   finished loading was sent by the browser as a `GET`, which put the email and password in
   the address bar, the browser history and access logs. An ESLint rule now refuses a form

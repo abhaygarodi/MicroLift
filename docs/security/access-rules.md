@@ -64,6 +64,16 @@ documents private files (`CAMPAIGN_DOCUMENT`) that the beneficiary, or the admin
 acting for them, uploaded to the media service. Any other address is refused with `400`,
 so a campaign page never loads a picture from a place somebody else controls.
 
+An administrator cannot skip two rules about campaigns
+([ADR 0010](../adr/0010-campaign-go-live-and-delete-rules.md)):
+
+- a campaign goes live (`ACTIVE`) only once its beneficiary's identity document is accepted,
+  otherwise `409`. The campaign service asks the auth service with the administrator's
+  token, and answers `502` if it cannot find out. Rejecting or taking down a campaign never
+  depends on that question.
+- a campaign that has received money is not deleted (`409`); it is taken down instead, so its
+  donations, payouts and reconciliation keep their reference.
+
 ## Donations and payouts (donation-service)
 
 | Endpoint | Anyone | User | Owner | Admin |
@@ -117,7 +127,8 @@ The gateway does not route these, whoever asks:
   token like everything else, with one exception: `GET /internal/campaigns/raised-totals`
   on the campaign service takes no token. It is called by the nightly reconciliation,
   which acts for no user, and answers only with raised totals, which the public campaign
-  pages already show,
+  pages already show. `GET /internal/users/{id}/identity` on the auth service answers
+  administrators only, with a role and an identity-check status,
 - `/.well-known/jwks.json` on the auth service (its public keys),
 - services by name, and any Actuator endpoint other than health.
 
