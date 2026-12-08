@@ -108,6 +108,8 @@ src/
 - Every `<form>` has `method="post"` (ESLint enforces it). A form pressed before the page has
   hydrated is sent by the browser itself, and as a `GET` it would put the email and password in
   the address bar, the history and every access log on the way.
+- A file picker keeps its purpose in its accessible name after a file is chosen
+  ("Choose a picture: photo.png"), not just the file's name.
 - Files go from the browser straight to storage in the media service's three steps
   (`src/lib/api/upload.ts`); storage must allow this site's address (see `docs/files.md`).
 - Signing in, registering, signing out and changing a password load the next page in full

@@ -198,6 +198,8 @@ All notable changes are recorded here. The format follows
   prove the migrations, constraints and repositories.
 
 ### Fixed
+- A file picker in the web app lost its purpose from its accessible name once a file was
+  chosen (a screen reader heard only "photo.png"); it now says "Choose a picture: photo.png".
 - Dates from the services without a time zone are read as UTC, so they no longer show a
   day early or late in the web app.
 - The timed jobs of the donation service shared one thread, so asking the payment provider

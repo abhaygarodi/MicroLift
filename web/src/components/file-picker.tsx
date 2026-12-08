@@ -47,7 +47,17 @@ export function FilePicker({ id, label, purpose, file, onChange, error, disabled
           <path d="M17 8l-5-5-5 5" />
           <path d="M12 3v12" />
         </svg>
-        <strong className="block break-all text-ink">{file ? file.name : label}</strong>
+        <strong className="block break-all text-ink">
+          {file ? (
+            <>
+              {/* Keeps the field's purpose in its accessible name once a file replaces the visible label. */}
+              <span className="sr-only">{label}: </span>
+              {file.name}
+            </>
+          ) : (
+            label
+          )}
+        </strong>
         <span id={hintId}>{file ? `${formatFileSize(file.size)} · choose again to replace it` : rule.describe}</span>
         <input
           id={id}
