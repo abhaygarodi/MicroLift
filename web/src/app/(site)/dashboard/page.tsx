@@ -79,7 +79,11 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/dashboard
       ) : null}
       {user.role === "ADMIN" ? (
         <Notice tone="info">
-          The administration screens (verification queue, payouts, users) are being rebuilt next.
+          Reviews, payouts and users are managed in the{" "}
+          <Link href="/admin" className="font-semibold">
+            administration area
+          </Link>
+          .
         </Notice>
       ) : null}
 

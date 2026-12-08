@@ -51,8 +51,8 @@ export const payoutStatus = (value: string | undefined) => lookup(PAYOUT, value)
 export const documentStatus = (value: string | undefined) => lookup(DOCUMENT, value);
 
 /** The identity check as the beneficiary sees it: nothing sent yet is not the same as waiting. */
-export function identityState(kyc: string | undefined, documentSent: boolean): Shown {
-  if (kyc === "PENDING" && !documentSent) return { label: "Not started", className: NEUTRAL };
-  if (kyc === "PENDING") return { label: "Waiting for review", className: WAIT };
+export function identityState(kyc: string | null | undefined, documentSent: boolean): Shown {
+  if ((!kyc || kyc === "PENDING") && !documentSent) return { label: "Not started", className: NEUTRAL };
+  if (!kyc || kyc === "PENDING") return { label: "Waiting for review", className: WAIT };
   return lookup(KYC, kyc);
 }

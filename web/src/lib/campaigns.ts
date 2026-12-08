@@ -74,6 +74,21 @@ export function formatDate(value: string | undefined): string {
   return time === null ? "" : dateFormat.format(time);
 }
 
+const dateTimeFormat = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
+
+/** "2026-11-03T10:00:00Z" -> "03 Nov 2026, 03:30 pm", in India's time zone. */
+export function formatDateTime(value: string | undefined): string {
+  const time = parseServiceTime(value);
+  return time === null ? "" : dateTimeFormat.format(time);
+}
+
 /** Parses the [id] of an address; null for anything that is not a campaign ID. */
 export function parseCampaignId(id: string): number | null {
   const value = Number(id);

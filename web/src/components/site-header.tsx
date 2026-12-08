@@ -50,7 +50,7 @@ async function AccountLinks() {
   const firstName = user.fullName.split(" ")[0] || "you";
   return (
     <div className="flex items-center gap-3">
-      <Link href="/dashboard" className={buttonClass("secondary")}>
+      <Link href={user.role === "ADMIN" ? "/admin" : "/dashboard"} className={buttonClass("secondary")}>
         {user.role === "ADMIN" ? "Admin" : "My dashboard"}
       </Link>
       <Link href="/dashboard/account" className="hidden text-sm text-muted hover:text-ink md:inline">

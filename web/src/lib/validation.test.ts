@@ -1,11 +1,15 @@
 import {
+  bankReferenceSchema,
   campaignDocumentSchema,
   campaignSchema,
   changePasswordSchema,
   donationSchema,
   indiaDate,
+  inviteAdministratorSchema,
   loginSchema,
+  payoutSchema,
   registerSchema,
+  rejectReasonSchema,
   resetPasswordSchema,
 } from "./validation";
 
@@ -157,5 +161,70 @@ describe("campaignDocumentSchema", () => {
   it("accepts the listed kinds only", () => {
     expect(campaignDocumentSchema.safeParse({ kind: "MEDICAL_REPORT" }).success).toBe(true);
     expect(campaignDocumentSchema.safeParse({ kind: "SELFIE" }).success).toBe(false);
+  });
+});
+
+describe("payoutSchema", () => {
+  const available = 2_500_000; // ₹25,000
+
+  it("turns rupees into paise", () => {
+    expect(payoutSchema(available).parse({ amount: "1,250.50" })).toEqual({ amount: 125_050 });
+    expect(payoutSchema(available).parse({ amount: "25000" })).toEqual({ amount: available });
+  });
+
+  it("refuses more than is available", () => {
+    expect(firstError(payoutSchema(available).safeParse({ amount: "25000.01" }))).toBe(
+      "amount: Only ₹25,000 is available",
+    );
+  });
+
+  it("refuses amounts that are not rupees", () => {
+    expect(firstError(payoutSchema(available).safeParse({ amount: "" }))).toBe("amount: Enter the amount to pay out");
+    expect(payoutSchema(available).safeParse({ amount: "0" }).success).toBe(false);
+    expect(payoutSchema(available).safeParse({ amount: "-5" }).success).toBe(false);
+    expect(payoutSchema(available).safeParse({ amount: "10.555" }).success).toBe(false);
+  });
+});
+
+describe("bankReferenceSchema", () => {
+  it("accepts transfer references the donation service accepts", () => {
+    expect(bankReferenceSchema.parse({ bankReference: " UTR-2026/12.08_01 " })).toEqual({
+      bankReference: "UTR-2026/12.08_01",
+    });
+  });
+
+  it("refuses empty, long and odd references", () => {
+    expect(bankReferenceSchema.safeParse({ bankReference: " " }).success).toBe(false);
+    expect(bankReferenceSchema.safeParse({ bankReference: "A".repeat(65) }).success).toBe(false);
+    expect(bankReferenceSchema.safeParse({ bankReference: "-starts-with-dash" }).success).toBe(false);
+    expect(bankReferenceSchema.safeParse({ bankReference: "UTR<script>" }).success).toBe(false);
+  });
+});
+
+describe("rejectReasonSchema", () => {
+  it("needs a reason the beneficiary can read", () => {
+    expect(rejectReasonSchema.safeParse({ reason: "Bank account could not be confirmed" }).success).toBe(true);
+    expect(firstError(rejectReasonSchema.safeParse({ reason: "  " }))).toBe(
+      "reason: Say why, so the beneficiary knows",
+    );
+    expect(rejectReasonSchema.safeParse({ reason: "x".repeat(256) }).success).toBe(false);
+  });
+});
+
+describe("inviteAdministratorSchema", () => {
+  it("needs a name and a valid email", () => {
+    expect(inviteAdministratorSchema.parse({ fullName: " Asha Rao ", email: " asha@example.org " })).toEqual({
+      fullName: "Asha Rao",
+      email: "asha@example.org",
+    });
+    expect(firstError(inviteAdministratorSchema.safeParse({ fullName: "", email: "asha@example.org" }))).toBe(
+      "fullName: Enter their full name",
+    );
+    expect(firstError(inviteAdministratorSchema.safeParse({ fullName: "Asha", email: "" }))).toBe(
+      "email: Enter their email address",
+    );
+    expect(firstError(inviteAdministratorSchema.safeParse({ fullName: "Asha", email: "asha" }))).toBe(
+      "email: Enter a valid email address",
+    );
   });
 });

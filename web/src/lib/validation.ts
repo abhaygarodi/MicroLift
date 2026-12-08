@@ -173,3 +173,60 @@ export const campaignDocumentSchema = z.object({
     error: "Choose what this document is",
   }),
 });
+
+/** Another administrator, invited by name and email (they choose a password from the email). */
+export const inviteAdministratorSchema = z.object({
+  fullName: z.string().trim().min(1, { error: "Enter their full name" }).max(255, { error: "Name is too long" }),
+  email: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter their email address" })
+    .max(255, { error: "Email is too long" })
+    .pipe(z.email({ error: "Enter a valid email address" })),
+});
+export type InviteAdministratorInput = z.infer<typeof inviteAdministratorSchema>;
+
+/** A payout typed in rupees, at most what the campaign has available. */
+export function payoutSchema(availableMinor: number) {
+  return z.object({
+    amount: z
+      .string()
+      .trim()
+      .min(1, { error: "Enter the amount to pay out" })
+      .transform((text, ctx) => {
+        const paise = rupeesToPaise(text);
+        if (paise === null) {
+          ctx.addIssue({ code: "custom", message: "Enter an amount in rupees, like 25000 or 1250.50" });
+          return z.NEVER;
+        }
+        if (paise > availableMinor) {
+          ctx.addIssue({ code: "custom", message: `Only ${formatPaise(availableMinor)} is available` });
+          return z.NEVER;
+        }
+        return paise;
+      }),
+  });
+}
+export type PayoutFormInput = z.input<ReturnType<typeof payoutSchema>>;
+export type PayoutFormOutput = z.output<ReturnType<typeof payoutSchema>>;
+
+/** The reference of the bank transfer that paid a payout. */
+export const bankReferenceSchema = z.object({
+  bankReference: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter the reference of the bank transfer" })
+    .max(64, { error: "The reference is too long" })
+    .regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/, { error: "Use letters, digits, spaces and . _ / - only" }),
+});
+export type BankReferenceInput = z.infer<typeof bankReferenceSchema>;
+
+/** Why a payout is not made. The beneficiary sees it. */
+export const rejectReasonSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, { error: "Say why, so the beneficiary knows" })
+    .max(255, { error: "Keep the reason under 255 characters" }),
+});
+export type RejectReasonInput = z.infer<typeof rejectReasonSchema>;

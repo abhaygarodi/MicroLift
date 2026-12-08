@@ -1,5 +1,5 @@
 // Small building blocks in the MicroLift style. Server-safe: no hooks, no browser APIs.
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, ComponentPropsWithoutRef, ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 type Size = "md" | "lg";
@@ -33,7 +33,7 @@ export function Button({
   className = "",
   type = "button",
   ...props
-}: ComponentPropsWithoutRef<"button"> & { variant?: Variant; size?: Size }) {
+}: ComponentPropsWithRef<"button"> & { variant?: Variant; size?: Size }) {
   return <button type={type} className={buttonClass(variant, size, className)} {...props} />;
 }
 

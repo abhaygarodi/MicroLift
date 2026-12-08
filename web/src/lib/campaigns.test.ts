@@ -5,6 +5,7 @@ import {
   daysLeftLabel,
   documentKindLabel,
   formatDate,
+  formatDateTime,
   parseCampaignId,
   parseServiceTime,
 } from "./campaigns";
@@ -80,5 +81,13 @@ describe("documentKindLabel", () => {
     expect(documentKindLabel("VERIFICATION_DOCUMENT")).toBe("Verification document");
     expect(documentKindLabel("hospital-letter")).toBe("Hospital letter");
     expect(documentKindLabel(undefined)).toBe("Document");
+  });
+});
+
+describe("formatDateTime", () => {
+  it("shows the date and time in India", () => {
+    expect(formatDateTime("2026-11-02T20:00:00Z")).toBe("03 Nov 2026, 01:30 am");
+    expect(formatDateTime("2026-11-02T20:00:00")).toBe("03 Nov 2026, 01:30 am");
+    expect(formatDateTime(undefined)).toBe("");
   });
 });
