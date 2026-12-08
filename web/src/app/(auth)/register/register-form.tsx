@@ -56,7 +56,7 @@ export function RegisterForm({ initialRole }: { initialRole: RegisterInput["role
   }
 
   return (
-    <form onSubmit={handleSubmit(createAccount)} noValidate className="flex flex-col gap-5">
+    <form method="post" onSubmit={handleSubmit(createAccount)} noValidate className="flex flex-col gap-5">
       {error ? <Notice tone="error">{error}</Notice> : null}
       <fieldset>
         <legend className="mb-2.5 text-sm font-semibold">I want to</legend>

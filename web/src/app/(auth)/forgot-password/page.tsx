@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
           expires soon. Check your spam folder if it does not arrive.
         </Notice>
       ) : (
-        <form onSubmit={handleSubmit(send)} noValidate className="flex flex-col gap-5">
+        <form method="post" onSubmit={handleSubmit(send)} noValidate className="flex flex-col gap-5">
           {error ? <Notice tone="error">{error}</Notice> : null}
           <TextField
             id="email"

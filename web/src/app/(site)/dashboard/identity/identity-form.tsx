@@ -50,7 +50,7 @@ export function IdentityForm({ email, replacing, verified }: Props) {
   }
 
   return (
-    <form onSubmit={send} noValidate className="flex flex-col gap-4">
+    <form method="post" onSubmit={send} noValidate className="flex flex-col gap-4">
       <h2 className="text-lg font-bold">{replacing ? "Send a new document" : "Send your ID document"}</h2>
       <FilePicker
         id="kyc-document"

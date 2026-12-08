@@ -163,6 +163,7 @@ export function NewCampaignForm({ beneficiaryId }: { beneficiaryId: number }) {
 
   return (
     <form
+      method="post"
       onSubmit={(event) => void handleSubmit(create, () => checkDocuments())(event)}
       noValidate
       className="flex flex-col gap-6"

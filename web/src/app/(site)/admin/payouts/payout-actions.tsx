@@ -74,7 +74,12 @@ export function PreparePayout({ campaigns }: { campaigns: PayableCampaign[] }) {
   }
 
   return (
-    <form onSubmit={(event) => void handleSubmit(prepare)(event)} noValidate className="flex flex-col gap-4">
+    <form
+      method="post"
+      onSubmit={(event) => void handleSubmit(prepare)(event)}
+      noValidate
+      className="flex flex-col gap-4"
+    >
       {error ? <Notice tone="error">{error}</Notice> : null}
       <SelectField
         id="payout-campaign"
@@ -178,6 +183,7 @@ export function ApprovedPayoutActions({ payoutId }: { payoutId: number }) {
     <div className="flex flex-col gap-2.5">
       {error ? <Notice tone="error">{error}</Notice> : null}
       <form
+        method="post"
         onSubmit={(event) =>
           void handleSubmit((values) =>
             run(
@@ -240,6 +246,7 @@ function RejectPayout({ payoutId, busy, run }: { payoutId: number; busy: boolean
   }
   return (
     <form
+      method="post"
       onSubmit={(event) =>
         void handleSubmit(async (values) => {
           const rejected = await run(

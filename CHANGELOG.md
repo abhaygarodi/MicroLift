@@ -7,6 +7,11 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- Every form in the new web app is sent with `POST`. A form pressed before the page had
+  finished loading was sent by the browser as a `GET`, which put the email and password in
+  the address bar, the browser history and access logs. An ESLint rule now refuses a form
+  without `method`, and a browser test signs in before the page is ready and checks the
+  address.
 - The new web app keeps the session in `httpOnly`, `Secure`, `SameSite=Lax` cookies and
   calls the API from its own server. Browser JavaScript never sees a token, and nothing is
   stored in `localStorage`. Writes from another origin are refused with `403`.

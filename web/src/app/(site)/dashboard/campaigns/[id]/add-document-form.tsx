@@ -50,7 +50,7 @@ export function AddDocumentForm({ campaignId }: { campaignId: number }) {
   }
 
   return (
-    <form onSubmit={add} noValidate className="flex flex-col gap-3 border-t border-line pt-4">
+    <form method="post" onSubmit={add} noValidate className="flex flex-col gap-3 border-t border-line pt-4">
       <h3 className="text-[15px] font-semibold">Add a document</h3>
       <SelectField
         id="new-document-kind"

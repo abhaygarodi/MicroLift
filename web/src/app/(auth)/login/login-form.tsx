@@ -43,7 +43,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(signIn)} noValidate className="flex flex-col gap-5">
+    <form method="post" onSubmit={handleSubmit(signIn)} noValidate className="flex flex-col gap-5">
       {error ? <Notice tone="error">{error}</Notice> : null}
       <TextField
         id="email"

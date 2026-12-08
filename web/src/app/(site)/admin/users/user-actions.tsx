@@ -31,7 +31,12 @@ export function InviteAdministrator() {
   }
 
   return (
-    <form onSubmit={(event) => void handleSubmit(invite)(event)} noValidate className="flex flex-col gap-4">
+    <form
+      method="post"
+      onSubmit={(event) => void handleSubmit(invite)(event)}
+      noValidate
+      className="flex flex-col gap-4"
+    >
       {error ? <Notice tone="error">{error}</Notice> : null}
       <TextField
         id="invite-name"

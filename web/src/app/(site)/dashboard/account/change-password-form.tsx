@@ -39,7 +39,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(change)} noValidate className="flex flex-col gap-4">
+    <form method="post" onSubmit={handleSubmit(change)} noValidate className="flex flex-col gap-4">
       {error ? <Notice tone="error">{error}</Notice> : null}
       {/* Tells password managers which account the new password belongs to. */}
       <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />

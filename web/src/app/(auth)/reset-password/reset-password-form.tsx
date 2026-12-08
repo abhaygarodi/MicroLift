@@ -57,7 +57,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(save)} noValidate className="flex flex-col gap-5">
+    <form method="post" onSubmit={handleSubmit(save)} noValidate className="flex flex-col gap-5">
       {error ? (
         <Notice tone="error">
           {error} <Link href="/forgot-password">Get a new link</Link>

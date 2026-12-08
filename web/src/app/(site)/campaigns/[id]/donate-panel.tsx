@@ -133,7 +133,7 @@ export function DonatePanel({ campaignId, campaignTitle, donor, ownCampaign }: P
   }
 
   return (
-    <form onSubmit={handleSubmit(donate)} noValidate className="flex flex-col gap-[18px]">
+    <form method="post" onSubmit={handleSubmit(donate)} noValidate className="flex flex-col gap-[18px]">
       <fieldset disabled={busy || ownCampaign} className="flex flex-col gap-[18px]">
         <legend className="mb-2.5 text-sm font-semibold">Choose an amount</legend>
         <div className="grid grid-cols-4 gap-2">
