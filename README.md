@@ -350,6 +350,21 @@ npm run verify     # type check, ESLint, Prettier and Jest
 ```
 Needs Node.js 24. See [web/README.md](web/README.md).
 
+### Browser journeys
+The journeys people take through the web app are tested in Chromium with Playwright
+against the running stack: donor registration to donation, beneficiary identity check to a
+campaign an administrator puts live, two-administrator payouts, password reset, and who
+may see what.
+```bash
+cd tests/e2e
+npm ci
+npx playwright install chromium   # once per machine
+npm test
+```
+Paying journeys need `PAYMENT_GATEWAY=fake`; with Razorpay they are skipped and the report
+says why. Never run it against production: it creates accounts and data. See
+[tests/e2e/README.md](tests/e2e/README.md).
+
 ### Old frontend in development mode
 ```bash
 cd frontend

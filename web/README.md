@@ -78,6 +78,7 @@ Use Node.js 24.
 | `npm run build` / `npm start` | Production build (`.next/standalone`) and server                       |
 | `npm run verify`              | Type check, ESLint, Prettier check and Jest, as the pipeline runs them |
 | `npm test`                    | Jest unit tests                                                        |
+| `../tests/e2e`: `npm test`    | Browser journeys in Playwright against a running stack (its README)    |
 | `npm run api:types`           | Regenerate API types from `../docs/api/*.json`                         |
 | `npm run format`              | Format the code with Prettier                                          |
 

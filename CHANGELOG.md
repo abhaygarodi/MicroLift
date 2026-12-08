@@ -111,6 +111,14 @@ All notable changes are recorded here. The format follows
   check at `/healthz`; the image runs as a non-root user.
 - Jest unit tests for money, validation, dates, statuses, audit records, navigation and
   forwarding rules (109 tests).
+- Browser journeys in Playwright (`tests/e2e`, 9 tests), run in Chromium against the running
+  stack: donor registration, email confirmation and donation; beneficiary identity check,
+  new campaign and its approval by an administrator; a payout prepared by one administrator,
+  approved by another and paid with a bank reference; password reset by emailed link; and
+  access checks (sign-in redirects, administrator pages and APIs refused to a donor, session
+  only in `httpOnly` cookies, cross-site writes refused). The suite invites its own two
+  administrators and deletes them afterwards. They replace the four specs in `frontend/tests`,
+  which go with the old app.
 - The media service keeps files in S3-compatible object storage (Amazon S3 in production,
   RustFS in the local stack and in tests) and their records in its own database
   (`microlift_media`). Uploads go straight from the browser to storage in three steps:

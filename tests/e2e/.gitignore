@@ -1,0 +1,4 @@
+node_modules/
+# Sessions of the run's test accounts: never commit.
+.auth/
+results/
