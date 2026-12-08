@@ -42,12 +42,13 @@ The design decision is recorded in [ADR 0009](../docs/adr/0009-web-app-sessions-
 All read when the server starts; nothing is baked into the build, so one image runs in every
 environment. None of them reaches the browser.
 
-| Variable             | Default                        | Meaning                                                                          |
-| -------------------- | ------------------------------ | -------------------------------------------------------------------------------- |
-| `API_URL`            | `http://localhost:8080`        | The API gateway as this server reaches it (`http://api-gateway:8080` in compose) |
-| `COOKIE_SECURE`      | on in production builds        | `false` only for a plain-http address other than `localhost`                     |
-| `TRUSTED_PROXY_HOPS` | `1`                            | Proxies of ours in front of this site that add `X-Forwarded-For`                 |
-| `PORT`, `HOSTNAME`   | `3000`, `0.0.0.0` in the image | Where the server listens                                                         |
+| Variable             | Default                        | Meaning                                                                                                  |
+| -------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `API_URL`            | `http://localhost:8080`        | The API gateway as this server reaches it (`http://api-gateway:8080` in compose)                         |
+| `COOKIE_SECURE`      | on in production builds        | `false` only for a plain-http address other than `localhost`                                             |
+| `TRUSTED_PROXY_HOPS` | `1`                            | Proxies of ours in front of this site that add `X-Forwarded-For`                                         |
+| `STORAGE_ORIGINS`    | `http://localhost:9000`        | Where pages load pictures from and send uploads to: the S3 bucket and CDN addresses, separated by spaces |
+| `PORT`, `HOSTNAME`   | `3000`, `0.0.0.0` in the image | Where the server listens                                                                                 |
 
 `TRUSTED_PROXY_HOPS` decides which address the gateway's rate limits count. Behind one load
 balancer keep `1`, and let the site be reached only through it. On a developer's machine
@@ -118,14 +119,23 @@ src/
   form values; a full load makes sure nothing typed in one session survives it.
 - Private documents are opened through a link fetched when the button is pressed: links last
   five minutes and every one handed out is recorded.
+- Every page has a Content Security Policy with a fresh nonce (`src/proxy.ts`,
+  `src/lib/server/content-security-policy.ts`). A script runs only if it carries the nonce,
+  is one Next.js wrote into a prerendered page at build time (allowed by its hash, read from
+  `.next/server/app` when the server starts), or is a file from this site or Razorpay's
+  checkout. Injected scripts, inline event handlers and `eval` do not run; Zod is set to
+  `jitless` so it does not try `new Function`. Pictures and uploads may use only
+  `STORAGE_ORIGINS`, and only Razorpay may be framed. The browser tests fail on any
+  violation. See [ADR 0011](../docs/adr/0011-content-security-policy-with-prerendered-pages.md).
 - Administrator pages answer "not found" to everyone else (the services refuse their calls
   too). An administrator's action reloads the page's data from the services afterwards, and
   its outcome is announced in one place on the page, since the item may move to another list.
 
 ## Known gaps
 
-- The Content Security Policy restricts framing, plug-ins and `<base>` only. Restricting
-  scripts needs per-request nonces, which comes with the security review.
+- Styles may be inline (`style-src 'unsafe-inline'`): React writes style attributes. Styles
+  cannot run code.
+- CSP violations are not reported to a collector yet; that comes with the monitoring stack.
 - `npm audit` reports moderate findings in development-only packages used by Jest's coverage
   tooling (`glob`, `minimatch`). `npm audit --omit=dev` is clean.
 - Beneficiaries' bank details are not collected yet: the payout screen asks administrators to

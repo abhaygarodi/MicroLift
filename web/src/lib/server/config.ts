@@ -1,4 +1,5 @@
 import "server-only";
+import { parseOrigins } from "./content-security-policy";
 
 // Settings read on the server when a request is handled, so one built image runs in every
 // environment. None of these reach the browser.
@@ -32,6 +33,15 @@ export function secureCookies(): boolean {
 export function trustedProxyHops(): number {
   const hops = Number.parseInt(setting("TRUSTED_PROXY_HOPS", "1"), 10);
   return Number.isInteger(hops) && hops >= 0 ? hops : 1;
+}
+
+/**
+ * Where browsers load campaign pictures from and send uploads to: the S3 bucket's and the
+ * CDN's addresses in production, RustFS on a developer's machine. Separated by spaces or
+ * commas. Pages may load and send files only there (Content Security Policy).
+ */
+export function storageOrigins(): string[] {
+  return parseOrigins(setting("STORAGE_ORIGINS", "http://localhost:9000"));
 }
 
 /** How long a call to the API may take before the page gives up. */

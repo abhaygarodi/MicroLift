@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- Pages of the web app now have a full Content Security Policy. A script runs only if it
+  carries the page's fresh nonce, is one Next.js wrote into a page at build time (allowed by
+  its hash), or is a file from the site itself or from Razorpay's checkout. Injected scripts,
+  inline event handlers and `eval` no longer run. Pictures and uploads are limited to the
+  storage addresses (`STORAGE_ORIGINS`), and frames to Razorpay. Every browser test fails on
+  a violation. See ADR 0011.
 - The campaign service keeps two rules that only the administrator screens kept before. A
   campaign goes live only once its beneficiary's identity document has been accepted: the
   service asks the auth service (`GET /internal/users/{id}/identity`, administrators only,

@@ -4,9 +4,8 @@ import type { NextConfig } from "next";
 const projectRoot = path.resolve(__dirname);
 
 /**
- * Sent with every page and API answer. Scripts are not restricted here: Next's own inline
- * scripts and Razorpay's checkout need a nonce-based policy, which comes with the security
- * review. These lines cost nothing and block framing, MIME sniffing and plug-ins.
+ * Sent with every answer. Pages get a full Content Security Policy with a fresh nonce from
+ * src/proxy.ts, which replaces the short one here; this one covers API answers and files.
  */
 const securityHeaders = [
   { key: "Content-Security-Policy", value: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'" },

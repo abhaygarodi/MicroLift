@@ -297,6 +297,9 @@ services:
       # Cookies are marked Secure; browsers accept that on http://localhost only.
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       TRUSTED_PROXY_HOPS: ${WEB_TRUSTED_PROXY_HOPS:-1}
+      # Where pages may load pictures from and send uploads to (Content Security Policy):
+      # the storage address browsers are given, as for the media service.
+      STORAGE_ORIGINS: http://localhost:${STORAGE_PORT:-9000}
 
 volumes:
   mysql84-data:

@@ -9,6 +9,9 @@ import {
   writeSession,
   type AuthAnswer,
 } from "@/lib/server/session";
+import { storageOrigins } from "@/lib/server/config";
+import { contentSecurityPolicy, newNonce } from "@/lib/server/content-security-policy";
+import { prerenderedScriptHashes } from "@/lib/server/prerendered-scripts";
 
 // Runs before every page and API call of this site:
 // 1. When the short-lived access token has run out but the refresh token is still there, it
@@ -16,11 +19,17 @@ import {
 //    Pages cannot set cookies themselves, so this is the one place that renews them.
 // 2. It sends people who are not signed in away from account pages to the sign-in page.
 //    The pages check again on the server; this only saves a round trip.
+// 3. It gives every answer a Content Security Policy with a fresh nonce. Next.js reads the
+//    policy on the request and puts the nonce on the scripts of the page it renders.
 
 const SIGNED_IN_AREAS = ["/dashboard", "/admin"];
 
 function needsSignIn(pathname: string): boolean {
   return SIGNED_IN_AREAS.some((area) => pathname === area || pathname.startsWith(`${area}/`));
+}
+
+function isApi(pathname: string): boolean {
+  return pathname === "/api" || pathname.startsWith("/api/");
 }
 
 /** Puts the renewed cookies on the incoming request so this same request already uses them. */
@@ -67,11 +76,23 @@ export async function proxy(request: NextRequest) {
     return redirect;
   }
 
-  if (!renewed && !ended) return NextResponse.next();
+  const headers = renewed || ended ? renewRequestCookies(request, renewed) : new Headers(request.headers);
+  // API answers are JSON, not pages: the fixed policy in next.config.ts covers them.
+  const policy = isApi(pathname)
+    ? null
+    : contentSecurityPolicy({
+        nonce: newNonce(),
+        prerenderedScripts: prerenderedScriptHashes(),
+        storageOrigins: storageOrigins(),
+        development: process.env.NODE_ENV === "development",
+      });
+  if (policy) headers.set("content-security-policy", policy);
+  if (!policy && !renewed && !ended) return NextResponse.next();
 
-  const response = NextResponse.next({ request: { headers: renewRequestCookies(request, renewed) } });
+  const response = NextResponse.next({ request: { headers } });
+  if (policy) response.headers.set("Content-Security-Policy", policy);
   if (renewed) writeSession(response.cookies, renewed);
-  else clearSession(response.cookies);
+  else if (ended) clearSession(response.cookies);
   return response;
 }
 

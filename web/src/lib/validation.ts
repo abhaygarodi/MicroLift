@@ -2,6 +2,10 @@ import { z } from "zod";
 import { CATEGORIES, DOCUMENT_KINDS, type DocumentKind } from "./campaigns";
 import { MAX_DONATION_PAISE, MIN_DONATION_PAISE, PAISE_PER_RUPEE, formatPaise, rupeesToPaise } from "./money";
 
+// Zod would otherwise test whether it may compile code with `new Function`. The site's Content
+// Security Policy forbids that, and the browser reports the refused test as a violation.
+z.config({ jitless: true });
+
 // The same limits the services check (see the Bean Validation annotations of each request).
 // Checking them here only gives a faster answer; the server still decides.
 
