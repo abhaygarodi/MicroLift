@@ -7,6 +7,14 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- Every image runs as user 10001 (given by number, so Kubernetes can enforce `runAsNonRoot`),
+  cannot change its own code, and installs the operating system's security fixes when it is
+  built. The local stack now runs every service with a read-only file system (only `/tmp`
+  and the web app's cache are writable), no Linux capabilities and no privilege escalation,
+  as the Helm chart does. The first image scans found 9 HIGH vulnerabilities with fixes in
+  the Alpine packages (BusyBox, OpenSSL) and 20 in npm's `tar` in the Node.js image; the
+  fixes are installed at build time and the web image no longer ships npm, npx, Corepack
+  or Yarn. See ADR 0012.
 - Pages of the web app now have a full Content Security Policy. A script runs only if it
   carries the page's fresh nonce, is one Next.js wrote into a page at build time (allowed by
   its hash), or is a file from the site itself or from Razorpay's checkout. Injected scripts,
@@ -95,6 +103,23 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- One Helm chart for every service (`deploy/helm`): values per service, a schema that refuses
+  unknown keys and unsafe settings, startup/liveness/readiness probes, rolling releases that
+  keep capacity, PodDisruptionBudgets, autoscaling, NetworkPolicies that admit only each
+  service's known callers, and secrets read key by key from a Kubernetes Secret.
+  See `deploy/helm/README.md` and ADR 0012.
+- The pipeline: a `Jenkinsfile` whose stages run scripts in `ci/scripts` that also run on a
+  developer's machine. Secrets in commits (gitleaks), breaking API changes (oasdiff),
+  vulnerable dependencies, Dockerfiles, the chart and every image (Trivy), the Kubernetes
+  objects (kubeconform), an SBOM for each image, and publishing to ECR with the SBOM
+  attached. Every tool runs from a Docker image pinned by digest. `ci/jenkins/lint.sh` checks
+  the Jenkinsfile with Jenkins' own validator. See `docs/ci/pipeline.md`.
+- The backend image carries its own health check; it takes the service's port as a build
+  argument (`PORT`).
+- `deploy/helm/local-cluster/up.sh` tries the chart in a throwaway Kubernetes cluster (k3s in
+  Docker) with the restricted Pod Security Standard enforced, and forwards the web app and
+  the gateway to the usual local addresses, so the live checks and browser tests run
+  against it.
 - New web app in `web/` (Next.js 16, React 19, TypeScript, Tailwind CSS 4, React Hook Form,
   Zod), in the new teal design: home page, causes list with category filters, campaign page
   with Razorpay checkout, registration as donor or beneficiary, sign-in, email

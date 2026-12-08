@@ -16,3 +16,4 @@ Records are never rewritten; a later record supersedes an earlier one.
 | [0009](0009-web-app-sessions-and-api-access.md) | Web app sessions in cookies, API calls through the web server | Accepted |
 | [0010](0010-campaign-go-live-and-delete-rules.md) | Campaign go-live and delete rules kept by the campaign service | Accepted |
 | [0011](0011-content-security-policy-with-prerendered-pages.md) | Content Security Policy with partially prerendered pages | Accepted |
+| [0012](0012-container-images-and-helm-chart.md) | Container images, one Helm chart and the checks before an image is published | Accepted |

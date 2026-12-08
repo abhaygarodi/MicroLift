@@ -175,13 +175,20 @@ graph TB
 | **ESLint + Prettier** | Code rules and formatting |
 
 ### DevOps and tools
-- **Docker** and **Docker Compose**: the local stack; images run as a non-root user and
-  every long-running container has a health check.
+- **Docker** and **Docker Compose**: the local stack. Images run as user 10001 on a
+  read-only file system with no Linux capabilities, and carry their own health check.
+- **Helm**: one chart for every service (`deploy/helm`), with a values schema, probes,
+  NetworkPolicies, PodDisruptionBudgets and autoscaling. See
+  [deploy/helm/README.md](deploy/helm/README.md).
+- **Jenkins pipeline** (`Jenkinsfile`, scripts in `ci/scripts`): **gitleaks** for secrets,
+  **oasdiff** for breaking API changes, **Trivy** for dependencies, Dockerfiles, the chart and
+  every image, **kubeconform** for the Kubernetes objects, and an SBOM (CycloneDX) for each
+  image. See [docs/ci/pipeline.md](docs/ci/pipeline.md).
 - **Checkstyle**, **ESLint**: code rules.
 - **Live checks** in Python (`tests/smoke`): about 150 checks against the running stack,
   plus a drill that stops the message broker in the middle of donations.
-- Planned (see [Roadmap](#-roadmap)): Jenkins, SonarQube, Trivy, OWASP Dependency-Check,
-  Nexus, ECR, EKS with Helm and Argo CD, Terraform, Prometheus, Grafana, Loki,
+- Planned (see [Roadmap](#-roadmap)): Jenkins, SonarQube and Nexus servers, OWASP
+  Dependency-Check, ECR, EKS with Argo CD, Terraform, Prometheus, Grafana, Loki,
   OpenTelemetry and Jaeger, k6.
 
 ---
@@ -458,11 +465,14 @@ microlift/
 │   └── media-service/            # File uploads and private documents (:8084)
 ├── web/                          # Web app (Next.js, TypeScript)
 ├── deploy/docker/                # Files used by the local stack
-├── docs/                         # ADRs, API specifications, security, payments and files
+├── deploy/helm/                  # One Helm chart for every service, values per service
+├── ci/scripts/                   # The pipeline's checks, also run by hand
+├── docs/                         # ADRs, API specs, pipeline, security, payments, files
 ├── tests/e2e/                    # Browser journeys (Playwright)
 ├── tests/smoke/                  # Live checks and the broker outage drill
 ├── .github/                      # Code owners, pull request and issue templates
 ├── compose.yaml                  # Local stack
+├── Jenkinsfile                   # The pipeline
 ├── .env.example                  # Every setting, explained
 ├── CHANGELOG.md  CONTRIBUTING.md  SECURITY.md
 ```
@@ -585,7 +595,7 @@ Version 2 is built in phases; each ends with its checks passing and a written re
 | 4 | Money path: Razorpay, ledger, outbox, payouts, reconciliation | Done in test mode; webhook needs a public address, settlement comparison and refund/payout emails to come |
 | 5 | Files and identity documents on object storage | Done |
 | 6 | New web app (Next.js) and browser tests | Done |
-| 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Next |
+| 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Done on this machine; running in Jenkins and pushing to ECR wait for the AWS account |
 | 8 | AWS with Terraform, EKS, Argo CD | Waiting for an AWS account |
 | 9 | Monitoring, logs, tracing, alerts to Slack | Planned |
 | 10 | Production launch: load test, restore drill, security review, live keys | Planned |
