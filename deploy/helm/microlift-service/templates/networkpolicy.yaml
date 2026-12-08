@@ -1,0 +1,43 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $policy := .Values.networkPolicy }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "microlift-service.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "microlift-service.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "microlift-service.selectorLabels" . | nindent 6 }}
+  # Incoming connections only. Outgoing ones (database, broker, storage, Razorpay) are not
+  # limited here; the AWS security groups limit what they can reach (Phase 8).
+  policyTypes:
+    - Ingress
+  {{- if or $policy.allowFromServices $policy.allowFromNamespaces $policy.allowFromCidrs }}
+  ingress:
+    - from:
+        {{- range $policy.allowFromServices }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ . }}
+              app.kubernetes.io/part-of: microlift
+        {{- end }}
+        {{- range $policy.allowFromNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+        {{- range $policy.allowFromCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - port: http
+          protocol: TCP
+  {{- else }}
+  # Nobody may connect.
+  ingress: []
+  {{- end }}
+{{- end }}

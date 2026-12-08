@@ -1,0 +1,153 @@
+# Defaults for every MicroLift service. Three files are layered on top, in this order:
+#   1. deploy/helm/services/<service>.yaml   what the service is: port, probes, settings
+#                                            that are the same everywhere, secret names
+#   2. the environment's values (Phase 8)    addresses, sizes, load balancer, image tag
+#   3. --set image.tag=<commit>              written by the pipeline
+# values.schema.json checks the result, so a misspelt key fails instead of being ignored.
+
+# Name of every object, and the app.kubernetes.io/name label. Empty means the Helm release
+# name, which is the service name (auth-service, web, ...).
+nameOverride: ""
+
+# "backend" or "web"; the app.kubernetes.io/component label.
+component: backend
+
+image:
+  # For example <account>.dkr.ecr.ap-south-1.amazonaws.com/microlift/auth-service.
+  repository: ""
+  # The commit the image was built from. Required: no image is ever tagged "latest".
+  tag: ""
+  # sha256:... When set the image is pulled by digest, so a re-pushed tag changes nothing.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Pods to run when autoscaling is off. Two keep the service up while a node is replaced.
+replicaCount: 2
+
+# The port the service listens on. The Kubernetes Service uses the same number, so other
+# services reach it at http://<name>:<port> in every environment, as in compose.yaml.
+port: 8080
+
+# Plain settings, passed as environment variables. A map, so an environment can change one
+# setting without repeating the rest, or remove one by setting it to null.
+env: {}
+
+# Secret settings. They are read from one Kubernetes Secret with a key per variable; in AWS
+# External Secrets writes it from Secrets Manager (Phase 8). This chart never holds a secret
+# value. A missing key stops the pod from starting, unless the key is marked optional.
+secretEnv:
+  # Empty means "<name>-secrets".
+  secretName: ""
+  # For example:
+  #   - name: SPRING_DATASOURCE_PASSWORD
+  #   - name: MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD
+  #     optional: true
+  keys: []
+
+# Spring Boot's health endpoints. The web app sets all three paths to /healthz.
+probes:
+  timeoutSeconds: 3
+  # Until it answers, the other two probes wait. 36 x 5 s = 3 minutes to start.
+  startup:
+    path: /actuator/health/liveness
+    periodSeconds: 5
+    failureThreshold: 36
+  # Fails only when the process is stuck; Kubernetes then restarts it.
+  liveness:
+    path: /actuator/health/liveness
+    periodSeconds: 10
+    failureThreshold: 3
+  # Fails while the service cannot take requests; it then gets none.
+  readiness:
+    path: /actuator/health/readiness
+    periodSeconds: 5
+    failureThreshold: 3
+
+# Memory request = limit, so a pod is never stopped because the node ran short. The JVM's
+# heap is 75% of the limit (JAVA_TOOL_OPTIONS in backend/Dockerfile). Each service measured
+# 330-490 MiB in use on the local stack.
+resources:
+  requests:
+    cpu: 250m
+    memory: 768Mi
+  limits:
+    cpu: "2"
+    memory: 768Mi
+
+# When Kubernetes stops a pod, it keeps serving this long while the load balancer and the
+# other services stop sending it requests; then the app finishes the requests in progress.
+shutdownDelaySeconds: 10
+# Must cover shutdownDelaySeconds and the app's own shutdown (Spring Boot: 30 s at most).
+terminationGracePeriodSeconds: 45
+
+# The only folders a service may write to; the rest of the file system is read-only.
+# Each is an empty folder that lasts as long as the pod. A map, keyed by volume name.
+writableDirs:
+  tmp:
+    path: /tmp
+    sizeLimit: 128Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  # One pod at a time may be moved during node maintenance. With a single replica the node
+  # can still be drained; the service is briefly down.
+  maxUnavailable: 1
+
+serviceAccount:
+  # For example the IAM role the media service uses for S3 (IRSA). EKS Pod Identity needs
+  # no annotation. No pod is given a Kubernetes API token.
+  annotations: {}
+
+# Only listed callers may open a connection to the pods; everything else is refused.
+networkPolicy:
+  enabled: true
+  # Other MicroLift services, by name, in the same namespace.
+  allowFromServices: []
+  # Whole namespaces, by name, such as the monitoring namespace (Phase 9).
+  allowFromNamespaces: []
+  # Address ranges, such as the VPC, so the AWS load balancer can reach pods directly.
+  allowFromCidrs: []
+
+ingress:
+  enabled: false
+  # The AWS Load Balancer Controller (Phase 8). TLS ends at the load balancer.
+  className: alb
+  annotations: {}
+  hosts: []
+  #  - host: www.example.org
+  #    paths:
+  #      - path: /
+  #        pathType: Prefix
+  tls: []
+
+# Spread pods over zones, then over nodes, when the cluster allows it.
+topologySpread:
+  enabled: true
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

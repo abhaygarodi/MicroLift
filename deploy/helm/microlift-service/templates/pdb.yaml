@@ -1,0 +1,16 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "microlift-service.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "microlift-service.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  # A pod that is not ready serves nothing, so moving it never needs to wait.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "microlift-service.selectorLabels" . | nindent 6 }}
+{{- end }}

@@ -1,0 +1,37 @@
+# The web app (Next.js). Browsers talk only to it; it calls the gateway for them and keeps
+# the session in httpOnly cookies.
+# Environments add: STORAGE_ORIGINS, the load balancer (ingress, allowFromCidrs).
+component: web
+port: 3000
+env:
+  API_URL: http://api-gateway:8080
+  COOKIE_SECURE: "true"
+  # The load balancer is the one proxy in front.
+  TRUSTED_PROXY_HOPS: "1"
+probes:
+  timeoutSeconds: 3
+  startup:
+    path: /healthz
+    periodSeconds: 2
+    failureThreshold: 30
+  liveness:
+    path: /healthz
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    path: /healthz
+    periodSeconds: 5
+    failureThreshold: 3
+# Measured at about 85 MiB in use on the local stack.
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 384Mi
+# Next.js keeps its page and picture cache here.
+writableDirs:
+  next-cache:
+    path: /app/.next/cache
+    sizeLimit: 512Mi

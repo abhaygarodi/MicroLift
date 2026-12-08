@@ -1,0 +1,2 @@
+env:
+  STORAGE_ORIGINS: http://localhost:9000

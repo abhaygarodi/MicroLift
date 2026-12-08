@@ -1,0 +1,36 @@
+# Accounts, sign-in, tokens and identity checks. Sends the emails.
+# Environments add: SPRING_DATASOURCE_URL, REDIS_HOST, RABBITMQ_HOST and _PORT,
+# RABBITMQ_USERNAME, MAIL_HOST, MAIL_PORT, MAIL_SMTP_AUTH, MAIL_STARTTLS, MAIL_FROM,
+# WEB_BASE_URL.
+component: backend
+port: 8081
+env:
+  SPRING_DATASOURCE_USERNAME: microlift_auth
+  # Asked about a KYC document before it is recorded for an account.
+  MEDIA_SERVICE_URL: http://media-service:8084
+  API_DOCS_ENABLED: "false"
+secretEnv:
+  keys:
+    - name: SPRING_DATASOURCE_PASSWORD
+    # The key that signs every token (PEM, RSA).
+    - name: JWT_PRIVATE_KEY
+    - name: RABBITMQ_PASSWORD
+    - name: REDIS_PASSWORD
+      optional: true
+    # The mail server's sign-in (Amazon SES SMTP credentials).
+    - name: MAIL_USERNAME
+      optional: true
+    - name: MAIL_PASSWORD
+      optional: true
+    # Creates the first administrator once, on an empty database; remove afterwards.
+    - name: MICROLIFT_BOOTSTRAP_ADMIN_EMAIL
+      optional: true
+    - name: MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD
+      optional: true
+networkPolicy:
+  allowFromServices:
+    - api-gateway
+    # Ask about a beneficiary's identity, and fetch the token signing keys.
+    - campaign-service
+    - donation-service
+    - media-service

@@ -1,0 +1,5 @@
+env:
+  SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/microlift_auth?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+  MAIL_HOST: mailpit
+  MAIL_PORT: "1025"
+  WEB_BASE_URL: http://localhost:3000

@@ -1,0 +1,10 @@
+# The namespace enforces the "restricted" Pod Security Standard: a pod that runs as root, can
+# gain privileges, keeps a Linux capability or has no seccomp profile is refused.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: microlift
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted

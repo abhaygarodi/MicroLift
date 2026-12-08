@@ -1,0 +1,14 @@
+# The stand-in environment for every service: one pod each, the compose stack's backing
+# services by name, and the API documentation on, as in compose.
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false
+topologySpread:
+  enabled: false
+image:
+  tag: local
+env:
+  REDIS_HOST: redis
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USERNAME: microlift
+  API_DOCS_ENABLED: "true"

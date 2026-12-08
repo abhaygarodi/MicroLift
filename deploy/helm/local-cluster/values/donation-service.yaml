@@ -1,0 +1,4 @@
+env:
+  SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/microlift_donation?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+  # Simulated payments, so the live checks and the browser tests can pay.
+  PAYMENT_GATEWAY: fake

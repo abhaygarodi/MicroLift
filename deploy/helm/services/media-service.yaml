@@ -1,0 +1,24 @@
+# Pictures and documents in S3: public pictures, and private identity and campaign
+# documents behind short-lived links. In AWS it reaches S3 with the IAM role of its
+# service account (no stored keys), so STORAGE_ACCESS_KEY and _SECRET_KEY stay unset.
+# Environments add: SPRING_DATASOURCE_URL, MEDIA_PUBLIC_BASE_URL, STORAGE_PUBLIC_BUCKET,
+# STORAGE_PRIVATE_BUCKET, STORAGE_PUBLIC_CDN_URL, serviceAccount.annotations (IRSA).
+component: backend
+port: 8084
+env:
+  SPRING_DATASOURCE_USERNAME: microlift_media
+  JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+  STORAGE_REGION: ap-south-1
+  # Buckets are made by Terraform, not by the service.
+  STORAGE_CREATE_BUCKETS: "false"
+  STORAGE_PATH_STYLE: "false"
+  API_DOCS_ENABLED: "false"
+secretEnv:
+  keys:
+    - name: SPRING_DATASOURCE_PASSWORD
+networkPolicy:
+  allowFromServices:
+    - api-gateway
+    # Ask about a file before an account or a campaign refers to it.
+    - auth-service
+    - campaign-service

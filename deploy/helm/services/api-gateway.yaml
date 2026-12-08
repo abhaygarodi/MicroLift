@@ -1,0 +1,33 @@
+# The API gateway: the web app calls it for the browser, and the load balancer sends it
+# Razorpay's webhooks and links to files. It checks every token and applies rate limits.
+# Environments add: REDIS_HOST, the load balancer (ingress, allowFromCidrs).
+component: backend
+port: 8080
+env:
+  AUTH_SERVICE_URL: http://auth-service:8081
+  CAMPAIGN_SERVICE_URL: http://campaign-service:8082
+  DONATION_SERVICE_URL: http://donation-service:8083
+  MEDIA_SERVICE_URL: http://media-service:8084
+  JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+  # Browsers talk to the web app only, so no other site may call the gateway from a page.
+  CORS_ALLOWED_ORIGINS: ""
+  # One proxy is in front: the load balancer, or the web app passing on the browser's
+  # address. Rate limits count by the address it passes on.
+  TRUSTED_PROXY_HOPS: "1"
+  # The interactive API documentation; an environment may turn it on (staging).
+  API_DOCS_ENABLED: "false"
+secretEnv:
+  keys:
+    # Only when the Redis server asks for a password.
+    - name: REDIS_PASSWORD
+      optional: true
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 512Mi
+networkPolicy:
+  allowFromServices:
+    - web

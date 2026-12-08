@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "microlift-service.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "microlift-service.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  # A new pod must be ready before an old one is stopped, so a release never lowers capacity.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "microlift-service.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "microlift-service.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "microlift-service.name" . }}
+      automountServiceAccountToken: false
+      # Kubernetes would otherwise add variables such as WEB_PORT=tcp://... for every Service.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "microlift-service.selectorLabels" . | nindent 14 }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "microlift-service.selectorLabels" . | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: {{ include "microlift-service.name" . }}
+          image: {{ include "microlift-service.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.port }}
+              protocol: TCP
+          {{- if or .Values.env .Values.secretEnv.keys }}
+          env:
+            {{- range $name, $value := .Values.env }}
+            {{- if not (kindIs "invalid" $value) }}
+            - name: {{ $name }}
+              value: {{ $value | toString | quote }}
+            {{- end }}
+            {{- end }}
+            {{- $secretName := include "microlift-service.secretName" . }}
+            {{- range .Values.secretEnv.keys }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ .name }}
+                  {{- if .optional }}
+                  optional: true
+                  {{- end }}
+            {{- end }}
+          {{- end }}
+          startupProbe:
+            {{- include "microlift-service.probe" (dict "probe" .Values.probes.startup "timeoutSeconds" .Values.probes.timeoutSeconds) | nindent 12 }}
+          livenessProbe:
+            {{- include "microlift-service.probe" (dict "probe" .Values.probes.liveness "timeoutSeconds" .Values.probes.timeoutSeconds) | nindent 12 }}
+          readinessProbe:
+            {{- include "microlift-service.probe" (dict "probe" .Values.probes.readiness "timeoutSeconds" .Values.probes.timeoutSeconds) | nindent 12 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.shutdownDelaySeconds }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- with .Values.writableDirs }}
+          volumeMounts:
+            {{- range $name, $dir := . }}
+            - name: {{ $name }}
+              mountPath: {{ $dir.path }}
+            {{- end }}
+          {{- end }}
+      {{- with .Values.writableDirs }}
+      volumes:
+        {{- range $name, $dir := . }}
+        - name: {{ $name }}
+          emptyDir:
+            sizeLimit: {{ $dir.sizeLimit }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

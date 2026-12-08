@@ -1,0 +1,17 @@
+# Added to check-values.yaml for the two services the load balancer reaches (api-gateway,
+# web), so the checks also cover the Ingress, the address ranges and autoscaling.
+autoscaling:
+  enabled: true
+networkPolicy:
+  allowFromCidrs:
+    - 10.20.0.0/16
+ingress:
+  enabled: true
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+  hosts:
+    - host: check.example
+      paths:
+        - path: /
+          pathType: Prefix

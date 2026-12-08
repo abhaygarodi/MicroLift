@@ -1,0 +1,10 @@
+{{ include "microlift-service.name" . }} {{ .Values.image.tag }} is installed in {{ .Release.Namespace }}.
+
+Other services reach it at http://{{ include "microlift-service.name" . }}:{{ .Values.port }}.
+{{- if .Values.secretEnv.keys }}
+It reads its secret settings from the Secret "{{ include "microlift-service.secretName" . }}"; the pods
+wait until that Secret has every key that is not optional.
+{{- end }}
+
+Watch the rollout:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "microlift-service.name" . }}

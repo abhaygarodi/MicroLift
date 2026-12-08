@@ -1,0 +1,21 @@
+# Campaigns, their review and their totals (from captured donations on the broker).
+# Environments add: SPRING_DATASOURCE_URL, RABBITMQ_HOST and _PORT, RABBITMQ_USERNAME.
+component: backend
+port: 8082
+env:
+  SPRING_DATASOURCE_USERNAME: microlift_campaign
+  JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+  # Asked about a picture or document before a campaign refers to it.
+  MEDIA_SERVICE_URL: http://media-service:8084
+  # Asked whether a beneficiary's identity is accepted before a campaign goes live.
+  AUTH_SERVICE_URL: http://auth-service:8081
+  API_DOCS_ENABLED: "false"
+secretEnv:
+  keys:
+    - name: SPRING_DATASOURCE_PASSWORD
+    - name: RABBITMQ_PASSWORD
+networkPolicy:
+  allowFromServices:
+    - api-gateway
+    # Checks a campaign before taking a donation for it.
+    - donation-service

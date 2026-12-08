@@ -1,0 +1,6 @@
+# A stand-in environment for the chart checks (ci/scripts/check-chart.sh): Helm's lint and
+# render, the Kubernetes schema check and Trivy's configuration scan. No real environment
+# uses it; staging and production values come with Phase 8.
+image:
+  repository: 000000000000.dkr.ecr.ap-south-1.amazonaws.com/microlift/check
+  tag: 0123456789abcdef0123456789abcdef01234567
