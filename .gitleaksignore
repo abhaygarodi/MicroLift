@@ -9,5 +9,8 @@
 # an example Idempotency-Key (a random UUID) in the API documentation
 191f31e33924f0a8805173e55c596df9b5aeac15:README.md:generic-api-key:416
 
-# Javadoc text ("access tokens: RS256-signed ..."), not a key
+# Javadoc text that describes the RS256 access tokens, not a key
 a59b2f02392462425223d24fb79657e3065de268:backend/auth-service/src/main/java/com/microlift/security/TokenService.java:generic-api-key:18
+
+# this file's own comment on the Javadoc finding above, which quoted the Javadoc text
+437f80d14733db7db33c93e0fdb8071a177f74b2:.gitleaksignore:generic-api-key:12
