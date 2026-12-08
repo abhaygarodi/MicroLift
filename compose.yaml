@@ -60,6 +60,9 @@ services:
       RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY in .env}
       # The region the media service signs its requests for
       RUSTFS_REGION: ap-south-1
+      # The new web app sends uploads here straight from the browser (PUT to a signed link),
+      # so its address must be allowed cross-origin. In the cloud the bucket's CORS rule does this.
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${STORAGE_CORS_ALLOWED_ORIGINS:-http://localhost:${WEB_V2_PORT:-3001}}
     volumes:
       - storage-data:/data
     healthcheck:

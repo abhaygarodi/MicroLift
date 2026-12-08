@@ -107,10 +107,21 @@ Settings of the media service:
 The tests run against a real RustFS container, so the rules above (wrong type, wrong size,
 missing signature, expired link) are proven against storage and not against a mock.
 
+## Uploads from the browser
+
+The web app (`web/`) sends files to storage itself, so storage must accept cross-origin
+`PUT` requests from the site's address, and from no other.
+
+- Locally the `storage` container allows `STORAGE_CORS_ALLOWED_ORIGINS` (default
+  `http://localhost:3001`, the new web app) through `RUSTFS_CORS_ALLOWED_ORIGINS`.
+- On Amazon S3 the same rule is a CORS configuration on both buckets: allowed origin the
+  site's address, methods `PUT` and `GET`, header `Content-Type`. It is written with the
+  Terraform for the buckets.
+
 ## Not built yet
 
-- Browsers sending files straight to storage need a CORS rule on the bucket. It comes with
-  the new web app and the Terraform for the buckets.
+- The bucket CORS rule in Terraform (above).
+
 - Virus scanning of uploads.
 - How long identity documents are kept, and deleting them afterwards. That is a legal
   decision the owner must make first (see ADR 0006).
