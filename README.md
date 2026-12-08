@@ -152,8 +152,8 @@ graph TB
 | **Jest + Testing Library** | Unit tests |
 | **ESLint + Prettier** | Code rules and formatting |
 
-The old React/Vite app in `frontend/` is kept until the new one has the beneficiary and
-administrator screens.
+The old React/Vite app in `frontend/` is still in the stack; the new app has all of its
+screens, and it is removed next.
 
 ### DevOps & Tools
 - **Docker** & **Docker Compose**: local stack; non-root images with health checks
@@ -294,7 +294,7 @@ shows every service as `healthy` when the stack is ready.
 
 #### 4️⃣ Open the application
 - **Web app**: http://localhost:3001 (`WEB_V2_PORT`)
-- **Old web app** (beneficiary and admin screens until they move): http://localhost (`WEB_PORT`)
+- **Old web app** (to be removed): http://localhost (`WEB_PORT`)
 - **API gateway**: http://localhost:8080
 - **API documentation (Swagger UI)**: http://localhost:8080/swagger-ui.html
 - **Emails the app sends** (confirmation and password-reset links): http://localhost:8025.

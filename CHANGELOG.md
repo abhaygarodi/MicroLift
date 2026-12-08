@@ -91,11 +91,21 @@ All notable changes are recorded here. The format follows
   paid out and available, payouts with bank references, recent donations and documents, where
   more documents can be added.
 - Account page: profile, email confirmation state and password change (signs out everywhere).
+- Administrator screens in the new web app (`/admin`): a verification queue of campaigns and
+  identity documents waiting, oldest first, with the campaign's facts, story, picture,
+  documents and the beneficiary's identity side by side; approve, reject, take down or
+  delete a campaign; accept or refuse an identity document. Payouts: prepare one against the
+  money a campaign has available, approve it as a second administrator, record the bank
+  transfer reference, or reject it with a reason. Users: beneficiaries with their identity
+  state, administrators, invitations and account deletion. Reconciliation: the latest
+  checks, a "check now" button and each check's findings. Audit log of account actions,
+  page by page. The header's "Admin" button leads there.
 - Uploads go from the browser straight to storage with the media service's signed links;
   the local storage allows the new web app's address (`STORAGE_CORS_ALLOWED_ORIGINS`).
 - `web` service in `compose.yaml` on port 3001 (`WEB_V2_PORT`), with a container health
   check at `/healthz`; the image runs as a non-root user.
-- Jest unit tests for money, validation, dates, navigation and forwarding rules (61 tests).
+- Jest unit tests for money, validation, dates, statuses, audit records, navigation and
+  forwarding rules (109 tests).
 - The media service keeps files in S3-compatible object storage (Amazon S3 in production,
   RustFS in the local stack and in tests) and their records in its own database
   (`microlift_media`). Uploads go straight from the browser to storage in three steps:
@@ -199,8 +209,8 @@ All notable changes are recorded here. The format follows
 - Links in confirmation and password-reset emails point at the new web app
   (`WEB_BASE_URL`, default `http://localhost:3001`).
 - Access tokens last 15 minutes in local use too. The old web app (`frontend/`), which cannot
-  renew a token, signs out when it ends; it stays until the new app has the beneficiary and
-  administrator screens.
+  renew a token, signs out when it ends. The new app now has every screen the old one had;
+  the old one is removed next.
 - The web app no longer sends donation emails from the browser (EmailJS); the server sends
   the receipt and the beneficiary's notice once the money is taken.
 - `GET /api/media/files/{id}` answers with a redirect to the file instead of the bytes, and

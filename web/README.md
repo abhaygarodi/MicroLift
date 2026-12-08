@@ -3,11 +3,12 @@
 The website of MicroLift: browse causes, donate through Razorpay, register, sign in, confirm an
 email address and reset or change a password. Beneficiaries send their ID for the identity
 check, start campaigns with a picture and documents, and follow donations, payouts and
-reviews of each campaign. Built with Next.js 16 (App Router), React 19, TypeScript,
-Tailwind CSS 4, React Hook Form and Zod.
+reviews of each campaign. Administrators review campaigns and identity documents, run
+payouts with two approvals, manage users, and follow reconciliation and the audit log.
+Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, React Hook Form
+and Zod.
 
-It replaces the old React app in `../frontend`, which stays until the administrator screens
-are rebuilt here.
+It replaces the old React app in `../frontend`, which is removed next.
 
 ## How it talks to the API
 
@@ -86,6 +87,7 @@ Use Node.js 24.
 src/
   app/(site)/      public pages, campaign pages, donation panel, legal pages
   app/(site)/dashboard/  overview, account, identity check, new campaign, campaign management
+  app/(site)/admin/      verification queue, payouts, users, reconciliation, audit log
   app/(auth)/      sign in, register, forgot/reset password, confirm email
   app/api/         session routes and the forwarding route to the gateway
   proxy.ts         renews expired sessions, sends signed-out users to /login
@@ -110,6 +112,9 @@ src/
   form values; a full load makes sure nothing typed in one session survives it.
 - Private documents are opened through a link fetched when the button is pressed: links last
   five minutes and every one handed out is recorded.
+- Administrator pages answer "not found" to everyone else (the services refuse their calls
+  too). An administrator's action reloads the page's data from the services afterwards, and
+  its outcome is announced in one place on the page, since the item may move to another list.
 
 ## Known gaps
 
@@ -117,8 +122,16 @@ src/
   scripts needs per-request nonces, which comes with the security review.
 - `npm audit` reports moderate findings in development-only packages used by Jest's coverage
   tooling (`glob`, `minimatch`). `npm audit --omit=dev` is clean.
-- Administrator screens (verification queue, identity and campaign review, payouts, users,
-  audit) are not built yet; the old app covers them for now.
+- Some rules are kept by the administrator screens only, not yet by the services: a
+  campaign can be approved only once its beneficiary's identity is accepted, and only a
+  campaign that has received no money can be deleted. They move into the campaign service
+  next.
+- Beneficiaries' bank details are not collected yet: the payout screen asks administrators to
+  confirm the account with the beneficiary before making the transfer.
+- Donor accounts are not listed on the users page; the account service has no list for them.
+- The audit log page shows account actions (invitations, identity reviews, deletions). The
+  other services write their audit records to their logs, which become searchable with the
+  log stack (Loki).
 - A page that decides "not found" inside a streamed section answers `200` with the not-found
   view and `noindex`, because the status is sent before the section is rendered.
 - The terms, privacy and refund pages are drafts with `[BRACKETED]` places for the
