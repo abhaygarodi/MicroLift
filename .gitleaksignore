@@ -1,0 +1,13 @@
+# Gitleaks findings checked by hand and accepted: each is listed by its exact fingerprint
+# (commit:file:rule:line), so the same text anywhere else is still reported. The history
+# clean-up (Phase 0) gives every commit a new id: run ci/scripts/scan-repository.sh on the
+# whole history afterwards and replace these lines with the new fingerprints.
+
+# test-only credentials of a throwaway storage container started by the tests
+01e993c116ed9402afc4ad6953ad0166b32e48b6:backend/media-service/src/test/java/com/microlift/mediaservice/support/ContainersConfig.java:generic-api-key:20
+
+# an example Idempotency-Key (a random UUID) in the API documentation
+191f31e33924f0a8805173e55c596df9b5aeac15:README.md:generic-api-key:416
+
+# Javadoc text ("access tokens: RS256-signed ..."), not a key
+a59b2f02392462425223d24fb79657e3065de268:backend/auth-service/src/main/java/com/microlift/security/TokenService.java:generic-api-key:18

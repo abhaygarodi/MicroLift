@@ -1,0 +1,10 @@
+# Jenkins plugins the Jenkinsfile needs. Phase 2 builds the controller image from this list
+# (jenkins-plugin-cli --plugin-file) and pins the versions; ci/jenkins/lint.sh uses it to
+# check the Jenkinsfile with Jenkins' own validator.
+workflow-aggregator
+workflow-multibranch
+github-branch-source
+git
+timestamper
+junit
+sonar

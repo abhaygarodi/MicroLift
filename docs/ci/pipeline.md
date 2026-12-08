@@ -1,0 +1,109 @@
+# The pipeline
+
+The [`Jenkinsfile`](../../Jenkinsfile) checks every branch and pull request, and publishes the
+images from `main`. Each stage runs the project's own build commands or a script in
+[`ci/scripts`](../../ci/scripts), so every check can be repeated on a developer's machine.
+The scripts need only bash and Docker (Git Bash works on Windows): every tool runs from a
+Docker image pinned by digest in [`ci/scripts/tools.sh`](../../ci/scripts/tools.sh), so Jenkins
+and a laptop use exactly the same versions. Why it is built this way:
+[ADR 0008](../adr/0008-delivery-pipeline-and-gitops.md) and
+[ADR 0012](../adr/0012-container-images-and-helm-chart.md).
+
+## Stages
+
+| # | Stage | Runs | Fails the build on |
+|---|---|---|---|
+| 1 | Secrets | `ci/scripts/scan-secrets.sh <commits>` (gitleaks) | Any secret in the commits being checked |
+| 2 | Backend | `./mvnw verify` in `backend/` | A Checkstyle violation or a failing unit or integration test |
+| 3 | Web | `npm ci`, `npm run verify`, `npm run build` in `web/` | A type error, an ESLint or Prettier finding, a failing Jest test, a failed build |
+| 4 | API compatibility | `ci/scripts/check-api.sh <base>` (oasdiff) | A breaking change to an API specification in `docs/api` |
+| 5 | Dependencies | `ci/scripts/scan-dependencies.sh` (Trivy) | A HIGH or CRITICAL vulnerability with a fix in a declared dependency (npm lock files, Maven POMs) |
+| 6 | Chart and Dockerfiles | `ci/scripts/check-chart.sh` (Helm, kubeconform, Trivy) | A lint or Kubernetes schema error; a HIGH or CRITICAL misconfiguration |
+| 7 | Images | `ci/scripts/build-image.sh` and `scan-image.sh` for each service (Trivy) | A HIGH or CRITICAL vulnerability with a fix; a HIGH or CRITICAL secret in an image |
+| | *Pull requests stop here.* | | |
+| 8 | SonarQube | Maven's SonarQube analysis, then the quality gate | A failed quality gate |
+| 9 | Publish images | `ci/scripts/push-image.sh` for each service | A push or SBOM upload that fails |
+
+Which commits stage 1 reads: a pull request's own commits; on a branch, those since the last
+build that passed; on a branch's first build, the whole history. Stage 4 compares with the
+pull request's target branch, or on a branch with the last commit that passed.
+
+Kept with each build: the test reports, the rendered Kubernetes objects
+(`build/ci/chart/`), and for each image the full Trivy report and its SBOM
+(`build/ci/images/<service>.trivy.json`, `<service>.cdx.json`), and after publishing the
+image digests.
+
+## Images
+
+- Tagged `microlift/<service>:<commit>` with the full commit id, and labelled with it
+  (`org.opencontainers.image.revision`). No image is ever tagged `latest`.
+- Built with `--pull`, and every image installs the operating system's security fixes when it
+  is built, so a fix released after the base image is not missed.
+- Scanned before they are pushed. Published to Amazon ECR as
+  `<registry>/microlift/<service>:<commit>`, with the SBOM attached to the image in the
+  registry (an OCI referrer, `application/vnd.cyclonedx+json`), so the registry can tell
+  which packages each image carries. `oras discover <image>` lists it.
+
+## Running the checks on your machine
+
+From the repository root, with Docker running:
+
+```bash
+ci/scripts/scan-secrets.sh                 # commits not on origin/main; "--all" for everything
+ci/scripts/check-api.sh                    # against origin/main
+ci/scripts/scan-dependencies.sh            # after a Maven build, so ~/.m2 has the POMs
+ci/scripts/check-chart.sh
+ci/scripts/build-image.sh auth-service local
+ci/scripts/scan-image.sh auth-service local
+ci/jenkins/lint.sh                         # the Jenkinsfile, in a throwaway Jenkins (about 3 minutes)
+```
+
+The first Trivy run downloads its vulnerability database (about 1 minute); it is kept in the
+Docker volume `microlift-trivy-cache`. Reports go to `build/ci/` (git-ignored).
+
+On Windows the scans read the repository through Docker Desktop's file sharing, which is
+slower than on Linux. The scripts copy out only the files a scan needs for that reason.
+
+## Accepted findings
+
+The usual answer to a finding is to update the package or the base image. When a finding has
+been checked and does not apply, it is recorded, with the reason, in:
+
+- [`.gitleaksignore`](../../.gitleaksignore): secrets, by exact fingerprint (commit, file,
+  rule, line), so the same text anywhere else is still reported.
+- [`.trivyignore.yaml`](../../.trivyignore.yaml): vulnerabilities and misconfigurations, each
+  with an end date after which the scan fails again.
+
+## Status
+
+| | Status |
+|---|---|
+| Scripts for stages 1 and 4 to 7, and publishing | Run on this machine with Docker; each gate also shown to fail on a planted problem (see below). Publishing was run against a local OCI registry: the SBOM was attached to the pushed digest and read back unchanged |
+| The chart in a cluster | `deploy/helm/local-cluster/up.sh` (k3s, restricted Pod Security): live checks 156/156 and browser tests 9/9 against it; see [deploy/helm/README.md](../../deploy/helm/README.md) |
+| Stages 2 and 3 | The project's own build commands, run locally at every change |
+| The Jenkinsfile's syntax | Validated by Jenkins 2.580.3's own validator with the plugins in [`ci/jenkins/plugins.txt`](../../ci/jenkins/plugins.txt) (`ci/jenkins/lint.sh`); a copy with a misspelt option and condition is refused |
+| Jenkins itself (agents, plugins, SonarQube, the ECR sign-in) | Not run yet: Jenkins, SonarQube and ECR come with the AWS account (Phase 2) |
+| Deploying to staging, browser and load tests there, promotion to production, Slack | Phase 8 and 9; written then, with the GitOps repository |
+| Maven artefacts to Nexus | With Nexus (Phase 2) |
+| SonarQube analysis of the web app | With SonarQube (Phase 2) |
+
+Results on 2026-12-08, all six images built from the same commit:
+
+| Check | Result |
+|---|---|
+| Secrets in the 39 commits of `v2` | 3 findings, each checked and a false positive (test-only storage keys, an example `Idempotency-Key`, Javadoc text); recorded in `.gitleaksignore` |
+| Declared dependencies (7 POMs, 2 npm lock files) | No fixable HIGH or CRITICAL |
+| Chart (6 services, 34 objects) and both Dockerfiles | No HIGH or CRITICAL misconfiguration; valid for Kubernetes 1.35 |
+| Images, first scan | 9 fixable HIGH in Alpine packages (BusyBox, OpenSSL) in every backend image; 20 in npm's `tar` in the web image |
+| Images, after the fixes (OS fixes at build time, no npm in the web image) | No fixable HIGH or CRITICAL, no secret, in all six |
+
+Each gate was shown to fail on a planted problem:
+
+| Gate | Planted problem | Result |
+|---|---|---|
+| Secrets | A made-up GitHub token committed in a throwaway clone | 1 finding, exit 1 |
+| API compatibility | An endpoint removed from a copy of a specification | `api-path-removed-without-deprecation`, exit 1 |
+| Chart | `readOnlyRootFilesystem: false` | KSV-0014 (HIGH), exit 1 |
+| Chart values | A misspelt key, `image.tag: latest`, `runAsNonRoot: false`, no tag | Refused by the schema or the chart |
+| Image vulnerabilities | An old Alpine release (3.19.0) | 6 fixable HIGH, exit 1 |
+| Image secrets | A made-up GitHub token in an image's `ENV` | 2 CRITICAL, exit 1 |

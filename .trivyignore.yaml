@@ -1,0 +1,14 @@
+# Findings the pipeline's Trivy scans accept, each with the reason and an end date, after which
+# the scan fails again and the finding has to be looked at anew. Keep this list short: the
+# usual answer to a finding is to update the package or the base image.
+#
+# Example:
+#   vulnerabilities:
+#     - id: CVE-2026-00000
+#       paths:
+#         - app/app.jar
+#       statement: Only reachable through feature X, which MicroLift does not use.
+#       expired_at: 2027-03-31
+vulnerabilities: []
+misconfigurations: []
+secrets: []
