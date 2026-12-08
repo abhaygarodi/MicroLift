@@ -21,7 +21,7 @@ class CampaignApiIT extends IntegrationTestBase {
     void aCampaignIsCreatedPendingAndItsOwnerSeesItsDocuments() {
         long owner = newUserId();
         Map<String, Object> request = validCampaign("Books for class 10", owner);
-        request.put("goalAmount", 1234.56);
+        request.put("goalAmountMinor", 123_456);
         String picture = pictureOf(owner);
         String feeLetter = documentOf(owner);
         // The client names each file by whatever address it knows it under.
@@ -36,11 +36,10 @@ class CampaignApiIT extends IntegrationTestBase {
                 .containsEntry("status", "PENDING")
                 .containsEntry("imageUrl", picture)
                 .containsEntry("category", "EDUCATION")
-                .containsEntry("goalAmount", 1234.56)
                 .containsEntry("goalAmountMinor", 123_456)
-                .containsEntry("raisedAmount", 0.0)
                 .containsEntry("raisedAmountMinor", 0)
-                .containsEntry("currency", "INR");
+                .containsEntry("currency", "INR")
+                .doesNotContainKeys("goalAmount", "raisedAmount");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> documents = (List<Map<String, Object>>) created.getBody().get("documents");
         assertThat(documents).singleElement().satisfies(document -> assertThat(document)
@@ -147,7 +146,7 @@ class CampaignApiIT extends IntegrationTestBase {
     void anInvalidCampaignIsRejectedFieldByField() {
         long owner = newUserId();
         Map<String, Object> request = validCampaign("", owner);
-        request.put("goalAmount", -100);
+        request.put("goalAmountMinor", -100);
         request.put("endDate", LocalDate.now().minusDays(1).toString());
 
         ResponseEntity<Map<String, Object>> response = post("/api/campaigns", request, beneficiary(owner));
@@ -157,7 +156,7 @@ class CampaignApiIT extends IntegrationTestBase {
         @SuppressWarnings("unchecked")
         List<Map<String, String>> errors = (List<Map<String, String>>) response.getBody().get("errors");
         assertThat(errors).extracting(error -> error.get("field"))
-                .containsExactlyInAnyOrder("title", "goalAmount", "endDate");
+                .containsExactlyInAnyOrder("title", "goalAmountMinor", "endDate");
     }
 
     @Test

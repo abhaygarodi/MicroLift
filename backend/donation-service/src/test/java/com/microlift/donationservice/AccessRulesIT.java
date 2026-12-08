@@ -57,9 +57,6 @@ class AccessRulesIT extends IntegrationTestBase {
                 c -> startDonation(campaignId, 5_000, c), 401, 200, 200, 200, 200);
         expect(rules, "POST /api/donations/confirm (the donor's order)",
                 c -> confirm(paid, c), 401, 200, 403, 403, 403);
-        expect(rules, "POST /api/donations/verify (mock step, for the donor)",
-                c -> post("/api/donations/verify", Map.of("amount", 50, "campaignId", campaignId, "donorId", donorId,
-                        "isAnonymous", false), c), 401, 200, 403, 403, 403);
         expect(rules, "GET  /api/donations/donor/{donor}",
                 c -> getList("/api/donations/donor/" + donorId, c), 401, 200, 403, 403, 200);
         expect(rules, "GET  /api/donations/campaign/{id}",
@@ -70,10 +67,15 @@ class AccessRulesIT extends IntegrationTestBase {
         expect(rules, "POST /api/donations (removed)",
                 c -> post("/api/donations", Map.of("amount", 5000, "campaignId", campaignId, "donorId", donorId), c),
                 401, 404, 404, 404, 404);
+        expect(rules, "POST /api/donations/create-payment-intent (removed)",
+                c -> post("/api/donations/create-payment-intent", Map.of("amount", 50), c), 401, 404, 404, 404, 404);
+        expect(rules, "POST /api/donations/verify (removed)",
+                c -> post("/api/donations/verify", Map.of("amount", 50, "campaignId", campaignId, "donorId", donorId),
+                        c), 401, 404, 404, 404, 404);
         expect(rules, "POST /api/payouts", c -> post("/api/payouts", payout, c), 401, 403, 403, 403, 201);
-        expect(rules, "POST /api/payouts/request (current web app)",
-                c -> post("/api/payouts/request?campaignId=" + ownCampaign + "&beneficiaryId=" + beneficiaryId
-                        + "&amount=10", null, c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/payouts/request (removed)",
+                c -> post("/api/payouts/request?campaignId=" + ownCampaign + "&amount=10", null, c),
+                401, 404, 404, 404, 404);
         expect(rules, "GET  /api/payouts/campaign/{id}/funds",
                 c -> get("/api/payouts/campaign/" + ownCampaign + "/funds", c), 401, 403, 403, 200, 200);
         expect(rules, "GET  /api/payouts/beneficiary/{beneficiary}",
@@ -104,11 +106,10 @@ class AccessRulesIT extends IntegrationTestBase {
         long victim = newId();
         long campaignId = newId();
 
-        ResponseEntity<Map<String, Object>> response = post("/api/donations/verify", Map.of("amount", 999,
-                "campaignId", campaignId, "donorId", victim, "isAnonymous", false), callers.get("other donor"));
+        // The donor is always the caller; a donor named in the request is not taken.
+        post("/api/donations/orders", Map.of("amountMinor", 99_900, "campaignId", campaignId, "donorId", victim),
+                callers.get("other donor"));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(CAMPAIGN_SERVICE.callsFor(campaignId)).isEmpty();
         assertThat(getList("/api/donations/donor/" + victim, ADMIN).getBody()).isEmpty();
     }
 

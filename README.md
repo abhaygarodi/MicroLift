@@ -363,73 +363,75 @@ says why. Never run it against production: it creates accounts and data. See
 
 ## 📡 API Documentation
 
-### Base URL: `http://localhost:8080/api`
+Every service publishes an OpenAPI 3 specification. Browse them all in Swagger UI at
+http://localhost:8080/swagger-ui.html; the committed copies are in [docs/api](docs/api/), and
+who may call what is in [docs/security/access-rules.md](docs/security/access-rules.md).
 
-### Authentication Endpoints
+Base address: `http://localhost:8080/api` (the gateway). Browsers do not call it: the web app
+calls it from its server with the user's token. Amounts are always whole paise
+(`amountMinor`, `goalAmountMinor`; 100 paise = 1 rupee). Errors use the problem-details
+format (RFC 9457).
 
-#### Register User
+### Accounts
+
+#### Register (donor or beneficiary)
 ```http
 POST /auth/register
 Content-Type: application/json
 
 {
-  "fullName": "John Doe",
-  "email": "john@example.com",
-  "password": "password123",
-  "phoneNumber": "1234567890",
+  "fullName": "Anita Rao",
+  "email": "anita@example.com",
+  "password": "a long passphrase",
   "role": "BENEFICIARY"
 }
 ```
+Administrators cannot register; see [First administrator](#first-administrator).
 
-#### Login
+#### Sign in
 ```http
 POST /auth/login
 Content-Type: application/json
 
-{
-  "email": "john@example.com",
-  "password": "password123"
-}
+{ "email": "anita@example.com", "password": "a long passphrase" }
+```
+The answer holds a 15-minute access token (`token`, send it as `Authorization: Bearer`),
+a one-time `refreshToken` for `POST /auth/refresh`, and the user's role and KYC status.
 
-Response:
+### Campaigns
+
+#### Start a campaign (beneficiary)
+```http
+POST /campaigns
+Authorization: Bearer <token>
+Content-Type: application/json
+
 {
-  "token": "eyJhbGciOiJIUzI1NiIs...",
-  "user": { "id": 1, "role": "BENEFICIARY", ... }
+  "beneficiaryId": 12,
+  "title": "Books and fees for class 10",
+  "description": "What the money is for ...",
+  "category": "EDUCATION",
+  "goalAmountMinor": 5000000,
+  "endDate": "2027-03-31",
+  "location": "Pune",
+  "imageUrl": "<url of a finished CAMPAIGN_IMAGE upload>",
+  "documentUrls": ["<url of a finished CAMPAIGN_DOCUMENT upload>"]
 }
 ```
+Files are uploaded first in three steps (`POST /media/uploads`, `PUT` to storage,
+`POST /media/uploads/{id}/complete`); see [docs/files.md](docs/files.md). The campaign
+starts as `PENDING`.
 
-### Campaign Endpoints
-
-#### Get All Public Campaigns
+#### Public campaigns
 ```http
-GET /campaigns/public
-```
-
-#### Get Campaign by ID
-```http
+GET /campaigns/active
 GET /campaigns/{id}
 ```
 
-#### Create Campaign (Requires Auth)
+#### Approve, reject or take down (administrators)
 ```http
-POST /campaigns
-Authorization: Bearer {token}
-Content-Type: multipart/form-data
-
-title: "Help Student Education"
-description: "Campaign description..."
-category: "EDUCATION"
-goalAmount: 50000
-location: "Mumbai"
-endDate: "2024-12-31"
-thumbnail: [file]
-documents: [files]
-```
-
-#### Verify Campaign (Admin Only)
-```http
-PUT /admin/campaigns/{id}/verify?status=ACTIVE
-Authorization: Bearer {admin_token}
+POST /campaigns/{id}/verify?status=ACTIVE
+Authorization: Bearer <administrator token>
 ```
 
 ### Donation Endpoints

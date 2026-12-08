@@ -6,14 +6,11 @@ import java.time.LocalDateTime;
 /**
  * What the API tells callers about a user. The entity is never returned directly, so the
  * password hash cannot leak.
- *
- * <p>{@code username} repeats the email because the current web app reads it.
  */
 public record UserResponse(
         Long id,
         String fullName,
         String email,
-        String username,
         boolean emailVerified,
         String phoneNumber,
         String role,
@@ -27,7 +24,6 @@ public record UserResponse(
         return new UserResponse(
                 user.getId(),
                 user.getFullName(),
-                user.getEmail(),
                 user.getEmail(),
                 user.getEmailVerifiedAt() != null,
                 user.getPhoneNumber(),
@@ -43,7 +39,6 @@ public record UserResponse(
      * seeing who donated. No contact details, role or KYC data.
      */
     public static UserResponse publicView(User user) {
-        return new UserResponse(user.getId(), user.getFullName(), null, null, false, null, null, false, null, null,
-                null);
+        return new UserResponse(user.getId(), user.getFullName(), null, false, null, null, false, null, null, null);
     }
 }

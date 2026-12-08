@@ -1,6 +1,5 @@
 package com.microlift.donationservice.dto;
 
-import com.microlift.common.money.Paise;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.donationservice.entity.Donation;
 import java.time.Instant;
@@ -8,13 +7,12 @@ import java.time.Instant;
 /**
  * What the API tells callers about a donation.
  *
- * <p>{@code amountMinor} is the exact amount in paise. {@code amount} is the same in rupees
- * and {@code donatedAt} and {@code transactionId} repeat other fields, because the current
- * web app reads those names.
+ * <p>{@code amountMinor} is the amount in paise. {@code donatedAt} is when the money arrived
+ * (when it was asked for, while it has not). {@code transactionId} is the payment provider's
+ * reference, shown to the donor and administrators only.
  */
 public record DonationResponse(
         Long id,
-        Double amount,
         long amountMinor,
         String currency,
         Long donorId,
@@ -45,7 +43,6 @@ public record DonationResponse(
     private static DonationResponse of(Donation donation, Long donorId, String transactionId) {
         return new DonationResponse(
                 donation.getId(),
-                Paise.toRupees(donation.getAmountMinor()),
                 donation.getAmountMinor(),
                 donation.getCurrency(),
                 donorId,

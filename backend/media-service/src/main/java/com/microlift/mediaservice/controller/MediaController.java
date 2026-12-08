@@ -6,7 +6,6 @@ import com.microlift.mediaservice.dto.MediaResponses.AccessLogEntry;
 import com.microlift.mediaservice.dto.MediaResponses.DocumentLink;
 import com.microlift.mediaservice.dto.MediaResponses.FileResponse;
 import com.microlift.mediaservice.dto.MediaResponses.UploadTicket;
-import com.microlift.mediaservice.entity.StoredFile.Purpose;
 import com.microlift.mediaservice.service.FileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,7 +14,6 @@ import java.net.URI;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,10 +22,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/media")
@@ -54,13 +50,6 @@ public class MediaController {
                     + " 400 if the size or the kind of file differs (the upload is then discarded).")
     public FileResponse complete(@AuthenticationPrincipal Jwt jwt, @PathVariable String fileId) {
         return files.complete(CurrentUser.from(jwt), fileId);
-    }
-
-    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Upload a file in one request (current web app; use POST /api/media/uploads)", deprecated = true)
-    public FileResponse uploadFile(@AuthenticationPrincipal Jwt jwt, @RequestParam("file") MultipartFile file,
-            @RequestParam(defaultValue = "CAMPAIGN_IMAGE") Purpose purpose) {
-        return files.storeDirectly(CurrentUser.from(jwt), purpose, file);
     }
 
     @GetMapping("/files/{fileId:.+}")

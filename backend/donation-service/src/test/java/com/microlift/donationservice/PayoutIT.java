@@ -36,7 +36,7 @@ class PayoutIT extends IntegrationTestBase {
 
         assertThat(requested.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(requested.getBody()).containsEntry("status", "PENDING").containsEntry("amountMinor", 60_000)
-                .containsEntry("amount", 600.0).containsEntry("currency", "INR")
+                .containsEntry("currency", "INR").doesNotContainKey("amount")
                 .containsEntry("campaignId", (int) campaignId)
                 .containsEntry("beneficiaryId", (int) CampaignServiceStub.SOMEONE_ELSE)
                 .containsEntry("requestedBy", (int) REQUESTER_ID);
@@ -189,28 +189,6 @@ class PayoutIT extends IntegrationTestBase {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payouts WHERE campaign_id = ?", Integer.class, campaignId))
                 .isZero();
-    }
-
-    @Test
-    void theRequestOfTheCurrentWebAppTakesRupeesAndMustNameTheCampaignOfThatBeneficiary() {
-        long campaignId = campaignWith(100_000);
-        String path = "/api/payouts/request?beneficiaryId=%d&amount=%s";
-
-        ResponseEntity<Map<String, Object>> withoutCampaign = post(
-                path.formatted(CampaignServiceStub.SOMEONE_ELSE, "250.50"), null, REQUESTER);
-        assertThat(withoutCampaign.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat((String) withoutCampaign.getBody().get("detail")).contains("Choose the campaign");
-
-        ResponseEntity<Map<String, Object>> wrongBeneficiary = post(
-                path.formatted(newId(), "250.50") + "&campaignId=" + campaignId, null, REQUESTER);
-        assertThat(wrongBeneficiary.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat((String) wrongBeneficiary.getBody().get("detail")).contains("different beneficiary");
-
-        ResponseEntity<Map<String, Object>> requested = post(
-                path.formatted(CampaignServiceStub.SOMEONE_ELSE, "250.50") + "&campaignId=" + campaignId, null, REQUESTER);
-        assertThat(requested.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(requested.getBody()).containsEntry("amountMinor", 25_050).containsEntry("amount", 250.5)
-                .containsEntry("status", "PENDING");
     }
 
     @Test

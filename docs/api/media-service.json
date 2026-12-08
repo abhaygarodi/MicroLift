@@ -207,62 +207,6 @@
         ]
       }
     },
-    "/api/media/upload": {
-      "post": {
-        "deprecated": true,
-        "operationId": "uploadFile",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "purpose",
-            "required": false,
-            "schema": {
-              "default": "CAMPAIGN_IMAGE",
-              "enum": [
-                "CAMPAIGN_IMAGE",
-                "KYC_DOCUMENT",
-                "CAMPAIGN_DOCUMENT"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "properties": {
-                  "file": {
-                    "format": "binary",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "file"
-                ],
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "Upload a file in one request (current web app; use POST /api/media/uploads)",
-        "tags": [
-          "Media"
-        ]
-      }
-    },
     "/api/media/uploads": {
       "post": {
         "description": "Send the file itself with the returned method and headers to uploadUrl, then call complete.",

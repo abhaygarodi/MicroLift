@@ -24,9 +24,10 @@ public class CampaignRequest {
     @NotNull(message = "Category is required")
     private Campaign.Category category;
 
+    /** The goal in paise (100 paise = 1 rupee). */
     @NotNull(message = "Goal amount is required")
     @Positive(message = "Goal amount must be greater than zero")
-    private Double goalAmount;
+    private Long goalAmountMinor;
 
     @Size(max = 255, message = "Location is too long")
     private String location;

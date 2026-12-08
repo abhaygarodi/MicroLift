@@ -38,26 +38,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/donations/create-payment-intent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mock payment step of the current web app (stand-in provider only)
-         * @deprecated
-         */
-        post: operations["legacyPaymentIntent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/donations/donor/{donorId}": {
         parameters: {
             query?: never;
@@ -109,26 +89,6 @@ export interface paths {
          * @description Send an Idempotency-Key header to make a retried request return the same order.
          */
         post: operations["start_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/donations/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mock confirmation step of the current web app (stand-in provider only)
-         * @deprecated
-         */
-        post: operations["legacyVerify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -247,26 +207,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payouts/request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Request a payout, amount in rupees (current web app; use POST /api/payouts)
-         * @deprecated
-         */
-        post: operations["legacyRequest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/reconciliation/runs": {
         parameters: {
             query?: never;
@@ -368,8 +308,6 @@ export interface components {
             campaignId: number;
         };
         DonationResponse: {
-            /** Format: double */
-            amount?: number;
             /** Format: int64 */
             amountMinor?: number;
             anonymous?: boolean;
@@ -403,26 +341,10 @@ export interface components {
             expectedMinor?: number;
             kind?: string;
         };
-        LegacyPaymentIntent: {
-            /** Format: double */
-            amount: number;
-        };
-        LegacyVerify: {
-            /** Format: double */
-            amount: number;
-            /** Format: int64 */
-            campaignId: number;
-            /** Format: int64 */
-            donorId: number;
-            isAnonymous?: boolean;
-            paymentId?: string;
-        };
         MarkPaid: {
             bankReference: string;
         };
         PayoutResponse: {
-            /** Format: double */
-            amount?: number;
             /** Format: int64 */
             amountMinor?: number;
             /** Format: date-time */
@@ -476,11 +398,8 @@ export interface components {
             run?: components["schemas"]["Run"];
         };
         Start: {
-            /** Format: double */
-            amount?: number;
-            amountGivenOnce?: boolean;
             /** Format: int64 */
-            amountMinor?: number;
+            amountMinor: number;
             anonymous?: boolean;
             /** Format: int64 */
             campaignId: number;
@@ -536,32 +455,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DonationResponse"];
-                };
-            };
-        };
-    };
-    legacyPaymentIntent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LegacyPaymentIntent"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": {
-                        [key: string]: unknown;
-                    };
                 };
             };
         };
@@ -634,30 +527,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CheckoutResponse"];
-                };
-            };
-        };
-    };
-    legacyVerify: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LegacyVerify"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DonationResponse"];
                 };
             };
         };
@@ -820,30 +689,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CampaignFunds"];
-                };
-            };
-        };
-    };
-    legacyRequest: {
-        parameters: {
-            query: {
-                amount: number;
-                beneficiaryId?: number;
-                campaignId?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PayoutResponse"];
                 };
             };
         };

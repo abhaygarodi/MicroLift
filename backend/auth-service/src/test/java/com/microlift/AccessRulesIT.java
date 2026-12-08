@@ -77,7 +77,6 @@ class AccessRulesIT extends IntegrationTestBase {
 
         assertThat(seenByOther).containsEntry("fullName", owner.getFullName());
         assertThat(seenByOther.get("email")).isNull();
-        assertThat(seenByOther.get("username")).isNull();
         assertThat(seenByOther.get("phoneNumber")).isNull();
         assertThat(seenByOther.get("kycStatus")).isNull();
         assertThat(seenByOther.get("kycDocumentUrl")).isNull();

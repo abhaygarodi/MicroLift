@@ -36,10 +36,6 @@ the media service.
 An upload that is announced and never completed is removed after 24 hours, together with
 anything it left in storage. One user can have 20 unfinished uploads at a time.
 
-`POST /api/media/upload` (multipart, one request, optional `purpose`) still exists for the
-current web app. The same checks apply; the bytes pass through the service. New clients use
-the three steps.
-
 ## Reading a public file
 
 `GET /api/media/files/{fileId}` needs no login and answers `302` to where the file is right

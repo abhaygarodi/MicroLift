@@ -1,6 +1,5 @@
 package com.microlift.donationservice.controller;
 
-import com.microlift.common.money.Paise;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.donationservice.dto.CampaignFunds;
 import com.microlift.donationservice.dto.PayoutRequests;
@@ -9,7 +8,6 @@ import com.microlift.donationservice.service.PayoutService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,7 +18,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,22 +38,7 @@ public class PayoutController {
             description = "The amount is in paise and is set aside at once. 409 if the campaign does not have it.")
     public PayoutResponse request(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PayoutRequests.Create request) {
         CurrentUser admin = CurrentUser.from(jwt);
-        return PayoutResponse.visibleTo(admin, payouts.request(admin, request.campaignId(), request.amountMinor(), null));
-    }
-
-    @PostMapping("/request")
-    @Operation(summary = "Request a payout, amount in rupees (current web app; use POST /api/payouts)", deprecated = true)
-    public PayoutResponse legacyRequest(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) @Positive(message = "Campaign is not valid") Long campaignId,
-            @RequestParam(required = false) @Positive(message = "Beneficiary is not valid") Long beneficiaryId,
-            @RequestParam @Positive(message = "Amount must be greater than zero") Double amount) {
-        if (campaignId == null) {
-            throw new IllegalArgumentException("Choose the campaign this payout is for");
-        }
-        CurrentUser admin = CurrentUser.from(jwt);
-        return PayoutResponse.visibleTo(admin,
-                payouts.request(admin, campaignId, Paise.fromRupees(amount), beneficiaryId));
+        return PayoutResponse.visibleTo(admin, payouts.request(admin, request.campaignId(), request.amountMinor()));
     }
 
     @PutMapping("/{id}/approve")

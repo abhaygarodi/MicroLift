@@ -25,7 +25,7 @@ const SERVER_FIELDS: Record<string, keyof CampaignFormInput> = {
   title: "title",
   description: "description",
   category: "category",
-  goalAmount: "goal",
+  goalAmountMinor: "goal",
   endDate: "endDate",
   location: "location",
 };
@@ -119,7 +119,7 @@ export function NewCampaignForm({ beneficiaryId }: { beneficiaryId: number }) {
           title: values.title,
           category: values.category,
           description: values.description,
-          goalAmount: values.goal,
+          goalAmountMinor: values.goal,
           endDate: values.endDate,
           location: values.location || undefined,
           imageUrl,

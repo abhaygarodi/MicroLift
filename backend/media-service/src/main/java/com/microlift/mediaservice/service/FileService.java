@@ -15,14 +15,11 @@ import com.microlift.mediaservice.files.FileTypes;
 import com.microlift.mediaservice.repository.StoredFileRepository;
 import com.microlift.mediaservice.storage.ObjectStore;
 import com.microlift.mediaservice.storage.StorageProperties;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,7 +33,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Uploaded files. The bytes are in object storage; this service decides who may put a file
@@ -129,26 +125,6 @@ public class FileService {
             discard(file);
             throw new IllegalArgumentException("The uploaded file is not the kind of file that was announced. Start again.");
         }
-        file.ready(Instant.now());
-        return response(files.save(file));
-    }
-
-    /**
-     * The whole upload in one request, with the bytes passing through this service. Kept for
-     * the current web app; new clients announce and upload directly.
-     */
-    public FileResponse storeDirectly(CurrentUser user, Purpose purpose, MultipartFile upload) {
-        byte[] content;
-        try {
-            content = upload.getBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read the uploaded file", e);
-        }
-        String type = FileTypes.recognise(Arrays.copyOf(content, Math.min(content.length, FileTypes.HEAD_BYTES)))
-                .orElseThrow(() -> new IllegalArgumentException("This file type is not accepted. Upload an image or a PDF."));
-        requireAcceptable(purpose, type, content.length);
-        StoredFile file = newFile(user, purpose, type, content.length);
-        store.put(purpose.isPublic(), file.getObjectKey(), type, content);
         file.ready(Instant.now());
         return response(files.save(file));
     }

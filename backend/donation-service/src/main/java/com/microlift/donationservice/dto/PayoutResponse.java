@@ -1,20 +1,17 @@
 package com.microlift.donationservice.dto;
 
-import com.microlift.common.money.Paise;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.donationservice.entity.Payout;
 import java.time.Instant;
 
 /**
- * What the API tells callers about a payout. {@code amount} is the same value as
- * {@code amountMinor} in rupees, kept for the current web app. Which administrator did
- * what is shown to administrators only.
+ * What the API tells callers about a payout; {@code amountMinor} is in paise. Which
+ * administrator did what is shown to administrators only.
  */
 public record PayoutResponse(
         Long id,
         Long campaignId,
         Long beneficiaryId,
-        Double amount,
         long amountMinor,
         String currency,
         String status,
@@ -32,7 +29,6 @@ public record PayoutResponse(
                 payout.getId(),
                 payout.getCampaignId(),
                 payout.getBeneficiaryId(),
-                Paise.toRupees(payout.getAmountMinor()),
                 payout.getAmountMinor(),
                 payout.getCurrency(),
                 payout.getStatus().name(),

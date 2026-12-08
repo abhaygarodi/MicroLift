@@ -35,8 +35,8 @@ class AccessRulesIT extends IntegrationTestBase {
         //                                                                       anonymous owner other-user admin
         expect(rules, callers, "POST /api/media/uploads",
                 c -> announce("CAMPAIGN_IMAGE", PNG, 600, c).getStatusCode().value(), 401, 201, 201, 201);
-        expect(rules, callers, "POST /api/media/upload (current web app)",
-                c -> uploadInOneRequest(png(600), "a.png", null, c).getStatusCode().value(), 401, 200, 200, 200);
+        expect(rules, callers, "POST /api/media/upload (removed)",
+                c -> uploadInOneRequest(png(600), "a.png", null, c).getStatusCode().value(), 401, 404, 404, 404);
         expect(rules, callers, "GET  /api/media/files/{public image}",
                 c -> fetchAs(c, "/api/media/files/" + image), 302, 302, 302, 302);
         expect(rules, callers, "GET  /api/media/files/{private document}",

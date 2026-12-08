@@ -36,10 +36,10 @@
             "format": "date",
             "type": "string"
           },
-          "goalAmount": {
+          "goalAmountMinor": {
             "exclusiveMinimum": 0,
-            "format": "double",
-            "type": "number"
+            "format": "int64",
+            "type": "integer"
           },
           "imageUrl": {
             "maxLength": 2048,
@@ -62,7 +62,7 @@
           "category",
           "description",
           "endDate",
-          "goalAmount",
+          "goalAmountMinor",
           "title"
         ],
         "type": "object"
@@ -96,10 +96,6 @@
             "format": "date",
             "type": "string"
           },
-          "goalAmount": {
-            "format": "double",
-            "type": "number"
-          },
           "goalAmountMinor": {
             "format": "int64",
             "type": "integer"
@@ -113,10 +109,6 @@
           },
           "location": {
             "type": "string"
-          },
-          "raisedAmount": {
-            "format": "double",
-            "type": "number"
           },
           "raisedAmountMinor": {
             "format": "int64",

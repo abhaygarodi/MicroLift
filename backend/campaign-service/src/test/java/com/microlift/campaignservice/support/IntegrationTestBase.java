@@ -95,7 +95,7 @@ public abstract class IntegrationTestBase {
         request.put("title", title);
         request.put("description", "Created by an integration test.");
         request.put("category", "EDUCATION");
-        request.put("goalAmount", 40000);
+        request.put("goalAmountMinor", 4_000_000);
         request.put("location", "Pune");
         request.put("endDate", LocalDate.now().plusDays(30).toString());
         request.put("beneficiaryId", beneficiaryId);

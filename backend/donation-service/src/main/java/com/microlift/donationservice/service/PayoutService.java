@@ -62,10 +62,8 @@ public class PayoutService {
     /**
      * Asks for part of a campaign's money to be paid to its beneficiary. The amount is set
      * aside at once, so later requests cannot spend it a second time.
-     *
-     * @param statedBeneficiaryId optional; if given it must be the campaign's beneficiary
      */
-    public Payout request(CurrentUser admin, long campaignId, long amountMinor, Long statedBeneficiaryId) {
+    public Payout request(CurrentUser admin, long campaignId, long amountMinor) {
         if (amountMinor <= 0) {
             throw new IllegalArgumentException("Amount must be greater than zero");
         }
@@ -73,9 +71,8 @@ public class PayoutService {
         if (!PAYABLE_CAMPAIGN_STATES.contains(campaign.status())) {
             throw new ConflictException("Only an approved campaign can be paid out");
         }
-        if (campaign.beneficiaryId() == null
-                || (statedBeneficiaryId != null && !statedBeneficiaryId.equals(campaign.beneficiaryId()))) {
-            throw new ConflictException("This campaign belongs to a different beneficiary");
+        if (campaign.beneficiaryId() == null) {
+            throw new ConflictException("This campaign has no beneficiary to pay");
         }
         return underCampaignLock(campaignId, () -> {
             long available = fundsOf(campaignId).availableMinor();

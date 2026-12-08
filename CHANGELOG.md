@@ -209,6 +209,12 @@ All notable changes are recorded here. The format follows
 - The old React/Vite app (`frontend/`) and its compose service, with its browser-side
   EmailJS emails and its `VITE_*` settings. The web app in `web/` has every screen it had;
   its four Playwright specs are replaced by `tests/e2e`.
+- The API kept only for the old app: `POST /api/donations/create-payment-intent` and
+  `POST /api/donations/verify` (mock payment steps), `POST /api/payouts/request` (rupees in
+  the query; use `POST /api/payouts`), `POST /api/media/upload` (one-request upload; use the
+  three steps), the rupee fields `amount`, `goalAmount` and `raisedAmount` in responses, the
+  rupee `amount` and the `isAnonymous` spelling in `POST /api/donations/orders`, and
+  `username` in user responses. Every amount in the API is now in paise.
 
 ### Fixed
 - A file picker in the web app lost its purpose from its accessible name once a file was
@@ -228,6 +234,8 @@ All notable changes are recorded here. The format follows
   background.
 - Links in confirmation, password-reset and invitation emails point at the web app
   (`WEB_BASE_URL`, default `http://localhost:<WEB_PORT>`).
+- `POST /api/campaigns` takes the goal in paise (`goalAmountMinor`) instead of rupees
+  (`goalAmount`).
 - The web app is served on `WEB_PORT` (default 3000), the port the old app used;
   `WEB_V2_PORT` is gone. Storage accepts uploads from that address by default.
 - The gateway allows no browser origin by default (`CORS_ALLOWED_ORIGINS` is empty): browsers

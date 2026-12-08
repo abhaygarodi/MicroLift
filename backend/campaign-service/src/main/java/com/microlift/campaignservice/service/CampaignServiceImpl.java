@@ -9,7 +9,6 @@ import com.microlift.campaignservice.repository.DocumentRepository;
 import com.microlift.common.error.ConflictException;
 import com.microlift.common.error.ResourceNotFoundException;
 import com.microlift.common.files.MediaFiles;
-import com.microlift.common.money.Paise;
 import com.microlift.common.security.CurrentUser;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,7 +50,7 @@ public class CampaignServiceImpl implements CampaignService {
                 .title(request.getTitle())
                 .description(request.getDescription())
                 .category(request.getCategory())
-                .goalAmountMinor(Paise.fromRupees(request.getGoalAmount()))
+                .goalAmountMinor(request.getGoalAmountMinor())
                 .location(request.getLocation())
                 .imageUrl(imageUrl)
                 .endDate(request.getEndDate())

@@ -33,9 +33,8 @@ class AuthApiIT extends IntegrationTestBase {
         assertThat(profile.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(profile.getBody())
                 .containsEntry("email", "anita@example.com")
-                .containsEntry("username", "anita@example.com")
                 .containsEntry("verified", false)
-                .doesNotContainKeys("password", "authorities");
+                .doesNotContainKeys("password", "authorities", "username");
     }
 
     @Test

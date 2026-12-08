@@ -107,7 +107,7 @@ export async function liveCampaign(admin: APIRequestContext, who: string) {
     title,
     category: "MEDICAL",
     description: STORY,
-    goalAmount: 50_000,
+    goalAmountMinor: 5_000_000,
     endDate: indiaDate(60),
     location: "Pune, Maharashtra",
   });

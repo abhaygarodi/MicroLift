@@ -56,8 +56,15 @@ def compose(*arguments):
 
 
 def donate(rupees):
-    status, body = call("POST", "/api/donations/verify", {"amount": rupees, "campaignId": campaign_id,
-                                                          "donorId": donor["id"], "isAnonymous": False}, donor["token"])
+    """Order, pay at the stand-in provider and confirm, as the donate button does."""
+    status, order = call("POST", "/api/donations/orders", {"campaignId": campaign_id, "amountMinor": rupees * 100},
+                         donor["token"])
+    if status != 200:
+        return False
+    status, paid = call("POST", "/api/donations/fake-checkout", {"orderId": order.get("orderId")}, donor["token"])
+    if status != 200:
+        return False
+    status, body = call("POST", "/api/donations/confirm", paid, donor["token"])
     return status == 200 and body.get("status") == "CAPTURED"
 
 
@@ -84,7 +91,7 @@ _, owner = call("POST", "/api/auth/register", {"fullName": "Drill Beneficiary", 
 _, donor = call("POST", "/api/auth/register", {"fullName": "Drill Donor", "email": "drill-donor%s@example.com" % stamp,
                                                "password": password, "role": "DONOR"})
 _, campaign = call("POST", "/api/campaigns", {"title": "Broker drill " + stamp, "description": "Created by the outage drill.",
-                                              "category": "EDUCATION", "goalAmount": 100000, "location": "Pune",
+                                              "category": "EDUCATION", "goalAmountMinor": 10000000, "location": "Pune",
                                               "endDate": "2099-12-31", "beneficiaryId": owner.get("id")}, owner.get("token"))
 campaign_id = campaign.get("id") if isinstance(campaign, dict) else None
 call("POST", "/api/campaigns/%s/verify?status=ACTIVE" % campaign_id, token=admin.get("token"))

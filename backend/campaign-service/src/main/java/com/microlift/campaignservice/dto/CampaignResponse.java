@@ -7,19 +7,14 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * What the API tells callers about a campaign.
- *
- * <p>Amounts are given twice: {@code goalAmountMinor} and {@code raisedAmountMinor} are the
- * exact values in paise; {@code goalAmount} and {@code raisedAmount} are the same in rupees,
- * kept because the current web app reads them.
+ * What the API tells callers about a campaign. Amounts are in paise ({@code goalAmountMinor},
+ * {@code raisedAmountMinor}).
  */
 public record CampaignResponse(
         Long id,
         String title,
         String description,
         String category,
-        Double goalAmount,
-        Double raisedAmount,
         Long goalAmountMinor,
         long raisedAmountMinor,
         String currency,
@@ -46,15 +41,12 @@ public record CampaignResponse(
     }
 
     private static CampaignResponse of(Campaign campaign, List<DocumentResponse> documents) {
-        Long goal = campaign.getGoalAmountMinor();
         return new CampaignResponse(
                 campaign.getId(),
                 campaign.getTitle(),
                 campaign.getDescription(),
                 campaign.getCategory() == null ? null : campaign.getCategory().name(),
-                goal == null ? null : Paise.toRupees(goal),
-                Paise.toRupees(campaign.getRaisedAmountMinor()),
-                goal,
+                campaign.getGoalAmountMinor(),
                 campaign.getRaisedAmountMinor(),
                 Paise.CURRENCY,
                 campaign.getLocation(),

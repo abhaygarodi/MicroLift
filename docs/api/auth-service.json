@@ -259,9 +259,6 @@
           "role": {
             "type": "string"
           },
-          "username": {
-            "type": "string"
-          },
           "verified": {
             "type": "boolean"
           }

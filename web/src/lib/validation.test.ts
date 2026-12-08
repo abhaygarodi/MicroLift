@@ -128,10 +128,10 @@ describe("campaignSchema", () => {
     location: "Pune, Maharashtra",
   };
 
-  it("accepts a complete campaign and gives the goal in rupees", () => {
+  it("accepts a complete campaign and gives the goal in paise", () => {
     const result = schema.safeParse(valid);
     expect(result.success).toBe(true);
-    expect(result.data?.goal).toBe(50_000);
+    expect(result.data?.goal).toBe(50_00_000);
   });
 
   it("asks for whole rupees within the limits", () => {

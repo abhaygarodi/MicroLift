@@ -118,10 +118,6 @@
       },
       "DonationResponse": {
         "properties": {
-          "amount": {
-            "format": "double",
-            "type": "number"
-          },
           "amountMinor": {
             "format": "int64",
             "type": "integer"
@@ -203,52 +199,6 @@
         },
         "type": "object"
       },
-      "LegacyPaymentIntent": {
-        "properties": {
-          "amount": {
-            "exclusiveMinimum": 0,
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "amount"
-        ],
-        "type": "object"
-      },
-      "LegacyVerify": {
-        "properties": {
-          "amount": {
-            "exclusiveMinimum": 0,
-            "format": "double",
-            "type": "number"
-          },
-          "campaignId": {
-            "exclusiveMinimum": 0,
-            "format": "int64",
-            "type": "integer"
-          },
-          "donorId": {
-            "exclusiveMinimum": 0,
-            "format": "int64",
-            "type": "integer"
-          },
-          "isAnonymous": {
-            "type": "boolean"
-          },
-          "paymentId": {
-            "maxLength": 255,
-            "minLength": 0,
-            "type": "string"
-          }
-        },
-        "required": [
-          "amount",
-          "campaignId",
-          "donorId"
-        ],
-        "type": "object"
-      },
       "MarkPaid": {
         "properties": {
           "bankReference": {
@@ -265,10 +215,6 @@
       },
       "PayoutResponse": {
         "properties": {
-          "amount": {
-            "format": "double",
-            "type": "number"
-          },
           "amountMinor": {
             "format": "int64",
             "type": "integer"
@@ -396,14 +342,6 @@
       },
       "Start": {
         "properties": {
-          "amount": {
-            "exclusiveMinimum": 0,
-            "format": "double",
-            "type": "number"
-          },
-          "amountGivenOnce": {
-            "type": "boolean"
-          },
           "amountMinor": {
             "exclusiveMinimum": 0,
             "format": "int64",
@@ -419,6 +357,7 @@
           }
         },
         "required": [
+          "amountMinor",
           "campaignId"
         ],
         "type": "object"
@@ -501,39 +440,6 @@
           }
         },
         "summary": "Confirm a donation with what the provider's checkout returned",
-        "tags": [
-          "Donations"
-        ]
-      }
-    },
-    "/api/donations/create-payment-intent": {
-      "post": {
-        "deprecated": true,
-        "operationId": "legacyPaymentIntent",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LegacyPaymentIntent"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "additionalProperties": {},
-                  "type": "object"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "Mock payment step of the current web app (stand-in provider only)",
         "tags": [
           "Donations"
         ]
@@ -643,38 +549,6 @@
           }
         },
         "summary": "Start a donation: creates an order at the payment provider for the browser to pay",
-        "tags": [
-          "Donations"
-        ]
-      }
-    },
-    "/api/donations/verify": {
-      "post": {
-        "deprecated": true,
-        "operationId": "legacyVerify",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LegacyVerify"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/DonationResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "Mock confirmation step of the current web app (stand-in provider only)",
         "tags": [
           "Donations"
         ]
@@ -797,60 +671,6 @@
           }
         },
         "summary": "Where a campaign's money stands: received, fees, paid out, set aside, available",
-        "tags": [
-          "Payouts"
-        ]
-      }
-    },
-    "/api/payouts/request": {
-      "post": {
-        "deprecated": true,
-        "operationId": "legacyRequest",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "campaignId",
-            "required": false,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "beneficiaryId",
-            "required": false,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "amount",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "format": "double",
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "Request a payout, amount in rupees (current web app; use POST /api/payouts)",
         "tags": [
           "Payouts"
         ]

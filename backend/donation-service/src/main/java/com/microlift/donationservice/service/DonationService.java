@@ -73,7 +73,7 @@ public class DonationService {
      */
     @Transactional
     public CheckoutResponse start(CurrentUser donor, DonationRequests.Start request, String idempotencyKey) {
-        long amountMinor = request.amountMinor() != null ? request.amountMinor() : Paise.fromRupees(request.amount());
+        long amountMinor = request.amountMinor();
         if (amountMinor < minimumMinor) {
             throw new IllegalArgumentException("The smallest donation is ₹" + rupees(minimumMinor));
         }

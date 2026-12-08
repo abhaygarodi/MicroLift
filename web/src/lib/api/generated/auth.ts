@@ -360,7 +360,6 @@ export interface components {
             kycStatus?: string;
             phoneNumber?: string;
             role?: string;
-            username?: string;
             verified?: boolean;
         };
     };

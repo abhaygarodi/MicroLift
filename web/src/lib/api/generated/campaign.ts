@@ -174,8 +174,8 @@ export interface components {
             documentUrls?: string[];
             /** Format: date */
             endDate: string;
-            /** Format: double */
-            goalAmount: number;
+            /** Format: int64 */
+            goalAmountMinor: number;
             imageUrl?: string;
             location?: string;
             title: string;
@@ -191,16 +191,12 @@ export interface components {
             documents?: components["schemas"]["DocumentResponse"][];
             /** Format: date */
             endDate?: string;
-            /** Format: double */
-            goalAmount?: number;
             /** Format: int64 */
             goalAmountMinor?: number;
             /** Format: int64 */
             id?: number;
             imageUrl?: string;
             location?: string;
-            /** Format: double */
-            raisedAmount?: number;
             /** Format: int64 */
             raisedAmountMinor?: number;
             status?: string;

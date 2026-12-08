@@ -13,7 +13,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 /**
@@ -241,46 +240,6 @@ class MediaFilesIT extends IntegrationTestBase {
         // An upload that was only announced is described as pending, so nobody records it as a document.
         Object pending = announce("KYC_DOCUMENT", PDF, 700, user(ownerId)).getBody().get("fileId");
         assertThat(get("/internal/media/files/" + pending, user(ownerId)).getBody()).containsEntry("status", "PENDING");
-    }
-
-    // ---- the one-request upload of the current web app ----
-
-    @Test
-    void theCurrentWebAppStillUploadsInOneRequest() {
-        String owner = user(newUserId());
-        byte[] image = png(3_000);
-
-        // The name and its extension are ignored: the bytes decide.
-        ResponseEntity<Map<String, Object>> picture = uploadInOneRequest(image, "holiday.exe", null, owner);
-
-        assertThat(picture.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(picture.getBody()).containsEntry("purpose", "CAMPAIGN_IMAGE").containsEntry("contentType", PNG);
-        String url = (String) picture.getBody().get("url");
-        assertThat(url).startsWith("https://api.microlift.example/api/media/files/");
-        HttpResponse<byte[]> redirect = fetch(address(url.substring("https://api.microlift.example".length())));
-        assertThat(fetch(redirect.headers().firstValue("Location").orElseThrow()).body()).isEqualTo(image);
-
-        ResponseEntity<Map<String, Object>> document = uploadInOneRequest(pdf(2_000), "aadhaar.pdf", "KYC_DOCUMENT", owner);
-        assertThat(document.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat((String) document.getBody().get("url"))
-                .isEqualTo("https://api.microlift.example/api/media/documents/" + document.getBody().get("id"));
-        assertThat(fetch(address("/api/media/files/" + document.getBody().get("id"))).statusCode()).isEqualTo(404);
-    }
-
-    @Test
-    void theOneRequestUploadRefusesWhatIsNotAnImageOrAPdf() {
-        String owner = user(newUserId());
-
-        ResponseEntity<Map<String, Object>> program = uploadInOneRequest("MZ this is a program".getBytes(), "photo.png",
-                null, owner);
-
-        assertThat(program.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(program.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(uploadInOneRequest(pdf(500), "scan.pdf", null, owner).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(uploadInOneRequest(png(5 * 1024 * 1024 + 1), "big.png", null, owner).getStatusCode())
-                .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(uploadInOneRequest(new byte[0], "empty.png", null, owner).getStatusCode())
-                .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

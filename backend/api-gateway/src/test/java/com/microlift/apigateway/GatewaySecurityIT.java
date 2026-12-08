@@ -86,8 +86,8 @@ class GatewaySecurityIT {
     @Test
     void everythingElseIsStoppedAtTheGatewayWithoutAToken() throws Exception {
         for (String request : List.of("GET /api/campaigns/pending", "POST /api/campaigns", "DELETE /api/campaigns/42",
-                "GET /api/campaigns/beneficiary/7", "POST /api/donations/verify", "GET /api/donations/donor/7",
-                "PUT /api/payouts/3/approve", "GET /api/payouts", "POST /api/media/upload",
+                "GET /api/campaigns/beneficiary/7", "POST /api/donations/orders", "GET /api/donations/donor/7",
+                "PUT /api/payouts/3/approve", "GET /api/payouts", "POST /api/media/uploads",
                 "GET /api/admin/beneficiaries", "GET /api/auth/users/7", "POST /api/auth/update-kyc")) {
             String[] parts = request.split(" ");
             assertThat(send(parts[0], parts[1], null).statusCode()).as(request).isEqualTo(401);
@@ -230,7 +230,7 @@ class GatewaySecurityIT {
     }
 
     private HttpResponse<String> preflight(String origin) throws IOException, InterruptedException {
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/donations/verify"))
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/donations/orders"))
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
                 .header("Origin", origin)
                 .header("Access-Control-Request-Method", "POST")

@@ -63,7 +63,6 @@ class ContributionIT extends IntegrationTestBase {
         await(() -> raised(campaignId) == 30_050);
         assertThat(get("/api/campaigns/" + campaignId, null).getBody())
                 .containsEntry("raisedAmountMinor", 30_050)
-                .containsEntry("raisedAmount", 300.5)
                 .containsEntry("currency", "INR");
         assertThat(contributionsFor(campaignId)).isEqualTo(2);
     }

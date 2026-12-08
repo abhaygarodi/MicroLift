@@ -88,9 +88,9 @@ never trusted. The webhook is the one endpoint that takes no token: the provider
 sign in, so the body must carry an HMAC-SHA256 signature made with the webhook secret, and
 anything else is answered with `401`. See [payments](../payments.md).
 
-Three more endpoints exist for a developer's machine only (`fake-checkout`,
-`create-payment-intent`, `verify`). They need a token, work only when the service runs with
-the stand-in payment provider, and answer `410 Gone` otherwise. The stand-in cannot be
+One more endpoint exists for a developer's machine only (`fake-checkout`). It needs a token,
+works only when the service runs with the stand-in payment provider, and answers `410 Gone`
+otherwise. The stand-in cannot be
 switched on under a production profile.
 
 ## Media (media-service)
@@ -98,7 +98,7 @@ switched on under a production profile.
 | Endpoint | Anyone | User | Owner of the file | Administrator |
 |---|---|---|---|---|
 | `GET /api/media/files/{id}` (public files only) | yes | yes | yes | yes |
-| `POST /api/media/uploads`, `POST /api/media/upload` | no | yes | yes | yes |
+| `POST /api/media/uploads` | no | yes | yes | yes |
 | `POST /api/media/uploads/{id}/complete` | no | no (404) | yes | no (404) |
 | `GET /api/media/documents/{id}` (private documents) | no | no (404) | yes | yes |
 | `GET /api/media/documents/{id}/access-log` | no | no | no | yes |

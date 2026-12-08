@@ -56,6 +56,21 @@ def call_once(method, url, body=None, token=None, raw=None, headers=None):
         return 0, str(e)
 
 
+def upload(token, purpose, content_type, content):
+    """The browser's three steps: announce the file, send it straight to storage, complete it.
+    Returns the status of the last step that ran and the file's record."""
+    status, body = call("POST", GATEWAY + "/api/media/uploads",
+                        {"purpose": purpose, "contentType": content_type, "sizeBytes": len(content)}, token=token)
+    if status != 201:
+        return status, {}
+    ticket = json.loads(body)
+    status, _ = call("PUT", ticket["uploadUrl"], raw=content, headers=ticket.get("headers"))
+    if status != 200:
+        return status, {}
+    status, body = call("POST", GATEWAY + "/api/media/uploads/%s/complete" % ticket["fileId"], token=token)
+    return status, (json.loads(body) if status == 200 else {})
+
+
 results = []
 
 
@@ -145,13 +160,9 @@ check("beneficiary can register", status == 200 and ben.get("role") == "BENEFICI
 
 png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
                     "0000000d49444154789c6360000002000001e221bc330000000049454e44ae426082")
-fb = "----file" + stamp
-file_part = (("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"pixel.png\"\r\n"
-              "Content-Type: image/png\r\n\r\n" % fb).encode() + png + ("\r\n--%s--\r\n" % fb).encode())
-status, body = call("POST", GATEWAY + "/api/media/upload", raw=file_part, token=ben.get("token"),
-                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
-image_url = json.loads(body).get("url", "") if status == 200 else ""
-check("file upload through the gateway", status == 200 and bool(image_url), "HTTP %s" % status)
+status, picture = upload(ben.get("token"), "CAMPAIGN_IMAGE", "image/png", png)
+image_url = picture.get("url", "")
+check("a picture is uploaded straight to storage and completed", status == 200 and bool(image_url), "HTTP %s" % status)
 
 status, _ = call("GET", GATEWAY + "/api/media/files/" + image_url.rsplit("/", 1)[-1]) if image_url else (0, "")
 check("uploaded file can be fetched", status == 200, "HTTP %s" % status)
@@ -242,16 +253,13 @@ check("the beneficiary's own uploaded document is accepted and waits for review"
       and profile.get("kycDocumentUrl", "").endswith("/api/media/documents/" + document_id), "HTTP %s" % status)
 
 # ---- campaign pictures and documents: only checked uploads ----
-doc_part = (("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"letter.pdf\"\r\n"
-             "Content-Type: application/pdf\r\n\r\n" % fb).encode() + pdf + ("\r\n--%s--\r\n" % fb).encode())
-status, body = call("POST", GATEWAY + "/api/media/upload?purpose=CAMPAIGN_DOCUMENT", raw=doc_part, token=ben.get("token"),
-                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
-letter_url = json.loads(body).get("url", "") if status == 200 else ""
+status, letter = upload(ben.get("token"), "CAMPAIGN_DOCUMENT", "application/pdf", pdf)
+letter_url = letter.get("url", "")
 check("a campaign document is uploaded as a private file", status == 200 and "/api/media/documents/" in letter_url,
       "HTTP %s" % status)
 
 smoke_campaign = {"title": "Smoke campaign " + stamp, "description": "Created by the live check.",
-                  "category": "EDUCATION", "goalAmount": 1000, "location": "Pune",
+                  "category": "EDUCATION", "goalAmountMinor": 100000, "location": "Pune",
                   "endDate": "2027-12-31", "beneficiaryId": ben.get("id")}
 status, _ = call("POST", GATEWAY + "/api/campaigns", dict(smoke_campaign, imageUrl="https://example.com/tracker.png"),
                  token=ben.get("token"))
@@ -285,13 +293,16 @@ status, body = call("GET", GATEWAY + "/api/campaigns/active")
 listed = status == 200 and any(c.get("id") == cid for c in json.loads(body))
 check("approved campaign appears in the public list", listed, "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + "/api/donations/create-payment-intent", {"amount": 250}, token=donor.get("token"))
-secret = json.loads(body).get("clientSecret") if status == 200 else None
-check("payment can be started (mock gateway)", status == 200 and bool(secret), "HTTP %s" % status)
+status, body = call("POST", GATEWAY + "/api/donations/orders", {"campaignId": cid, "amountMinor": 25000},
+                    token=donor.get("token"))
+first_order = json.loads(body) if status == 200 else {}
+check("a donation is started with an order at the (stand-in) provider", status == 200
+      and bool(first_order.get("orderId")), "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + "/api/donations/verify",
-                    {"amount": 250, "campaignId": cid, "donorId": donor.get("id"), "isAnonymous": False,
-                     "paymentId": secret}, token=donor.get("token"))
+status, body = call("POST", GATEWAY + "/api/donations/fake-checkout", {"orderId": first_order.get("orderId")},
+                    token=donor.get("token"))
+status, body = call("POST", GATEWAY + "/api/donations/confirm", json.loads(body) if status == 200 else {},
+                    token=donor.get("token"))
 check("donation is recorded as captured", status == 200 and json.loads(body).get("status") == "CAPTURED"
       and json.loads(body).get("amountMinor") == 25000 if status == 200 else False, "HTTP %s" % status)
 
@@ -389,11 +400,14 @@ check("an email cannot be registered twice", status == 409, "HTTP %s" % status)
 status, body = call("GET", GATEWAY + "/api/media/files/does-not-exist.png")
 check("a missing file is 404, not a server error", status == 404, "HTTP %s" % status)
 
-exe_part = (("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"tool.exe\"\r\n"
-             "Content-Type: application/octet-stream\r\n\r\n" % fb).encode() + b"MZ" + ("\r\n--%s--\r\n" % fb).encode())
-status, body = call("POST", GATEWAY + "/api/media/upload", raw=exe_part, token=ben.get("token"),
-                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
-check("an executable upload is refused", status == 400, "HTTP %s" % status)
+status, _ = upload(ben.get("token"), "CAMPAIGN_IMAGE", "image/png", b"MZ" + b"\0" * 98)
+check("an executable sent as a picture is refused when the upload is completed", status == 400, "HTTP %s" % status)
+
+for path, body in (("/api/media/upload", None), ("/api/donations/create-payment-intent", {"amount": 50}),
+                   ("/api/donations/verify", {"amount": 50, "campaignId": cid}),
+                   ("/api/payouts/request?campaignId=%s&amount=100" % cid, None)):
+    status, _ = call("POST", GATEWAY + path, body, token=admin.get("token"))
+    check("the old app's endpoint %s is gone" % path.split("?")[0], status == 404, "HTTP %s" % status)
 
 status, body = call("GET", GATEWAY + "/api/campaigns/99999999")
 check("errors use the problem-details format",
@@ -404,7 +418,7 @@ status, body = call("POST", GATEWAY + "/api/donations",
 check("a donation cannot be recorded without the payment step", 400 <= status < 500, "HTTP %s" % status)
 
 for name, marker in (("auth", "/api/auth/login"), ("campaigns", "/api/campaigns/active"),
-                     ("donations", "/api/donations/verify"), ("media", "/api/media/upload")):
+                     ("donations", "/api/donations/orders"), ("media", "/api/media/uploads")):
     status, body = call("GET", GATEWAY + "/api-docs/" + name)
     check("API documentation for %s is served through the gateway" % name, status == 200 and marker in body,
           "HTTP %s" % status)
@@ -422,12 +436,12 @@ check("access tokens are RS256 with the user id as subject and no email inside",
       "alg=%s" % header.get("alg"))
 
 status, body = call("POST", GATEWAY + "/api/campaigns",
-                    {"title": "No login", "description": "x", "category": "EDUCATION", "goalAmount": 10,
+                    {"title": "No login", "description": "x", "category": "EDUCATION", "goalAmountMinor": 1000,
                      "endDate": "2027-12-31", "beneficiaryId": ben.get("id")})
 check("creating a campaign needs a login", status == 401, "HTTP %s" % status)
 
 status, body = call("POST", GATEWAY + "/api/campaigns",
-                    {"title": "Not mine", "description": "x", "category": "EDUCATION", "goalAmount": 10,
+                    {"title": "Not mine", "description": "x", "category": "EDUCATION", "goalAmountMinor": 1000,
                      "endDate": "2027-12-31", "beneficiaryId": ben.get("id")}, token=donor.get("token"))
 check("a donor cannot create a campaign", status == 403, "HTTP %s" % status)
 
@@ -446,26 +460,26 @@ check("the old add-funds endpoint is gone", status == 404, "HTTP %s" % status)
 status, body = call("PUT", GATEWAY + "/internal/campaigns/%s/funds?amount=100000" % cid, token=donor.get("token"))
 check("the internal funds call is not reachable from outside", status == 404, "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + "/api/donations/verify",
-                    {"amount": 999, "campaignId": cid, "donorId": ben.get("id"), "isAnonymous": False,
-                     "paymentId": "forged"}, token=donor.get("token"))
-check("a donation cannot be recorded in someone else's name", status == 403, "HTTP %s" % status)
+call("POST", GATEWAY + "/api/donations/orders", {"campaignId": cid, "amountMinor": 99900, "donorId": ben.get("id")},
+     token=donor.get("token"))
+status, body = call("GET", GATEWAY + "/api/donations/donor/%s" % ben.get("id"), token=admin.get("token"))
+check("a donation cannot be recorded in someone else's name",
+      status == 200 and all(d.get("amountMinor") != 99900 for d in json.loads(body)), "HTTP %s" % status)
 
 status, body = call("GET", GATEWAY + "/api/donations/donor/%s" % donor.get("id"), token=ben.get("token"))
 check("one user cannot read another user's donation history", status == 403, "HTTP %s" % status)
 
-payout_request = "/api/payouts/request?beneficiaryId=%s&amount=100&campaignId=%s" % (ben.get("id"), cid)
-status, body = call("POST", GATEWAY + payout_request, token=ben.get("token"))
+payout_request = {"campaignId": cid, "amountMinor": 10000}
+status, body = call("POST", GATEWAY + "/api/payouts", payout_request, token=ben.get("token"))
 check("a beneficiary cannot request their own payout", status == 403, "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + "/api/payouts/request?beneficiaryId=%s&amount=100" % ben.get("id"),
-                    token=admin.get("token"))
+status, body = call("POST", GATEWAY + "/api/payouts", {"amountMinor": 10000}, token=admin.get("token"))
 check("a payout that names no campaign is refused", status == 400, "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + payout_request, token=admin.get("token"))
-payout = json.loads(body) if status == 200 else {}
+status, body = call("POST", GATEWAY + "/api/payouts", payout_request, token=admin.get("token"))
+payout = json.loads(body) if status == 201 else {}
 check("an administrator can request a payout of a campaign's money",
-      status == 200 and payout.get("status") == "PENDING" and payout.get("amountMinor") == 10000
+      status == 201 and payout.get("status") == "PENDING" and payout.get("amountMinor") == 10000
       and payout.get("campaignId") == cid, "HTTP %s" % status)
 
 status, body = call("POST", GATEWAY + "/api/payouts", {"campaignId": cid, "amountMinor": 30000},
@@ -500,8 +514,8 @@ check("the key endpoint is not exposed through the gateway", status == 404, "HTT
 status, body = call("GET", GATEWAY + "/api/payouts", token="not-a-token")
 check("a made-up token is refused", status == 401, "HTTP %s" % status)
 
-status, body = call("POST", GATEWAY + "/api/media/upload", raw=file_part,
-                    headers={"Content-Type": "multipart/form-data; boundary=" + fb})
+status, body = call("POST", GATEWAY + "/api/media/uploads",
+                    {"purpose": "CAMPAIGN_IMAGE", "contentType": "image/png", "sizeBytes": len(png)})
 check("uploading a file needs a login", status == 401, "HTTP %s" % status)
 
 # ---- emails: confirm an address and reset a password by following the emailed links ----

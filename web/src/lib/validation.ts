@@ -119,7 +119,7 @@ export function indiaDate(daysFromToday: number, today: Date = new Date()): stri
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(day);
 }
 
-/** A new campaign as the form has it; the goal is typed in whole rupees. */
+/** A new campaign as the form has it. The goal is typed in whole rupees and comes out in paise. */
 export function campaignSchema(today: Date = new Date()) {
   const first = indiaDate(1, today);
   const last = indiaDate(MAX_CAMPAIGN_DAYS, today);
@@ -155,7 +155,7 @@ export function campaignSchema(today: Date = new Date()) {
           });
           return z.NEVER;
         }
-        return rupees;
+        return paise;
       }),
     endDate: z
       .string()

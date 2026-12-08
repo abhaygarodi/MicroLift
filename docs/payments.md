@@ -7,7 +7,7 @@ and [ADR 0005](adr/0005-payments-razorpay.md).
 ## Rules that never bend
 
 1. **Money is whole paise.** Amounts are `BIGINT` columns named `*_minor` and `long` in
-   Java. Rupees with decimals exist only in API fields kept for the current web app.
+   Java, and every amount in the API is in paise. Rupees exist only on screen and in emails.
 2. **The provider decides whether money arrived.** A donation is `CAPTURED` only when the
    payment provider itself reports the payment as captured, for exactly that order, amount
    and currency. What the browser says is never enough.
@@ -208,9 +208,8 @@ the receipt and the beneficiary's notice were emailed.
 and signs exactly as Razorpay does. The whole flow, signature checks included, runs for
 real, but no money moves. It is for a developer's machine and for tests:
 
-- `POST /api/donations/fake-checkout` plays the donor paying an order.
-- The mock steps of the current web app (`create-payment-intent`, `verify`) work only in
-  this mode and answer `410 Gone` with Razorpay.
+- `POST /api/donations/fake-checkout` plays the donor paying an order. It answers
+  `410 Gone` when Razorpay is in use.
 - The service logs a loud warning at start and refuses this mode under a production profile.
 
 ## What to watch in operation

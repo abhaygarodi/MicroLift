@@ -174,7 +174,7 @@ public abstract class IntegrationTestBase {
         });
     }
 
-    /** The one-request upload of the current web app. */
+    /** The one-request upload that was removed; used to check that it stays gone. */
     protected ResponseEntity<Map<String, Object>> uploadInOneRequest(byte[] content, String fileName, String purpose,
             String token) {
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();

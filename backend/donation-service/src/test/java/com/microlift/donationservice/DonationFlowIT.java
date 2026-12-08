@@ -2,7 +2,6 @@ package com.microlift.donationservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.microlift.common.events.DonationEvent;
 import com.microlift.common.events.EventTopics;
 import com.microlift.common.security.TestTokens;
 import com.microlift.donationservice.support.CampaignServiceStub;
@@ -43,9 +42,9 @@ class DonationFlowIT extends IntegrationTestBase {
         assertThat(confirmed.getBody())
                 .containsEntry("status", "CAPTURED")
                 .containsEntry("amountMinor", 25_050)
-                .containsEntry("amount", 250.5)
                 .containsEntry("anonymous", false)
-                .containsKeys("transactionId", "donatedAt");
+                .containsKeys("transactionId", "donatedAt")
+                .doesNotContainKey("amount");
         assertThat(publishedFor(donationId, 1)).singleElement().satisfies(event -> {
             assertThat(event.type()).isEqualTo(EventTopics.DONATION_CAPTURED);
             assertThat(event.campaignId()).isEqualTo(campaignId);
@@ -75,7 +74,7 @@ class DonationFlowIT extends IntegrationTestBase {
     }
 
     @Test
-    void theAmountMustBeGivenOnceAndWithinTheLimits() {
+    void theAmountIsGivenInPaiseAndWithinTheLimits() {
         long campaignId = newId();
         String token = donor(newId());
 
@@ -85,14 +84,11 @@ class DonationFlowIT extends IntegrationTestBase {
         assertThat(startDonation(campaignId, 50_000_001, token).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId), token).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId, "amountMinor", 5_000, "amount", 50),
-                token).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        // Rupees are not taken: an amount without amountMinor is missing.
+        assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId, "amount", 50), token)
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId, "amountMinor", -5), token)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-
-        // Rupees are accepted from the current web app and converted exactly.
-        assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId, "amount", 10.1), token).getBody())
-                .containsEntry("amountMinor", 1_010);
     }
 
     @Test
@@ -183,24 +179,6 @@ class DonationFlowIT extends IntegrationTestBase {
         assertThat(outboxRowsFor(donationId)).isEqualTo(1);
         pause(Duration.ofSeconds(1));
         assertThat(publishedFor(donationId, 1)).hasSize(1);
-    }
-
-    @Test
-    void theCurrentWebAppsMockPaymentStepsStillRecordADonation() {
-        long donorId = newId();
-        long campaignId = newId();
-        String token = donor(donorId);
-
-        Map<String, Object> intent = post("/api/donations/create-payment-intent", Map.of("amount", 500), token).getBody();
-        ResponseEntity<Map<String, Object>> verified = post("/api/donations/verify", Map.of("amount", 500,
-                "campaignId", campaignId, "donorId", donorId, "isAnonymous", true, "paymentId", intent.get("clientSecret")),
-                token);
-
-        assertThat(verified.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(verified.getBody()).containsEntry("status", "CAPTURED").containsEntry("amount", 500.0)
-                .containsEntry("amountMinor", 50_000).containsEntry("anonymous", true);
-        List<DonationEvent> events = publishedFor(verified.getBody().get("id"), 1);
-        assertThat(events).singleElement().satisfies(event -> assertThat(event.amountMinor()).isEqualTo(50_000));
     }
 
     @Test
