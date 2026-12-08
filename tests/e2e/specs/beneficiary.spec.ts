@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/test";
 import { indiaDate, STORY, testPassword, uniqueEmail } from "../support/data";
 import { runInfo } from "../support/run";
 import { fixture } from "../support/settings";
@@ -28,8 +28,14 @@ test.describe("Beneficiary and review", () => {
 
     // A file that is not accepted is refused before anything is sent.
     await page.goto("/dashboard/campaigns/new");
-    await page.getByLabel("Choose a picture").setInputFiles(fixture("not-allowed.txt"));
-    await expect(page.getByText("This kind of file is not accepted.")).toBeVisible();
+    // A file chosen before the page has finished loading is not seen by it: choose it again
+    // until the page reacts. Choosing the same file twice is no change, so clear it first.
+    await expect(async () => {
+      const picture = page.getByLabel("Choose a picture");
+      await picture.setInputFiles([]);
+      await picture.setInputFiles(fixture("not-allowed.txt"));
+      await expect(page.getByText("This kind of file is not accepted.")).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
 
     // Start a campaign with a picture and a document.
     await page.getByLabel("Title").fill(title);

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/test";
 import { donate, liveCampaign, register, siteClient, untilRaised } from "../support/api";
 import { runInfo } from "../support/run";
 

@@ -324,8 +324,9 @@ npm ci
 npx playwright install chromium   # once per machine
 npm test
 ```
-Paying journeys need `PAYMENT_GATEWAY=fake`; with Razorpay they are skipped and the report
-says why. Never run it against production: it creates accounts and data. See
+Paying journeys need `PAYMENT_GATEWAY=fake`; with Razorpay the donor journey stops once
+Razorpay's checkout has opened and the payout journey is skipped. Every journey fails if the
+site's Content Security Policy blocks anything. Never run it against production: it creates accounts and data. See
 [tests/e2e/README.md](tests/e2e/README.md).
 
 ---

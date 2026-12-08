@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/test";
 import { liveCampaign, siteClient } from "../support/api";
 import { testPassword, uniqueEmail } from "../support/data";
 import { linkFromEmail } from "../support/mail";
@@ -32,14 +32,22 @@ test.describe("Donor", () => {
     await page.goto("/dashboard");
     await expect(page.getByText("Please confirm your email address")).toHaveCount(0);
 
-    test.skip(
-      run.gateway !== "FAKE",
-      "Paying needs the stack's stand-in payment provider (PAYMENT_GATEWAY=fake); Razorpay's own checkout window is not driven by tests.",
-    );
     await page.goto(`/campaigns/${campaignId}`);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await page.getByRole("button", { name: "₹100", exact: true }).click();
     await page.getByRole("button", { name: "Donate ₹100 via UPI / Card" }).click();
+
+    if (run.gateway === "RAZORPAY") {
+      // Razorpay's checkout opens under the page's security policy; no money moves in test mode.
+      // The journey ends here, so the policy check still runs on everything up to this point.
+      await expect(page.locator('iframe[src^="https://api.razorpay.com/"]')).toBeVisible();
+      test.info().annotations.push({
+        type: "stopped at Razorpay's checkout",
+        description:
+          "Razorpay's own checkout window is not driven by tests; with PAYMENT_GATEWAY=fake the journey pays.",
+      });
+      return;
+    }
     await expect(page.getByRole("heading", { name: "Thank you!" })).toBeVisible();
     await expect(page.getByText(`Your donation of ₹100 to ${title} is confirmed.`)).toBeVisible();
 

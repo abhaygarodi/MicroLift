@@ -43,8 +43,8 @@ login are read from the repository's `.env`. They are never printed or written t
   Every account it makes has an `e2e.…@example.org` address, so the data is easy to find.
 - **Paying needs the stand-in payment provider.** With `PAYMENT_GATEWAY=fake` in `.env` the
   donor's payment and the payout journey run in full. With Razorpay the donor journey stops
-  after the email is confirmed and the payout journey is skipped, and the report says why:
-  Razorpay's own checkout window is not something tests should drive. To switch only for a run:
+  once Razorpay's checkout has opened (noted in the report), and the payout journey is
+  skipped: Razorpay's own checkout window is not something tests should drive. To switch only for a run:
   `PAYMENT_GATEWAY=fake docker compose up -d donation-service`, and back afterwards without the
   variable.
 - **Emails must reach Mailpit.** Confirmation, password and invitation links are read from it.
@@ -55,6 +55,12 @@ login are read from the repository's `.env`. They are never printed or written t
   invites two administrators for this run through the app (A and B, because a payout needs two
   different people). Each sets a password from the emailed link. Their sessions are saved in
   `.auth/` (git-ignored) and used by the specs. `global-teardown.ts` deletes both accounts.
+- Every spec imports `test` from `support/test.ts`, which fails a test when the site's
+  Content Security Policy blocked anything in its pages: a blocked script often means a page
+  that silently stops working.
+- A file or option chosen right after a full page load can land before the page is ready
+  and go unnoticed. Such steps retry until the page reacts (`toPass`); a file is cleared
+  before it is chosen again, since choosing the same file twice is no change.
 - Test data is made through the app's own `/api` routes (`support/api.ts`) with a same-site
   `Origin`, as a signed-in browser would make it. The journey under test is always done in the
   page itself.
