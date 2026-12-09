@@ -41,6 +41,8 @@ blob-report/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+# Written by infra/terraform/tf.sh for bootstrap's first run only
+backend_override.tf
 crash.log
 
 # IDE and OS

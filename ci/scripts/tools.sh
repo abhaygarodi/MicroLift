@@ -10,11 +10,15 @@ TRIVY_IMAGE="aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a4
 ORAS_IMAGE="ghcr.io/oras-project/oras:v1.3.0@sha256:6ce045ce069a89934d6666b8b49f9c4c0145201bd6de6dbe2aee267814c55468"
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
 OASDIFF_IMAGE="tufin/oasdiff:v1.42.0@sha256:e40b7fc48900e9d25da18a3dfe0d81b6df2ffa15f3e118b93ee75292ce3b7f6e"
+TERRAFORM_IMAGE="hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f"
+AWS_CLI_IMAGE="amazon/aws-cli:2.43.5@sha256:3919b7efc68a94246b3b602a2dfb80ebfe4335374bce8132ba2f5fea6892e184"
 
 # The Kubernetes version the rendered objects are checked against (the EKS version, Phase 8).
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.35.0}"
 # Trivy's vulnerability database is kept in this Docker volume between runs.
 TRIVY_CACHE_VOLUME="${TRIVY_CACHE_VOLUME:-microlift-trivy-cache}"
+# Terraform's downloaded providers are kept in this Docker volume between runs.
+TERRAFORM_PLUGIN_VOLUME="${TERRAFORM_PLUGIN_VOLUME:-microlift-terraform-plugins}"
 # Where Maven keeps downloaded packages on this machine.
 MAVEN_REPOSITORY="${MAVEN_REPOSITORY:-$HOME/.m2/repository}"
 

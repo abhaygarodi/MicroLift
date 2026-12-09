@@ -12,3 +12,7 @@ mvnw text eol=lf
 *.pdf binary
 *.jar binary
 .gitleaksignore text eol=lf
+# terraform fmt writes LF; a Windows checkout with CRLF would fail the format check.
+*.tf text eol=lf
+*.hcl text eol=lf
+*.tfvars.example text eol=lf
