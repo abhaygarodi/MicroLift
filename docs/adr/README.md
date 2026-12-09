@@ -18,3 +18,4 @@ Records are never rewritten; a later record supersedes an earlier one.
 | [0011](0011-content-security-policy-with-prerendered-pages.md) | Content Security Policy with partially prerendered pages | Accepted |
 | [0012](0012-container-images-and-helm-chart.md) | Container images, one Helm chart and the checks before an image is published | Accepted |
 | [0013](0013-terraform-state-sign-in-and-account-baseline.md) | Terraform state, signing in to AWS, and the account baseline | Accepted |
+| [0014](0014-monitoring-logs-traces-and-alerts.md) | Monitoring, logs, traces and alerts | Accepted |

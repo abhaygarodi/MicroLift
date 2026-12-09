@@ -114,6 +114,27 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Monitoring (`deploy/observability`, in the local stack; see docs/observability.md and
+  ADR 0014):
+  - metrics from every service on a management port (9464) that is not reachable from
+    outside, and business metrics from the donation service: donations by outcome,
+    payment notifications by outcome, mismatching payments, events waiting in the outbox,
+    stuck donations, the last reconciliation;
+  - 15 Prometheus alert rules, each with a runbook in `docs/runbooks` and unit tests,
+    sent by Alertmanager as email (to Mailpit locally), grouped, with resolved messages,
+    and with undelivered events held back while the broker is down;
+  - JSON log lines (Elastic Common Schema) collected by Grafana Alloy into Loki, each with
+    the trace ID of its request;
+  - traces with OpenTelemetry in Jaeger v2, across RabbitMQ from the sender of an event to
+    its receivers;
+  - Grafana with two dashboards (services; donations and payments), linking logs and traces
+    both ways;
+  - a pipeline stage, `ci/scripts/check-observability.sh`, that checks every monitoring
+    configuration, runs the alert rule tests and parses every dashboard query.
+
+  Fault drills on the local stack (a forged payment notification, a stopped service, the
+  broker stopped while a donation was paid) each raised their alert and email, and the
+  donation's event arrived once the broker was back.
 - Terraform for AWS in `infra/terraform`:
   - `bootstrap` creates the state bucket: one state per module, S3 locking, its own KMS key,
     versions kept for recovery;
@@ -273,6 +294,16 @@ All notable changes are recorded here. The format follows
   `username` in user responses. Every amount in the API is now in paise.
 
 ### Fixed
+- The gateway and the auth service opened their Redis connection on the first request that
+  needed it, with 500 ms to do it. Just after a start this could take longer, and the
+  request then went through without its rate limit, its failed-login count or its check
+  for a cancelled token. They now connect while they start, before they report ready, and
+  allow 2 seconds.
+- Lists of campaigns read each campaign's documents with a query of its own: the open
+  campaigns on the home page took about 110 queries and up to 1.2 seconds with 100 open
+  campaigns. A list now takes two queries. Found by the SlowResponses alert.
+- The pipeline's scripts were stored without the executable bit (written on Windows), so
+  a Linux Jenkins agent would have refused to run them.
 - A file picker in the web app lost its purpose from its accessible name once a file was
   chosen (a screen reader heard only "photo.png"); it now says "Choose a picture: photo.png".
 - Dates from the services without a time zone are read as UTC, so they no longer show a
@@ -285,6 +316,10 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- Health checks moved: the probes use `/livez` and `/readyz` on each service's own port;
+  `/actuator/health` and `/actuator/prometheus` are served only on the management port
+  (9464). The Helm chart (now 0.2.0) exposes that port and admits it only from the
+  namespaces in `metrics.allowFromNamespaces`.
 - The README describes version 2. Changes: current stack badges; features as built; the
   calls between services; a schema overview that matches the migrations; the approval
   identity check and the payout flow; the `docker compose` commands; and a roadmap. Links

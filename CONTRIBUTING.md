@@ -36,9 +36,13 @@ Scopes are service or area names: `auth`, `campaign`, `donation`, `media`, `gate
 | dependencies | `ci/scripts/scan-dependencies.sh` | bash, Docker |
 | the `Jenkinsfile` | `ci/jenkins/lint.sh` | bash, Docker |
 | `infra/terraform/` | `ci/scripts/check-terraform.sh`, then `infra/terraform/tf.sh <module> plan` if you can sign in to the account (see [infra/terraform/README.md](infra/terraform/README.md)) | bash, Docker |
+| `deploy/observability/` (alert rules, dashboards, monitoring configuration) | `ci/scripts/check-observability.sh`. A changed alert needs its test in `prometheus/tests` and its runbook in `docs/runbooks` (see [docs/observability.md](docs/observability.md)) | bash, Docker |
 
 Write in the pull request what you ran and what it showed. The pipeline runs the same checks
 and a secret scan of your commits (`ci/scripts/scan-secrets.sh`).
+
+A new script that the pipeline runs must be executable in git. On Windows, which does not
+record that, run `git update-index --chmod=+x <script>` after adding it.
 
 ## Versions
 

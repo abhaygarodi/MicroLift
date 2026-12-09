@@ -1,8 +1,8 @@
 # MicroLift - Crowdfunding Platform for Social Impact
 
 > **Status: version 2, in development, not deployed yet.** These parts work and are tested
-> on a local stack: the services, payments in Razorpay test mode, file handling, and the
-> new web app. The build pipeline, deployment to AWS and monitoring come next; see
+> on a local stack: the services, payments in Razorpay test mode, file handling, the new
+> web app, the pipeline's checks, and monitoring with alerts. Deployment to AWS comes next; see
 > [Roadmap](#-roadmap). Decisions are recorded in [docs/adr](docs/adr/) and changes in
 > [CHANGELOG.md](CHANGELOG.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 > Version 1 must not be exposed to the internet.
@@ -188,11 +188,15 @@ graph TB
   budget emails, image repositories, account-wide security settings), checked with
   `terraform validate` and Trivy. See [infra/terraform/README.md](infra/terraform/README.md).
 - **Checkstyle**, **ESLint**: code rules.
-- **Live checks** in Python (`tests/smoke`): about 150 checks against the running stack,
+- **Monitoring** (`deploy/observability`): **Prometheus** with 15 alert rules (each with a
+  runbook and unit tests), **Alertmanager**, **Grafana** dashboards for the services and the
+  money path, **Loki** with **Grafana Alloy** for JSON logs, **OpenTelemetry** traces in
+  **Jaeger**. See [docs/observability.md](docs/observability.md) and
+  [docs/runbooks](docs/runbooks/README.md).
+- **Live checks** in Python (`tests/smoke`): about 160 checks against the running stack,
   plus a drill that stops the message broker in the middle of donations.
 - Planned (see [Roadmap](#-roadmap)): Jenkins, SonarQube and Nexus servers, OWASP
-  Dependency-Check, EKS with Argo CD, Prometheus, Grafana, Loki,
-  OpenTelemetry and Jaeger, k6.
+  Dependency-Check, EKS with Argo CD, k6.
 
 ---
 
@@ -261,6 +265,10 @@ shows every service as `healthy` when the stack is ready.
   from `RABBITMQ_PASSWORD` in `.env`.
 - **File storage** (S3 protocol, RustFS): http://localhost:9000. Browsers are sent there by
   signed links; there is nothing to open by hand.
+- **Monitoring**: dashboards, logs and traces in Grafana at http://localhost:3001 (user
+  `admin`), Prometheus at http://localhost:9090, Alertmanager at http://localhost:9093,
+  Jaeger at http://localhost:16686. Alerts are emailed to Mailpit. See
+  [docs/observability.md](docs/observability.md).
 
 Payments run against a stand-in provider by default (`PAYMENT_GATEWAY=fake`): the whole
 donation flow works and no money moves. To use Razorpay's test or live keys see
@@ -469,9 +477,11 @@ microlift/
 ├── web/                          # Web app (Next.js, TypeScript)
 ├── deploy/docker/                # Files used by the local stack
 ├── deploy/helm/                  # One Helm chart for every service, values per service
+├── deploy/observability/         # Prometheus, alert rules, Alertmanager, Loki, Alloy, Jaeger, Grafana
 ├── ci/scripts/                   # The pipeline's checks, also run by hand
 ├── infra/terraform/              # AWS: state bucket, account baseline, later the environments
-├── docs/                         # ADRs, API specs, pipeline, security, payments, files
+├── docs/                         # ADRs, API specs, pipeline, security, payments, files, monitoring
+├── docs/runbooks/                # What to do when each alert fires
 ├── tests/e2e/                    # Browser journeys (Playwright)
 ├── tests/smoke/                  # Live checks and the broker outage drill
 ├── .github/                      # Code owners, pull request and issue templates
@@ -601,7 +611,7 @@ Version 2 is built in phases; each ends with its checks passing and a written re
 | 6 | New web app (Next.js) and browser tests | Done |
 | 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Done on this machine; running in Jenkins and pushing to ECR wait for the AWS account |
 | 8 | AWS with Terraform, EKS, Argo CD | Started: the state bucket and account baseline are written and checked, waiting to be applied to the account |
-| 9 | Monitoring, logs, tracing, alerts to Slack | Planned |
+| 9 | Monitoring, logs, tracing, alerts | Done on this machine (alerts by email, fault drills passed); Slack, CloudWatch and the cluster setup come with Phase 8 |
 | 10 | Production launch: load test, restore drill, security review, live keys | Planned |
 
 Product ideas not yet planned: updates from beneficiaries on their campaigns, sharing to

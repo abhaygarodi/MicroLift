@@ -214,6 +214,34 @@ real, but no money moves. It is for a developer's machine and for tests:
 
 ## What to watch in operation
 
+Most of these signals are now alerts. Each alert sends an email and links to its runbook;
+the "Donations" dashboard in Grafana shows the same numbers over time. See
+[observability.md](observability.md) for the full list.
+
+| Signal | Alert (runbook) | Why it matters |
+|---|---|---|
+| Rows in `outbox_events` with `published_at IS NULL` for more than a minute | [EventsNotDelivered](runbooks/events-not-delivered.md) | The broker is unreachable or has no queue; totals are falling behind |
+| Messages in `campaign.donation-events.dlq` or `auth.donation-mail.dlq` | [DeadLetters](runbooks/dead-letters.md) | An event could not be applied (a total is missing an amount) or could not be turned into emails (someone did not get their receipt) |
+| A captured payment that does not match its donation | [PaymentDoesNotMatchDonation](runbooks/payment-does-not-match-donation.md) | A payment needs a person to look |
+| Refused or failing webhooks | [PaymentWebhooksFailing](runbooks/payment-webhooks-failing.md) | Wrong secret or forged calls; captures then arrive only through the catch-up job |
+| More than a quarter of payments failing (at least 5 in 30 minutes) | [PaymentFailureRateHigh](runbooks/payment-failure-rate-high.md) | Stolen cards being tried on the donation form, or a problem at the provider |
+| `PENDING` donations older than an hour | [DonationsStuckPending](runbooks/donations-stuck-pending.md) | The catch-up job is not running, or the provider is not answering it |
+| The nightly run ended as `DISCREPANCIES` or `INCOMPLETE`, or did not run | [ReconciliationFoundDiscrepancies, ReconciliationIncomplete, ReconciliationOverdue](runbooks/reconciliation.md) | The books do not add up, could not be checked, or were not checked; read the run at `/api/reconciliation/runs/N` |
+| Log line "Partial refund" | none (log only) | A refund needs a person to record what happened |
+| Log line "Pending donations settled: N captured" with N often above zero | none (log only) | Webhooks are not arriving; check the webhook address and secret |
+
+## Running without real payments
+
+`PAYMENT_GATEWAY=fake` replaces the provider with a stand-in that keeps orders in memory
+and signs exactly as Razorpay does. The whole flow, signature checks included, runs for
+real, but no money moves. It is for a developer's machine and for tests:
+
+- `POST /api/donations/fake-checkout` plays the donor paying an order. It answers
+  `410 Gone` when Razorpay is in use.
+- The service logs a loud warning at start and refuses this mode under a production profile.
+
+## What to watch in operation
+
 | Signal | Where | Why it matters |
 |---|---|---|
 | Rows in `outbox_events` with `published_at IS NULL` for more than a minute | donation database | The broker is unreachable or has no queue; totals are falling behind |
