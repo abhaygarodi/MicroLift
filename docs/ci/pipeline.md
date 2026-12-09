@@ -19,10 +19,11 @@ and a laptop use exactly the same versions. Why it is built this way:
 | 4 | API compatibility | `ci/scripts/check-api.sh <base>` (oasdiff) | A breaking change to an API specification in `docs/api` |
 | 5 | Dependencies | `ci/scripts/scan-dependencies.sh` (Trivy) | A HIGH or CRITICAL vulnerability with a fix in a declared dependency (npm lock files, Maven POMs) |
 | 6 | Chart and Dockerfiles | `ci/scripts/check-chart.sh` (Helm, kubeconform, Trivy) | A lint or Kubernetes schema error; a HIGH or CRITICAL misconfiguration |
-| 7 | Images | `ci/scripts/build-image.sh` and `scan-image.sh` for each service (Trivy) | A HIGH or CRITICAL vulnerability with a fix; a HIGH or CRITICAL secret in an image |
+| 7 | Terraform | `ci/scripts/check-terraform.sh` (Terraform, Trivy) | Unformatted code; a module that does not set up from its lock file or is invalid; a HIGH or CRITICAL misconfiguration |
+| 8 | Images | `ci/scripts/build-image.sh` and `scan-image.sh` for each service (Trivy) | A HIGH or CRITICAL vulnerability with a fix; a HIGH or CRITICAL secret in an image |
 | | *Pull requests stop here.* | | |
-| 8 | SonarQube | Maven's SonarQube analysis, then the quality gate | A failed quality gate |
-| 9 | Publish images | `ci/scripts/push-image.sh` for each service | A push or SBOM upload that fails |
+| 9 | SonarQube | Maven's SonarQube analysis, then the quality gate | A failed quality gate |
+| 10 | Publish images | `ci/scripts/push-image.sh` for each service | A push or SBOM upload that fails |
 
 Which commits stage 1 reads: a pull request's own commits; on a branch, those since the last
 build that passed; on a branch's first build, the whole history. Stage 4 compares with the
@@ -53,6 +54,7 @@ ci/scripts/scan-secrets.sh                 # commits not on origin/main; "--all"
 ci/scripts/check-api.sh                    # against origin/main
 ci/scripts/scan-dependencies.sh            # after a Maven build, so ~/.m2 has the POMs
 ci/scripts/check-chart.sh
+ci/scripts/check-terraform.sh              # no AWS account needed
 ci/scripts/build-image.sh auth-service local
 ci/scripts/scan-image.sh auth-service local
 ci/jenkins/lint.sh                         # the Jenkinsfile, in a throwaway Jenkins (about 3 minutes)
@@ -78,7 +80,7 @@ been checked and does not apply, it is recorded, with the reason, in:
 
 | | Status |
 |---|---|
-| Scripts for stages 1 and 4 to 7, and publishing | Run on this machine with Docker; each gate also shown to fail on a planted problem (see below). Publishing was run against a local OCI registry: the SBOM was attached to the pushed digest and read back unchanged |
+| Scripts for stages 1 and 4 to 8, and publishing | Run on this machine with Docker; each gate also shown to fail on a planted problem (see below). Publishing was run against a local OCI registry: the SBOM was attached to the pushed digest and read back unchanged |
 | The chart in a cluster | `deploy/helm/local-cluster/up.sh` (k3s, restricted Pod Security): live checks 156/156 and browser tests 9/9 against it; see [deploy/helm/README.md](../../deploy/helm/README.md) |
 | Stages 2 and 3 | The project's own build commands, run locally at every change |
 | The Jenkinsfile's syntax | Validated by Jenkins 2.580.3's own validator with the plugins in [`ci/jenkins/plugins.txt`](../../ci/jenkins/plugins.txt) (`ci/jenkins/lint.sh`); a copy with a misspelt option and condition is refused |
@@ -96,6 +98,7 @@ Results on 2026-12-08, all six images built from the same commit:
 | Chart (6 services, 34 objects) and both Dockerfiles | No HIGH or CRITICAL misconfiguration; valid for Kubernetes 1.35 |
 | Images, first scan | 9 fixable HIGH in Alpine packages (BusyBox, OpenSSL) in every backend image; 20 in npm's `tar` in the web image |
 | Images, after the fixes (OS fixes at build time, no npm in the web image) | No fixable HIGH or CRITICAL, no secret, in all six |
+| Terraform (2026-12-09: `bootstrap`, `stacks/global`, the tool image) | Formatted and valid; no HIGH or CRITICAL misconfiguration after the tool image stopped running as root (DS-0002). Lower findings and why they stay: [infra/terraform/README.md](../../infra/terraform/README.md#checks) |
 
 Each gate was shown to fail on a planted problem:
 
@@ -107,3 +110,4 @@ Each gate was shown to fail on a planted problem:
 | Chart values | A misspelt key, `image.tag: latest`, `runAsNonRoot: false`, no tag | Refused by the schema or the chart |
 | Image vulnerabilities | An old Alpine release (3.19.0) | 6 fixable HIGH, exit 1 |
 | Image secrets | A made-up GitHub token in an image's `ENV` | 2 CRITICAL, exit 1 |
+| Terraform | `block_public_acls = false` on the state bucket; a misaligned line; a misspelt argument | AWS-0086 (HIGH), exit 1; `fmt` diff, exit 3; `Unsupported argument`, exit 1 |

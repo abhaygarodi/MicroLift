@@ -35,6 +35,7 @@ Scopes are service or area names: `auth`, `campaign`, `donation`, `media`, `gate
 | a Dockerfile, `deploy/helm/` or `compose.yaml` | `ci/scripts/check-chart.sh`, then `build-image.sh` and `scan-image.sh` for the image (see [docs/ci/pipeline.md](docs/ci/pipeline.md)) | bash, Docker |
 | dependencies | `ci/scripts/scan-dependencies.sh` | bash, Docker |
 | the `Jenkinsfile` | `ci/jenkins/lint.sh` | bash, Docker |
+| `infra/terraform/` | `ci/scripts/check-terraform.sh`, then `infra/terraform/tf.sh <module> plan` if you can sign in to the account (see [infra/terraform/README.md](infra/terraform/README.md)) | bash, Docker |
 
 Write in the pull request what you ran and what it showed. The pipeline runs the same checks
 and a secret scan of your commits (`ci/scripts/scan-secrets.sh`).

@@ -90,6 +90,12 @@ pipeline {
             }
         }
 
+        stage('Terraform') {
+            steps {
+                sh 'ci/scripts/check-terraform.sh'
+            }
+        }
+
         stage('Images') {
             steps {
                 script {
