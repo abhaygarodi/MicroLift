@@ -22,6 +22,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -71,7 +73,10 @@ public class Campaign {
 
     private Long beneficiaryId; // Decoupled from User entity
 
+    // Responses are built after the transaction has ended, so the documents are loaded with the
+    // campaign. SUBSELECT loads them for a whole list in one query instead of one query per campaign.
     @OneToMany(mappedBy = "campaign", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @Builder.Default
     @ToString.Exclude
     private List<Document> documents = new ArrayList<>();
