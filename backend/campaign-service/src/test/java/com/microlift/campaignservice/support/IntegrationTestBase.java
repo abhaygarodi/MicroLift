@@ -5,6 +5,7 @@ import com.microlift.common.files.MediaServiceStub;
 import com.microlift.common.security.TestJwtDecoderConfig;
 import com.microlift.common.security.TestTokens;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,6 +151,24 @@ public abstract class IntegrationTestBase {
 
     protected List<Object> idsIn(String path, String token) {
         return getList(path, token).getBody().stream().map(campaign -> campaign.get("id")).toList();
+    }
+
+    /** Every entry of a paged list (a path without query parameters, or with some), page by page. */
+    @SuppressWarnings("unchecked")
+    protected List<Map<String, Object>> allPages(String path, String token) {
+        List<Map<String, Object>> entries = new ArrayList<>();
+        String separator = path.contains("?") ? "&" : "?";
+        for (int page = 0; ; page++) {
+            Map<String, Object> body = get(path + separator + "size=100&page=" + page, token).getBody();
+            entries.addAll((List<Map<String, Object>>) body.get("items"));
+            if (page + 1 >= ((Number) body.get("totalPages")).intValue()) {
+                return entries;
+            }
+        }
+    }
+
+    protected List<Object> idsOnAllPages(String path, String token) {
+        return allPages(path, token).stream().map(campaign -> campaign.get("id")).toList();
     }
 
     protected static RestClient.RequestHeadersSpec<?> authorized(RestClient.RequestHeadersSpec<?> request, String token) {

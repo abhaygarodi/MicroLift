@@ -287,6 +287,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AuditEventResponse: {
+            action?: string;
+            /** Format: int64 */
+            actorId?: number;
+            actorRoles?: string;
+            detail?: string;
+            /** Format: int64 */
+            id?: number;
+            /** Format: date-time */
+            occurredAt?: string;
+            targetId?: string;
+            targetType?: string;
+        };
         AuthResponse: {
             email?: string;
             emailVerified?: boolean;
@@ -331,6 +344,18 @@ export interface components {
         };
         LogoutRequest: {
             refreshToken?: string;
+        };
+        /** @description One page of a longer list */
+        PageResponseAuditEventResponse: {
+            items?: components["schemas"]["AuditEventResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalItems?: number;
+            /** Format: int32 */
+            totalPages?: number;
         };
         RefreshRequest: {
             refreshToken: string;
@@ -433,9 +458,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": {
-                        [key: string]: unknown;
-                    };
+                    "*/*": components["schemas"]["PageResponseAuditEventResponse"];
                 };
             };
         };

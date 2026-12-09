@@ -81,6 +81,7 @@ class GatewaySecurityIT {
         assertThat(send("POST", "/api/auth/register", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/campaigns/active", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/campaigns/completed", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/campaigns/summary", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/campaigns/42", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/media/files/picture.png", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/readyz", null).statusCode()).isEqualTo(200);
@@ -103,7 +104,8 @@ class GatewaySecurityIT {
 
     @Test
     void everythingElseIsStoppedAtTheGatewayWithoutAToken() throws Exception {
-        for (String request : List.of("GET /api/campaigns/pending", "POST /api/campaigns", "DELETE /api/campaigns/42",
+        for (String request : List.of("GET /api/campaigns/pending", "GET /api/campaigns/payable", "POST /api/campaigns",
+                "DELETE /api/campaigns/42",
                 "GET /api/campaigns/beneficiary/7", "POST /api/donations/orders", "GET /api/donations/donor/7",
                 "PUT /api/payouts/3/approve", "GET /api/payouts", "POST /api/media/uploads",
                 "GET /api/admin/beneficiaries", "GET /api/auth/users/7", "POST /api/auth/update-kyc")) {

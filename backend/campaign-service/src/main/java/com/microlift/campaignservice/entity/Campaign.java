@@ -22,8 +22,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
-import org.hibernate.annotations.Fetch;
-import org.hibernate.annotations.FetchMode;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -74,9 +73,10 @@ public class Campaign {
     private Long beneficiaryId; // Decoupled from User entity
 
     // Responses are built after the transaction has ended, so the documents are loaded with the
-    // campaign. SUBSELECT loads them for a whole list in one query instead of one query per campaign.
+    // campaign: for up to 100 campaigns of a list in one query (by their IDs, which also works for a
+    // page of a list), instead of one query per campaign. 100 is the largest page (PageResponse).
     @OneToMany(mappedBy = "campaign", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    @Fetch(FetchMode.SUBSELECT)
+    @BatchSize(size = 100)
     @Builder.Default
     @ToString.Exclude
     private List<Document> documents = new ArrayList<>();

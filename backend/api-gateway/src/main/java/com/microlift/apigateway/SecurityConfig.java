@@ -48,7 +48,7 @@ public class SecurityConfig {
                                 "/api/auth/verify-email", "/api/auth/forgot-password",
                                 "/api/auth/reset-password").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/campaigns/active", "/api/campaigns/completed",
-                                "/api/campaigns/{id:\\d+}").permitAll()
+                                "/api/campaigns/summary", "/api/campaigns/{id:\\d+}").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/media/files/**").permitAll()
                         // The payment provider signs its notifications; the donation service checks that.
                         .pathMatchers(HttpMethod.POST, "/api/v1/webhooks/**").permitAll()

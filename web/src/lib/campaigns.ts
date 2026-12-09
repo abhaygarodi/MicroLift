@@ -22,6 +22,15 @@ export function isCategory(value: unknown): value is Category {
   return typeof value === "string" && (CATEGORIES as readonly string[]).includes(value);
 }
 
+/** The address of a page of the causes list (counting from 0), in one category or all of them. */
+export function causesHref(category: Category | undefined, page: number): string {
+  const query = new URLSearchParams();
+  if (category) query.set("category", category);
+  if (page > 0) query.set("page", String(page));
+  const text = query.toString();
+  return text ? `/campaigns?${text}` : "/campaigns";
+}
+
 export function categoryLabel(value: string | undefined): string {
   return isCategory(value) ? LABELS[value] : "Other";
 }

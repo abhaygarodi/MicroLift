@@ -162,7 +162,7 @@ class AccountEmailIT extends MailIntegrationTestBase {
         post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
         delete("/api/admin/users/" + beneficiary.getId(), adminToken);
 
-        ResponseEntity<Map<String, Object>> trail = get("/api/admin/audit?size=200", adminToken);
+        ResponseEntity<Map<String, Object>> trail = get("/api/admin/audit?size=100", adminToken);
         assertThat(trail.getStatusCode()).isEqualTo(HttpStatus.OK);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) trail.getBody().get("items");
@@ -176,6 +176,7 @@ class AccountEmailIT extends MailIntegrationTestBase {
         assertThat(get("/api/admin/audit", tokenFor(user(User.Role.DONOR))).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(get("/api/admin/audit", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(get("/api/admin/audit?size=5000", adminToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(get("/api/admin/audit?size=101", adminToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -208,7 +209,7 @@ class AccountEmailIT extends MailIntegrationTestBase {
         // The invitation is in the audit trail under the inviting administrator.
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items =
-                (List<Map<String, Object>>) get("/api/admin/audit?size=200", adminToken).getBody().get("items");
+                (List<Map<String, Object>>) get("/api/admin/audit?size=100", adminToken).getBody().get("items");
         assertThat(items)
                 .filteredOn(item -> "ADMIN_INVITED".equals(item.get("action")))
                 .extracting(item -> item.get("targetId"), item -> ((Number) item.get("actorId")).longValue())

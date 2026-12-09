@@ -16,9 +16,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 /**
- * A list of campaigns is read with the same few queries however long it is. Before this was
- * checked, every campaign in a list cost one more query for its documents (about 100 queries
- * and close to a second for the home page with 100 open campaigns).
+ * A list of campaigns, or a page of one, is read with the same few queries however long it is.
+ * Before this was checked, every campaign in a list cost one more query for its documents
+ * (about 100 queries and close to a second for the home page with 100 open campaigns).
  */
 class ListQueriesIT extends IntegrationTestBase {
 
@@ -41,20 +41,19 @@ class ListQueriesIT extends IntegrationTestBase {
     }
 
     @Test
-    void theOpenCampaignsAreReadInTwoQueries() {
+    void aPageOfOpenCampaignsIsReadInThreeQueries() {
         long owner = newUserId();
         for (int i = 0; i < CAMPAIGNS; i++) {
             createActiveCampaignWithADocument("Open " + i, owner);
         }
 
         statistics.clear();
-        ResponseEntity<List<Map<String, Object>>> active = getList("/api/campaigns/active", null);
+        ResponseEntity<Map<String, Object>> active = get("/api/campaigns/active?size=100", null);
 
         assertThat(active.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(active.getBody()).filteredOn(campaign -> String.valueOf(campaign.get("title")).startsWith("Open "))
-                .hasSizeGreaterThanOrEqualTo(CAMPAIGNS);
-        // One query for the campaigns and one for all their documents.
-        assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(2);
+        assertThat((List<?>) active.getBody().get("items")).hasSizeGreaterThanOrEqualTo(CAMPAIGNS);
+        // The page, the count of the whole list, and the documents of every campaign on the page.
+        assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(3);
     }
 
     @Test

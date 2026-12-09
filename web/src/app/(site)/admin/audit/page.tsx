@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Card, buttonClass } from "@/components/ui";
-import { type AuditEntry, auditActionLabel, auditDetail, pageParam, parseAuditPage } from "@/lib/admin";
+import { type AuditEntry, auditActionLabel, auditDetail, parseAuditPage } from "@/lib/admin";
 import { formatDateTime } from "@/lib/campaigns";
-import { firstParam } from "@/lib/navigation";
+import { firstParam, pageParam } from "@/lib/navigation";
 import { adminApi } from "@/lib/server/admin";
 import { ApiUnavailable } from "@/lib/server/api";
 

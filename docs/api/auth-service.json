@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "AuditEventResponse": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "actorRoles": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AuthResponse": {
         "properties": {
           "email": {
@@ -153,6 +185,34 @@
             "maxLength": 200,
             "minLength": 0,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PageResponseAuditEventResponse": {
+        "description": "One page of a longer list",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEventResponse"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalItems": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalPages": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -357,7 +417,7 @@
             "schema": {
               "default": 50,
               "format": "int32",
-              "maximum": 200,
+              "maximum": 100,
               "minimum": 1,
               "type": "integer"
             }
@@ -368,8 +428,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "additionalProperties": {},
-                  "type": "object"
+                  "$ref": "#/components/schemas/PageResponseAuditEventResponse"
                 }
               }
             },

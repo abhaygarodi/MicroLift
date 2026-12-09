@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { FilterChip } from "@/components/filter-chip";
 import { CampaignCard, CampaignGridSkeleton } from "@/components/campaign-card";
-import { CATEGORIES, categoryLabel, isCategory, type Category } from "@/lib/campaigns";
-import { activeCampaigns } from "@/lib/server/campaigns";
+import { buttonClass } from "@/components/ui";
+import { CATEGORIES, categoryLabel, causesHref, isCategory, type Category } from "@/lib/campaigns";
+import { firstParam, pageParam } from "@/lib/navigation";
+import { CAUSES_PAGE_SIZE, activeCampaigns, campaignSummary } from "@/lib/server/campaigns";
 
 export const metadata: Metadata = {
   title: "Explore causes",
@@ -26,10 +29,14 @@ export default function CampaignsPage({ searchParams }: PageProps<"/campaigns">)
 
 async function FilteredCampaigns({ searchParams }: { searchParams: PageProps<"/campaigns">["searchParams"] }) {
   const query = await searchParams;
-  const requested = typeof query.category === "string" ? query.category : undefined;
+  const requested = firstParam(query.category);
   const category: Category | undefined = isCategory(requested) ? requested : undefined;
+  const page = pageParam(firstParam(query.page));
 
-  const campaigns = await activeCampaigns().catch(() => null);
+  const [campaigns, summary] = await Promise.all([
+    activeCampaigns(page, CAUSES_PAGE_SIZE, category).catch(() => null),
+    campaignSummary().catch(() => null),
+  ]);
   if (!campaigns) {
     return (
       <p role="alert" className="mt-8 text-muted">
@@ -37,23 +44,35 @@ async function FilteredCampaigns({ searchParams }: { searchParams: PageProps<"/c
       </p>
     );
   }
-  const shown = category ? campaigns.filter((campaign) => campaign.category === category) : campaigns;
-  const present = new Set(campaigns.map((campaign) => campaign.category));
+  const shown = campaigns.items ?? [];
+  const total = campaigns.totalItems ?? 0;
+  const totalPages = campaigns.totalPages ?? 0;
+  const open = summary?.openByCategory ?? {};
+  const listHref = (target: number) => causesHref(category, target);
 
   return (
     <>
       <nav aria-label="Filter by category" className="mt-7 flex flex-wrap gap-2">
         <FilterChip href="/campaigns" label="All" active={!category} />
-        {CATEGORIES.filter((c) => present.has(c) || c === category).map((c) => (
-          <FilterChip key={c} href={`/campaigns?category=${c}`} label={categoryLabel(c)} active={c === category} />
+        {CATEGORIES.filter((c) => (open[c] ?? 0) > 0 || c === category).map((c) => (
+          <FilterChip key={c} href={causesHref(c, 0)} label={categoryLabel(c)} active={c === category} />
         ))}
       </nav>
       <p className="mt-6 text-sm text-muted" aria-live="polite">
-        {shown.length === 1 ? "1 cause" : `${shown.length} causes`}
+        {total === 1 ? "1 cause" : `${total} causes`}
         {category ? ` in ${categoryLabel(category)}` : ""}
       </p>
       {shown.length === 0 ? (
-        <p className="mt-6 text-muted">No causes are open in this category right now.</p>
+        total > 0 ? (
+          <p className="mt-6 text-muted">
+            There are no causes on this page.{" "}
+            <Link href={listHref(0)} className="font-semibold text-brand underline">
+              Back to the first page
+            </Link>
+          </p>
+        ) : (
+          <p className="mt-6 text-muted">No causes are open in this category right now.</p>
+        )
       ) : (
         <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-6">
           {shown.map((campaign) => (
@@ -61,6 +80,25 @@ async function FilteredCampaigns({ searchParams }: { searchParams: PageProps<"/c
           ))}
         </div>
       )}
+      {totalPages > 1 && shown.length > 0 ? (
+        <nav aria-label="Pages of causes" className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm text-muted">
+            Page {page + 1} of {totalPages}
+          </span>
+          <span className="flex gap-2.5">
+            {page > 0 ? (
+              <Link href={listHref(page - 1)} className={buttonClass("secondary")}>
+                Previous
+              </Link>
+            ) : null}
+            {page + 1 < totalPages ? (
+              <Link href={listHref(page + 1)} className={buttonClass("secondary")}>
+                Next
+              </Link>
+            ) : null}
+          </span>
+        </nav>
+      ) : null}
     </>
   );
 }

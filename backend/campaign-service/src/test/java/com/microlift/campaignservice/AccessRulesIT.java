@@ -48,8 +48,10 @@ class AccessRulesIT extends IntegrationTestBase {
         SoftAssertions rules = new SoftAssertions();
 
         //                                                                   anonymous donor owner other admin
-        expect(rules, "GET  /api/campaigns/active", c -> getList("/api/campaigns/active", c), 200, 200, 200, 200, 200);
-        expect(rules, "GET  /api/campaigns/completed", c -> getList("/api/campaigns/completed", c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/campaigns/active", c -> get("/api/campaigns/active", c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/campaigns/completed", c -> get("/api/campaigns/completed", c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/campaigns/summary", c -> get("/api/campaigns/summary", c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/campaigns/payable", c -> getList("/api/campaigns/payable", c), 401, 403, 403, 403, 200);
         expect(rules, "GET  /api/campaigns/{active}", c -> get("/api/campaigns/" + active, c), 200, 200, 200, 200, 200);
         expect(rules, "GET  /api/campaigns/{pending}", c -> get("/api/campaigns/" + pending, c), 404, 404, 200, 404, 200);
         expect(rules, "GET  /api/campaigns/pending", c -> getList("/api/campaigns/pending", c), 401, 403, 403, 403, 200);
@@ -98,7 +100,7 @@ class AccessRulesIT extends IntegrationTestBase {
         for (String bad : List.of(TestTokens.expiredToken(1, "ADMIN"), TestTokens.forgedToken(1, "ADMIN"),
                 TestTokens.tokenFromAnotherIssuer(1, "ADMIN"), "not-a-token")) {
             assertThat(get("/api/campaigns/pending", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-            assertThat(getList("/api/campaigns/active", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(get("/api/campaigns/active", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         }
 
         ResponseEntity<Map<String, Object>> refused = get("/api/campaigns/pending", null);

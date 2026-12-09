@@ -2,6 +2,7 @@ package com.microlift.campaignservice.controller;
 
 import com.microlift.campaignservice.dto.CampaignRequest;
 import com.microlift.campaignservice.dto.CampaignResponse;
+import com.microlift.campaignservice.dto.CampaignSummary;
 import com.microlift.campaignservice.dto.DocumentRequest;
 import com.microlift.campaignservice.dto.DocumentResponse;
 import com.microlift.campaignservice.entity.Campaign;
@@ -9,12 +10,16 @@ import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.service.CampaignService;
 import com.microlift.common.audit.AuditLog;
 import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.paging.PageResponse;
 import com.microlift.common.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.List;
+import org.springframework.data.domain.Page;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -51,17 +56,40 @@ public class CampaignController {
     }
 
     @GetMapping("/active")
-    @Operation(summary = "List campaigns that are open for donations")
+    @Operation(summary = "A page of the campaigns open for donations, most urgent first",
+            description = "Most urgent: those that end soonest, then of those the one closest to its goal."
+                    + " Give a category to list only that one.")
     @SecurityRequirements
-    public List<CampaignResponse> getAllActiveCampaigns() {
-        return publicViews(campaignService.getAllActiveCampaigns());
+    public PageResponse<CampaignResponse> getActiveCampaigns(
+            @RequestParam(required = false) Campaign.Category category,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page cannot be negative") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "Size must be at least 1")
+            @Max(value = PageResponse.MAX_SIZE, message = "Size cannot be more than 100") int size) {
+        return publicPage(campaignService.getActiveCampaigns(category, page, size));
     }
 
     @GetMapping("/completed")
-    @Operation(summary = "List campaigns that reached their goal")
+    @Operation(summary = "A page of the campaigns that reached their goal, newest first")
     @SecurityRequirements
-    public List<CampaignResponse> getCompletedCampaigns() {
-        return publicViews(campaignService.getCompletedCampaigns());
+    public PageResponse<CampaignResponse> getCompletedCampaigns(
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page cannot be negative") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "Size must be at least 1")
+            @Max(value = PageResponse.MAX_SIZE, message = "Size cannot be more than 100") int size) {
+        return publicPage(campaignService.getCompletedCampaigns(page, size));
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "Figures for the whole platform: campaigns open and fully funded, and what they raised")
+    @SecurityRequirements
+    public CampaignSummary getSummary() {
+        return campaignService.getSummary();
+    }
+
+    @GetMapping("/payable")
+    @Operation(summary = "List the campaigns a payout can be made from (administrators)",
+            description = "Open or fully funded campaigns that raised money, by title.")
+    public List<CampaignResponse> getPayableCampaigns() {
+        return publicViews(campaignService.getPayableCampaigns());
     }
 
     @GetMapping("/{id}")
@@ -137,5 +165,10 @@ public class CampaignController {
 
     private static List<CampaignResponse> publicViews(List<Campaign> campaigns) {
         return campaigns.stream().map(CampaignResponse::publicView).toList();
+    }
+
+    private static PageResponse<CampaignResponse> publicPage(Page<Campaign> campaigns) {
+        return PageResponse.of(campaigns.getContent(), campaigns.getNumber(), campaigns.getSize(),
+                campaigns.getTotalElements()).map(CampaignResponse::publicView);
     }
 }

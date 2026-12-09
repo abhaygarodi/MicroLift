@@ -123,6 +123,34 @@
         },
         "type": "object"
       },
+      "CampaignSummary": {
+        "description": "Figures for the whole platform",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "fullyFundedCampaigns": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "openByCategory": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "openCampaigns": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "raisedAmountMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "DocumentRequest": {
         "properties": {
           "type": {
@@ -156,6 +184,34 @@
           },
           "url": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PageResponseCampaignResponse": {
+        "description": "One page of a longer list",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignResponse"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalItems": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalPages": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -210,16 +266,53 @@
     },
     "/api/campaigns/active": {
       "get": {
-        "operationId": "getAllActiveCampaigns",
+        "description": "Most urgent: those that end soonest, then of those the one closest to its goal. Give a category to list only that one.",
+        "operationId": "getActiveCampaigns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "EDUCATION",
+                "MEDICAL",
+                "EMERGENCY",
+                "ENVIRONMENT"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "*/*": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CampaignResponse"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/PageResponseCampaignResponse"
                 }
               }
             },
@@ -227,7 +320,7 @@
           }
         },
         "security": [],
-        "summary": "List campaigns that are open for donations",
+        "summary": "A page of the campaigns open for donations, most urgent first",
         "tags": [
           "Campaigns"
         ]
@@ -271,15 +364,37 @@
     "/api/campaigns/completed": {
       "get": {
         "operationId": "getCompletedCampaigns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "*/*": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CampaignResponse"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/PageResponseCampaignResponse"
                 }
               }
             },
@@ -287,7 +402,7 @@
           }
         },
         "security": [],
-        "summary": "List campaigns that reached their goal",
+        "summary": "A page of the campaigns that reached their goal, newest first",
         "tags": [
           "Campaigns"
         ]
@@ -325,6 +440,31 @@
         ]
       }
     },
+    "/api/campaigns/payable": {
+      "get": {
+        "description": "Open or fully funded campaigns that raised money, by title.",
+        "operationId": "getPayableCampaigns",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CampaignResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List the campaigns a payout can be made from (administrators)",
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
     "/api/campaigns/pending": {
       "get": {
         "operationId": "getPendingCampaigns",
@@ -344,6 +484,28 @@
           }
         },
         "summary": "List campaigns waiting for approval (administrators)",
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
+    "/api/campaigns/summary": {
+      "get": {
+        "operationId": "getSummary",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "summary": "Figures for the whole platform: campaigns open and fully funded, and what they raised",
         "tags": [
           "Campaigns"
         ]

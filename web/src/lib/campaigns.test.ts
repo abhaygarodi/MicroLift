@@ -1,6 +1,7 @@
 import {
   categoryLabel,
   categoryPill,
+  causesHref,
   daysLeft,
   daysLeftLabel,
   documentKindLabel,
@@ -89,5 +90,17 @@ describe("formatDateTime", () => {
     expect(formatDateTime("2026-11-02T20:00:00Z")).toBe("03 Nov 2026, 01:30 am");
     expect(formatDateTime("2026-11-02T20:00:00")).toBe("03 Nov 2026, 01:30 am");
     expect(formatDateTime(undefined)).toBe("");
+  });
+});
+
+describe("causesHref", () => {
+  it("leaves out what is the default", () => {
+    expect(causesHref(undefined, 0)).toBe("/campaigns");
+    expect(causesHref("MEDICAL", 0)).toBe("/campaigns?category=MEDICAL");
+    expect(causesHref(undefined, 2)).toBe("/campaigns?page=2");
+  });
+
+  it("keeps the category when turning the page", () => {
+    expect(causesHref("EDUCATION", 3)).toBe("/campaigns?category=EDUCATION&page=3");
   });
 });

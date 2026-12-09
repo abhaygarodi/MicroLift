@@ -74,6 +74,21 @@ def upload(token, purpose, content_type, content):
 results = []
 
 
+def all_pages(path, token=None):
+    """Every entry of a paged list, page by page. Returns the last status and the entries."""
+    entries, page = [], 0
+    while True:
+        separator = "&" if "?" in path else "?"
+        status, body = call("GET", GATEWAY + path + separator + "size=100&page=%d" % page, token=token)
+        if status != 200:
+            return status, entries
+        data = json.loads(body)
+        entries.extend(data.get("items", []))
+        page += 1
+        if page >= data.get("totalPages", 0):
+            return status, entries
+
+
 def check(name, ok, detail=""):
     results.append(ok)
     print(("PASS  " if ok else "FAIL  ") + name + (("  [" + detail + "]") if detail else ""))
@@ -103,8 +118,17 @@ for name in probes:
 status, body = call("GET", WEB + "/")
 check("web app serves the page", status == 200 and "<title>MicroLift" in body, "HTTP %s" % status)
 
-status, body = call("GET", GATEWAY + "/api/campaigns/active")
-check("campaign list is returned", status == 200 and body.strip().startswith("["), "HTTP %s" % status)
+status, body = call("GET", GATEWAY + "/api/campaigns/active?size=5")
+first_page = json.loads(body) if status == 200 else {}
+check("campaign list is returned a page at a time",
+      status == 200 and isinstance(first_page.get("items"), list) and len(first_page["items"]) <= 5
+      and first_page.get("size") == 5, "HTTP %s" % status)
+status, body = call("GET", GATEWAY + "/api/campaigns/active?size=500")
+check("a page larger than 100 is refused", status == 400, "HTTP %s" % status)
+status, body = call("GET", GATEWAY + "/api/campaigns/summary")
+summary = json.loads(body) if status == 200 else {}
+check("the platform's figures are public and agree with the list",
+      status == 200 and summary.get("openCampaigns") == first_page.get("totalItems"), "HTTP %s" % status)
 
 stamp = str(int(time.time()))
 status, body = call("POST", GATEWAY + "/api/auth/register",
@@ -302,8 +326,8 @@ status, body = call("POST", GATEWAY + "/api/campaigns/%s/verify?status=ACTIVE" %
 check("administrator can approve the campaign",
       status == 200 and json.loads(body).get("status") == "ACTIVE" if status == 200 else False, "HTTP %s" % status)
 
-status, body = call("GET", GATEWAY + "/api/campaigns/active")
-listed = status == 200 and any(c.get("id") == cid for c in json.loads(body))
+status, open_campaigns = all_pages("/api/campaigns/active")
+listed = status == 200 and any(c.get("id") == cid for c in open_campaigns)
 check("approved campaign appears in the public list", listed, "HTTP %s" % status)
 
 status, body = call("POST", GATEWAY + "/api/donations/orders", {"campaignId": cid, "amountMinor": 25000},
@@ -612,14 +636,14 @@ check("a password reset signs out the devices that were signed in", status == 40
 check("the user is told by email that the password changed",
       bool(mail_text(mail_email, "Your MicroLift password was changed")), "")
 
-status, body = call("GET", GATEWAY + "/api/admin/audit?size=200", token=admin.get("token"))
+status, body = call("GET", GATEWAY + "/api/admin/audit?size=100", token=admin.get("token"))
 trail = json.loads(body).get("items", []) if status == 200 else []
 check("the audit trail is readable by an administrator", status == 200 and isinstance(trail, list), "HTTP %s" % status)
 status, body = call("GET", GATEWAY + "/api/admin/audit", token=donor.get("token"))
 check("the audit trail is closed to everyone else", status == 403, "HTTP %s" % status)
 
 # The identity was accepted above, before the campaign was approved.
-status2, body2 = call("GET", GATEWAY + "/api/admin/audit?size=200", token=admin.get("token"))
+status2, body2 = call("GET", GATEWAY + "/api/admin/audit?size=100", token=admin.get("token"))
 recorded = [e for e in (json.loads(body2).get("items", []) if status2 == 200 else [])
             if e.get("action") == "USER_KYC_REVIEWED" and e.get("targetId") == str(ben.get("id"))]
 check("a KYC decision is recorded with who made it",

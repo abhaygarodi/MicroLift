@@ -1,5 +1,6 @@
 package com.microlift.controller;
 
+import com.microlift.common.paging.PageResponse;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.dto.AccountRequests;
 import com.microlift.dto.AuditEventResponse;
@@ -12,7 +13,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.List;
-import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -70,13 +70,12 @@ public class AdminController {
 
     @GetMapping("/audit")
     @Operation(summary = "Read what administrators did to accounts, newest first")
-    public Map<String, Object> getAuditTrail(
+    public PageResponse<AuditEventResponse> getAuditTrail(
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page cannot be negative") int page,
             @RequestParam(defaultValue = "50") @Min(value = 1, message = "Size must be at least 1")
-            @Max(value = 200, message = "Size cannot be more than 200") int size) {
+            @Max(value = PageResponse.MAX_SIZE, message = "Size cannot be more than 100") int size) {
         Page<AuditEventResponse> events = auditEvents.findAllByOrderByOccurredAtDescIdDesc(PageRequest.of(page, size))
                 .map(AuditEventResponse::from);
-        return Map.of("items", events.getContent(), "page", events.getNumber(), "size", events.getSize(),
-                "totalItems", events.getTotalElements(), "totalPages", events.getTotalPages());
+        return PageResponse.of(events.getContent(), events.getNumber(), events.getSize(), events.getTotalElements());
     }
 }

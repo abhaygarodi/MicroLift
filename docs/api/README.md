@@ -34,6 +34,12 @@ Commit the result together with the code change that caused it.
 
 ## Known gaps
 
-Still to come: `/api/v1` versioning and pagination, with the new web app.
+Still to come: `/api/v1` versioning.
+
+Long lists come a page at a time: the open and fully funded campaigns and the audit log.
+They take `page` (from 0) and `size` (1 to 100) and answer `{items, page, size, totalItems,
+totalPages}`. Lists that the administration pages use to look up names (users,
+beneficiaries, payable campaigns) and the donations of one campaign or donor are still
+whole.
 
 Who may call each endpoint is listed in [docs/security/access-rules.md](../security/access-rules.md).

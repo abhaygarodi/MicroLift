@@ -136,7 +136,7 @@ class CampaignApiIT extends IntegrationTestBase {
         assertThat(documentsOf(get("/api/campaigns/" + id, TestTokens.token(newUserId(), "DONOR")))).isEmpty();
         assertThat(documentsOf(get("/api/campaigns/" + id, beneficiary(owner)))).hasSize(1);
         assertThat(documentsOf(get("/api/campaigns/" + id, ADMIN))).hasSize(1);
-        assertThat(getList("/api/campaigns/active", null).getBody())
+        assertThat(allPages("/api/campaigns/active", null))
                 .filteredOn(campaign -> id.equals(campaign.get("id")))
                 .singleElement()
                 .satisfies(campaign -> assertThat((List<?>) campaign.get("documents")).isEmpty());
@@ -181,7 +181,7 @@ class CampaignApiIT extends IntegrationTestBase {
         Object id = createCampaign("Dialysis for Ramesh", newUserId());
 
         assertThat(idsIn("/api/campaigns/pending", ADMIN)).contains(id);
-        assertThat(idsIn("/api/campaigns/active", null)).doesNotContain(id);
+        assertThat(idsOnAllPages("/api/campaigns/active", null)).doesNotContain(id);
         assertThat(get("/api/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThat(post("/api/campaigns/" + id + "/verify?status=PUBLISHED", null, ADMIN).getStatusCode())
@@ -189,7 +189,7 @@ class CampaignApiIT extends IntegrationTestBase {
         assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getBody())
                 .containsEntry("status", "ACTIVE");
 
-        assertThat(idsIn("/api/campaigns/active", null)).contains(id);
+        assertThat(idsOnAllPages("/api/campaigns/active", null)).contains(id);
         assertThat(idsIn("/api/campaigns/pending", ADMIN)).doesNotContain(id);
         assertThat(get("/api/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.OK);
     }

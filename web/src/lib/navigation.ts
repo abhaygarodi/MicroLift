@@ -13,3 +13,9 @@ export function safeNextPath(value: unknown, fallback = "/dashboard"): string {
 export function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
+
+/** A page number from the address (counting from 0); anything else means the first page. */
+export function pageParam(value: string | undefined): number {
+  if (!value || !/^\d{1,6}$/.test(value)) return 0;
+  return Number(value);
+}

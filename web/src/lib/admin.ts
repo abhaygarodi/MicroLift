@@ -54,8 +54,8 @@ const text = (value: unknown): string | null => (typeof value === "string" ? val
 const whole = (value: unknown): number | null => (Number.isSafeInteger(value) ? (value as number) : null);
 
 /**
- * The audit endpoint's answer, checked: it is typed only as a map in the API description, so
- * entries that do not have the expected shape are left out rather than trusted.
+ * The audit endpoint's answer, checked: entries that do not have the expected shape are left
+ * out rather than trusted.
  */
 export function parseAuditPage(body: unknown): AuditPage {
   const empty: AuditPage = { items: [], page: 0, totalPages: 0, totalItems: 0 };
@@ -91,11 +91,6 @@ export function parseAuditPage(body: unknown): AuditPage {
 }
 
 /** A page number from the address bar: 0 for anything that is not a whole number from 0 up. */
-export function pageParam(value: string | undefined): number {
-  if (!value || !/^\d{1,6}$/.test(value)) return 0;
-  return Number(value);
-}
-
 const RUN: Record<string, Shown> = {
   RUNNING: { label: "Running", className: "bg-info-soft text-info-ink" },
   OK: { label: "Everything adds up", className: OK },

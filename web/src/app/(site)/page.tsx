@@ -7,6 +7,9 @@ import { CATEGORIES, categoryLabel, categoryPill, daysLeftLabel } from "@/lib/ca
 import { MIN_DONATION_PAISE, formatPaise, percentRaised } from "@/lib/money";
 import { activeCampaigns, platformTotals } from "@/lib/server/campaigns";
 
+/** The most urgent causes shown on the home page; the first is the featured one. */
+const URGENT_COUNT = 6;
+
 const STEPS = [
   {
     title: "Beneficiary applies",
@@ -193,7 +196,7 @@ async function Totals() {
 }
 
 async function FeaturedCause() {
-  const featured = (await activeCampaigns().catch(() => []))[0];
+  const featured = (await activeCampaigns(0, URGENT_COUNT).catch(() => null))?.items?.[0];
   return (
     <div className="min-w-0 flex-[1_1_420px] rounded-panel border border-line bg-white p-7 shadow-panel">
       {featured ? (
@@ -248,8 +251,8 @@ async function FeaturedCause() {
 }
 
 async function UrgentCauses() {
-  const campaigns = await activeCampaigns()
-    .then((all) => all.slice(0, 6))
+  const campaigns = await activeCampaigns(0, URGENT_COUNT)
+    .then((page) => page.items ?? [])
     .catch(() => null);
   if (!campaigns) {
     return <p className="text-muted">The causes could not be loaded right now. Please refresh the page in a moment.</p>;

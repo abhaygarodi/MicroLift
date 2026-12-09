@@ -2,6 +2,7 @@ package com.microlift.campaignservice.service;
 
 import com.microlift.campaignservice.client.AccountClient;
 import com.microlift.campaignservice.dto.CampaignRequest;
+import com.microlift.campaignservice.dto.CampaignSummary;
 import com.microlift.campaignservice.dto.DocumentRequest;
 import com.microlift.campaignservice.entity.Campaign;
 import com.microlift.campaignservice.entity.Document;
@@ -14,6 +15,8 @@ import com.microlift.common.security.CurrentUser;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,13 +89,25 @@ public class CampaignServiceImpl implements CampaignService {
     }
 
     @Override
-    public List<Campaign> getAllActiveCampaigns() {
-        return campaignRepository.findByStatus(Campaign.Status.ACTIVE);
+    public Page<Campaign> getActiveCampaigns(Campaign.Category category, int page, int size) {
+        return campaignRepository.findByUrgency(Campaign.Status.ACTIVE, category, PageRequest.of(page, size));
     }
 
     @Override
-    public List<Campaign> getCompletedCampaigns() {
-        return campaignRepository.findByStatus(Campaign.Status.COMPLETED);
+    public Page<Campaign> getCompletedCampaigns(int page, int size) {
+        return campaignRepository.findByStatusOrderByIdDesc(Campaign.Status.COMPLETED, PageRequest.of(page, size));
+    }
+
+    @Override
+    public List<Campaign> getPayableCampaigns() {
+        return campaignRepository.findByStatusInAndRaisedAmountMinorGreaterThanOrderByTitleAscIdAsc(
+                List.of(Campaign.Status.ACTIVE, Campaign.Status.COMPLETED), 0);
+    }
+
+    @Override
+    public CampaignSummary getSummary() {
+        return CampaignSummary.from(
+                campaignRepository.totals(List.of(Campaign.Status.ACTIVE, Campaign.Status.COMPLETED)));
     }
 
     @Override

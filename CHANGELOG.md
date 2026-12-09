@@ -114,6 +114,9 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- `GET /api/campaigns/summary` (public): campaigns open and fully funded, what they raised,
+  and open campaigns per category. `GET /api/campaigns/payable` (administrators): the
+  campaigns a payout can be prepared from, for the payouts page.
 - Monitoring (`deploy/observability`, in the local stack; see docs/observability.md and
   ADR 0014):
   - metrics from every service on a management port (9464) that is not reachable from
@@ -319,6 +322,13 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- The open and fully funded campaign lists come a page at a time (`page` from 0, `size` up
+  to 100, answer `{items, page, size, totalItems, totalPages}`), and the open campaigns are
+  ordered by the service, most urgent first, with an optional `category`. The causes page
+  shows 12 at a time with Previous and Next. Before, the home page downloaded every
+  campaign to show six and to add up the platform's figures. The audit log answers in the
+  same shape (its largest page is now 100, was 200). Callers of these endpoints must read
+  `items`.
 - Health checks moved: the probes use `/livez` and `/readyz` on each service's own port;
   `/actuator/health` and `/actuator/prometheus` are served only on the management port
   (9464). The Helm chart (now 0.2.0) exposes that port and admits it only from the

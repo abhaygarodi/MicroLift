@@ -1,12 +1,4 @@
-import {
-  auditActionLabel,
-  auditDetail,
-  campaignApprovalBlock,
-  findingLabel,
-  pageParam,
-  parseAuditPage,
-  runStatus,
-} from "./admin";
+import { auditActionLabel, auditDetail, campaignApprovalBlock, findingLabel, parseAuditPage, runStatus } from "./admin";
 
 describe("parseAuditPage", () => {
   it("reads the audit endpoint's page", () => {
@@ -74,17 +66,6 @@ describe("parseAuditPage", () => {
   it("gives an empty page for anything else", () => {
     expect(parseAuditPage(null)).toEqual({ items: [], page: 0, totalPages: 0, totalItems: 0 });
     expect(parseAuditPage("nope").items).toEqual([]);
-  });
-});
-
-describe("pageParam", () => {
-  it("accepts whole numbers from 0", () => {
-    expect(pageParam("3")).toBe(3);
-    expect(pageParam("0")).toBe(0);
-  });
-
-  it("falls back to the first page", () => {
-    for (const value of [undefined, "", "-1", "1.5", "abc", "9999999"]) expect(pageParam(value)).toBe(0);
   });
 });
 

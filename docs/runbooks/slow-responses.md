@@ -30,7 +30,7 @@ timing out.
   Helm values; see [memory-nearly-full](memory-nearly-full.md) if the heap is the cause.
 - **Database:** look for slow queries (RDS Performance Insights in AWS); add the missing
   index in a new migration. For one query per row, load the related rows for the whole
-  list at once (as `Campaign.documents` does with `@Fetch(FetchMode.SUBSELECT)`).
+  list or page at once (as `Campaign.documents` does with `@BatchSize`).
 - **Payment provider slow:** check Razorpay's status page. Nothing to fix on our side; the
   donation flow keeps working, only slower.
 - **One endpoint after a release:** roll back, then fix.

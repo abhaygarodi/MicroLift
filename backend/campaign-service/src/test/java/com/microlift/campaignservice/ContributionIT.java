@@ -113,7 +113,7 @@ class ContributionIT extends IntegrationTestBase {
         assertThat(status(campaignId)).isEqualTo("ACTIVE");
         contributions.apply(last);
         assertThat(status(campaignId)).isEqualTo("COMPLETED");
-        assertThat(idsIn("/api/campaigns/completed", null)).contains(campaignId);
+        assertThat(idsOnAllPages("/api/campaigns/completed", null)).contains(campaignId);
 
         DonationEvent refund = new DonationEvent(UUID.randomUUID().toString(), EventTopics.DONATION_REFUNDED, Instant.now(),
                 last.donationId(), last.campaignId(), 40_000, "INR");

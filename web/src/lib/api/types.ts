@@ -8,6 +8,8 @@ export type paths = AuthPaths & CampaignPaths & DonationPaths & MediaPaths;
 
 export type User = AuthSchemas["schemas"]["UserResponse"];
 export type Campaign = CampaignSchemas["schemas"]["CampaignResponse"];
+export type CampaignPage = CampaignSchemas["schemas"]["PageResponseCampaignResponse"];
+export type CampaignSummary = CampaignSchemas["schemas"]["CampaignSummary"];
 export type CampaignRequest = CampaignSchemas["schemas"]["CampaignRequest"];
 export type CampaignDocument = CampaignSchemas["schemas"]["DocumentResponse"];
 export type Donation = DonationSchemas["schemas"]["DonationResponse"];

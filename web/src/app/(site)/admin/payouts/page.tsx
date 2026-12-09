@@ -24,12 +24,11 @@ type Names = { campaigns: Map<number, string>; people: Map<number, string> };
 
 async function Payouts() {
   const { api, user } = await adminApi("/admin/payouts");
-  const [payouts, administrators, beneficiaries, active, completed] = await Promise.all([
+  const [payouts, administrators, beneficiaries, payableCampaigns] = await Promise.all([
     api.GET("/api/payouts"),
     api.GET("/api/admin/administrators"),
     api.GET("/api/admin/beneficiaries"),
-    api.GET("/api/campaigns/active"),
-    api.GET("/api/campaigns/completed"),
+    api.GET("/api/campaigns/payable"),
   ]);
   if (!payouts.data) throw new ApiUnavailable("Payouts", payouts.response.status);
 
@@ -37,7 +36,8 @@ async function Payouts() {
   for (const person of [...(administrators.data ?? []), ...(beneficiaries.data ?? [])]) {
     if (person.id && person.fullName) people.set(person.id, person.fullName);
   }
-  const payable = [...(active.data ?? []), ...(completed.data ?? [])];
+  // Open or fully funded campaigns that raised money.
+  const payable = payableCampaigns.data ?? [];
   const campaigns = new Map<number, string>();
   for (const campaign of payable) if (campaign.id) campaigns.set(campaign.id, campaign.title ?? "");
   await nameOtherCampaigns(api, payouts.data, campaigns);

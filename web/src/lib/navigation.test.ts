@@ -1,4 +1,4 @@
-import { firstParam, safeNextPath } from "./navigation";
+import { firstParam, pageParam, safeNextPath } from "./navigation";
 
 describe("safeNextPath", () => {
   it("keeps paths on this site", () => {
@@ -25,4 +25,15 @@ it("firstParam takes the first of several values", () => {
   expect(firstParam(["a", "b"])).toBe("a");
   expect(firstParam("a")).toBe("a");
   expect(firstParam(undefined)).toBeUndefined();
+});
+
+describe("pageParam", () => {
+  it("accepts whole numbers from 0", () => {
+    expect(pageParam("3")).toBe(3);
+    expect(pageParam("0")).toBe(0);
+  });
+
+  it("falls back to the first page", () => {
+    for (const value of [undefined, "", "-1", "1.5", "abc", "9999999"]) expect(pageParam(value)).toBe(0);
+  });
 });

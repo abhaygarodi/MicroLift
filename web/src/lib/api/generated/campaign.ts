@@ -89,8 +89,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List campaigns that are open for donations */
-        get: operations["getAllActiveCampaigns"];
+        /**
+         * A page of the campaigns open for donations, most urgent first
+         * @description Most urgent: those that end soonest, then of those the one closest to its goal. Give a category to list only that one.
+         */
+        get: operations["getActiveCampaigns"];
         put?: never;
         post?: never;
         delete?: never;
@@ -123,7 +126,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List campaigns that reached their goal */
+        /** A page of the campaigns that reached their goal, newest first */
         get: operations["getCompletedCampaigns"];
         put?: never;
         post?: never;
@@ -150,6 +153,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/payable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the campaigns a payout can be made from (administrators)
+         * @description Open or fully funded campaigns that raised money, by title.
+         */
+        get: operations["getPayableCampaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/pending": {
         parameters: {
             query?: never;
@@ -159,6 +182,23 @@ export interface paths {
         };
         /** List campaigns waiting for approval (administrators) */
         get: operations["getPendingCampaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Figures for the whole platform: campaigns open and fully funded, and what they raised */
+        get: operations["getSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -208,6 +248,19 @@ export interface components {
             status?: string;
             title?: string;
         };
+        /** @description Figures for the whole platform */
+        CampaignSummary: {
+            currency?: string;
+            /** Format: int64 */
+            fullyFundedCampaigns?: number;
+            openByCategory?: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            openCampaigns?: number;
+            /** Format: int64 */
+            raisedAmountMinor?: number;
+        };
         DocumentRequest: {
             type: string;
             url: string;
@@ -218,6 +271,18 @@ export interface components {
             status?: string;
             type?: string;
             url?: string;
+        };
+        /** @description One page of a longer list */
+        PageResponseCampaignResponse: {
+            items?: components["schemas"]["CampaignResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalItems?: number;
+            /** Format: int32 */
+            totalPages?: number;
         };
     };
     responses: never;
@@ -344,9 +409,13 @@ export interface operations {
             };
         };
     };
-    getAllActiveCampaigns: {
+    getActiveCampaigns: {
         parameters: {
-            query?: never;
+            query?: {
+                category?: "EDUCATION" | "MEDICAL" | "EMERGENCY" | "ENVIRONMENT";
+                page?: number;
+                size?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -359,7 +428,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CampaignResponse"][];
+                    "*/*": components["schemas"]["PageResponseCampaignResponse"];
                 };
             };
         };
@@ -388,7 +457,10 @@ export interface operations {
     };
     getCompletedCampaigns: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+                size?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -401,7 +473,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CampaignResponse"][];
+                    "*/*": components["schemas"]["PageResponseCampaignResponse"];
                 };
             };
         };
@@ -428,6 +500,26 @@ export interface operations {
             };
         };
     };
+    getPayableCampaigns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CampaignResponse"][];
+                };
+            };
+        };
+    };
     getPendingCampaigns: {
         parameters: {
             query?: never;
@@ -444,6 +536,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CampaignResponse"][];
+                };
+            };
+        };
+    };
+    getSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CampaignSummary"];
                 };
             };
         };

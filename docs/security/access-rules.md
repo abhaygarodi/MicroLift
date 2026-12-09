@@ -49,13 +49,13 @@ files; a document is opened through the media service (below), which records eac
 
 | Endpoint | Anyone | User | Owner | Admin |
 |---|---|---|---|---|
-| `GET /api/campaigns/active`, `GET /api/campaigns/completed` | yes | yes | yes | yes |
+| `GET /api/campaigns/active`, `GET /api/campaigns/completed`, `GET /api/campaigns/summary` | yes | yes | yes | yes |
 | `GET /api/campaigns/{id}` when active or completed | yes | yes | yes | yes |
 | `GET /api/campaigns/{id}` when pending or rejected | not found | not found | yes | yes |
 | `POST /api/campaigns` | no | beneficiaries, for themselves | yes | yes |
 | `GET /api/campaigns/beneficiary/{id}` | no | no | yes | yes |
 | `POST /api/campaigns/{id}/documents`, `GET /api/campaigns/documents/{id}` | no | no | yes | yes |
-| `GET /api/campaigns/pending` | no | no | no | yes |
+| `GET /api/campaigns/pending`, `GET /api/campaigns/payable` | no | no | no | yes |
 | `POST /api/campaigns/{id}/verify`, `DELETE /api/campaigns/{id}` | no | no | no | yes |
 
 Verification documents are listed only for the owner and administrators, never in the
