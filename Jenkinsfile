@@ -96,6 +96,13 @@ pipeline {
             }
         }
 
+        stage('Monitoring') {
+            steps {
+                // Prometheus, alert rules and their tests, Alertmanager, Loki, Alloy, Jaeger, dashboards.
+                sh 'ci/scripts/check-observability.sh'
+            }
+        }
+
         stage('Images') {
             steps {
                 script {

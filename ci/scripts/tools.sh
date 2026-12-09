@@ -12,6 +12,7 @@ GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb7900
 OASDIFF_IMAGE="tufin/oasdiff:v1.42.0@sha256:e40b7fc48900e9d25da18a3dfe0d81b6df2ffa15f3e118b93ee75292ce3b7f6e"
 TERRAFORM_IMAGE="hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f"
 AWS_CLI_IMAGE="amazon/aws-cli:2.43.5@sha256:3919b7efc68a94246b3b602a2dfb80ebfe4335374bce8132ba2f5fea6892e184"
+JQ_IMAGE="ghcr.io/jqlang/jq:1.8.1@sha256:4f34c6d23f4b1372ac789752cc955dc67c2ae177eb1b5860b75cdc5091ce6f91"
 
 # The Kubernetes version the rendered objects are checked against (the EKS version, Phase 8).
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.35.0}"
@@ -38,6 +39,12 @@ host_path() {
 services() {
   local file
   for file in "$REPO_ROOT"/deploy/helm/services/*.yaml; do basename "$file" .yaml; done
+}
+
+# compose_image NAME: the image compose.yaml runs for NAME (for example prom/prometheus), so a
+# check uses exactly the version that runs.
+compose_image() {
+  awk -v name="$1" '$1 == "image:" && index($2, name ":") == 1 { print $2; exit }' "$REPO_ROOT/compose.yaml"
 }
 
 # The port a service listens on, from its values file.
