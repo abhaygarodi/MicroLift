@@ -13,7 +13,10 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
-      timeout: 500ms
+      # Also the time allowed to open a connection (its first commands), which can exceed half a
+      # second on a busy machine. The token check on each request has its own, shorter limit
+      # (microlift.gateway.denylist-timeout).
+      timeout: 2s
       connect-timeout: 500ms
   cloud:
     gateway:
