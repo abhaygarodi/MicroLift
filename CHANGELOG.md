@@ -302,6 +302,9 @@ All notable changes are recorded here. The format follows
 - Lists of campaigns read each campaign's documents with a query of its own: the open
   campaigns on the home page took about 110 queries and up to 1.2 seconds with 100 open
   campaigns. A list now takes two queries. Found by the SlowResponses alert.
+- The first upload after the media service started took 2 to 3 seconds longer than the
+  next ones: the storage library loaded its link signer on first use. The service now signs
+  a throwaway link while it starts (first upload after a restart: 3.1 s before, 1.5 s now).
 - The pipeline's scripts were stored without the executable bit (written on Windows), so
   a Linux Jenkins agent would have refused to run them.
 - A file picker in the web app lost its purpose from its accessible name once a file was
