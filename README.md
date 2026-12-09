@@ -195,8 +195,12 @@ graph TB
   [docs/runbooks](docs/runbooks/README.md).
 - **Live checks** in Python (`tests/smoke`): about 160 checks against the running stack,
   plus a drill that stops the message broker in the middle of donations.
+- **k6** load test (`tests/load`, run by `ci/scripts/load-test.sh`): visitors browsing and
+  donors giving at the same time, with limits on response times and errors, and afterwards
+  checks that every campaign total matches its donations and that no event was left behind.
+  See [tests/load/README.md](tests/load/README.md).
 - Planned (see [Roadmap](#-roadmap)): Jenkins, SonarQube and Nexus servers, OWASP
-  Dependency-Check, EKS with Argo CD, k6.
+  Dependency-Check, EKS with Argo CD, the load test run nightly against staging.
 
 ---
 
@@ -484,6 +488,7 @@ microlift/
 ├── docs/runbooks/                # What to do when each alert fires
 ├── tests/e2e/                    # Browser journeys (Playwright)
 ├── tests/smoke/                  # Live checks and the broker outage drill
+├── tests/load/                   # Load test (k6)
 ├── .github/                      # Code owners, pull request and issue templates
 ├── compose.yaml                  # Local stack
 ├── Jenkinsfile                   # The pipeline

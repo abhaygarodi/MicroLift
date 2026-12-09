@@ -63,7 +63,11 @@ ci/scripts/check-observability.sh
 ci/scripts/build-image.sh auth-service local
 ci/scripts/scan-image.sh auth-service local
 ci/jenkins/lint.sh                         # the Jenkinsfile, in a throwaway Jenkins (about 3 minutes)
+ci/scripts/load-test.sh                    # k6 against the running stack (PAYMENT_GATEWAY=fake)
 ```
+
+The load test is not a pipeline stage yet: it needs a running environment. It joins the
+nightly jobs once staging exists (Phase 8); see [tests/load](../../tests/load/README.md).
 
 The first Trivy run downloads its vulnerability database (about 1 minute); it is kept in the
 Docker volume `microlift-trivy-cache`. Reports go to `build/ci/` (git-ignored).

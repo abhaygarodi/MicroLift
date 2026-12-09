@@ -114,6 +114,14 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- A load test (`tests/load`, k6 2.4.0 pinned by digest, run by `ci/scripts/load-test.sh`):
+  visitors browsing and donors giving at the same time after a warm-up, with the plan's
+  limits (page views p95 under 300 ms, order creation p95 under 800 ms, errors under 0.1%).
+  Afterwards it checks that every campaign total equals its captured donations, and that
+  no event is left in the outbox, no message in a queue and nothing new in a dead-letter
+  queue. On the development machine (8 CPUs shared by the whole stack) it passes at 100
+  page views and 5 donations a second (p95 67 ms and 140 ms) and saturates at 200; the
+  money matched in every run. Results and follow-ups in tests/load/README.md.
 - Emails about refunds and payouts. When a donation is refunded, the donor gets a
   confirmation and the beneficiary a notice that does not name the donor. When a payout is
   recorded as paid, the donation service publishes a `payout.paid` event (through the

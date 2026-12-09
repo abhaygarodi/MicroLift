@@ -32,6 +32,7 @@ Scopes are service or area names: `auth`, `campaign`, `donation`, `media`, `gate
 | an API | re-export the specs and run `npm run api:types` in `web/` (see [docs/api](docs/api/README.md)) | the running stack |
 | a user journey | `npm test` in `tests/e2e/` | the running stack with `PAYMENT_GATEWAY=fake` |
 | anything across services | `python tests/smoke/live_check.py` | the running stack with `PAYMENT_GATEWAY=fake` |
+| campaign lists, donations, or anything else on a busy path | `ci/scripts/load-test.sh`, and compare with the last run (see [tests/load](tests/load/README.md)) | the running stack with `PAYMENT_GATEWAY=fake` |
 | a Dockerfile, `deploy/helm/` or `compose.yaml` | `ci/scripts/check-chart.sh`, then `build-image.sh` and `scan-image.sh` for the image (see [docs/ci/pipeline.md](docs/ci/pipeline.md)) | bash, Docker |
 | dependencies | `ci/scripts/scan-dependencies.sh` | bash, Docker |
 | the `Jenkinsfile` | `ci/jenkins/lint.sh` | bash, Docker |
