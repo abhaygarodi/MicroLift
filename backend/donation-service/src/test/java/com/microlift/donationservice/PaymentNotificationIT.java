@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.microlift.common.events.DonationEvent;
 import com.microlift.common.events.EventTopics;
+import com.microlift.donationservice.metrics.DonationMetrics;
 import com.microlift.donationservice.support.IntegrationTestBase;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +24,12 @@ class PaymentNotificationIT extends IntegrationTestBase {
 
     @Autowired
     private RabbitMQContainer rabbitContainer;
+
+    @Autowired
+    private DonationMetrics metrics;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @Test
     void aPaymentTheBrowserNeverConfirmedIsStillCaptured() {
@@ -146,12 +154,19 @@ class PaymentNotificationIT extends IntegrationTestBase {
             assertThat(jdbc.queryForObject(
                     "SELECT COUNT(*) FROM outbox_events WHERE published_at IS NULL AND payload LIKE ?", Integer.class,
                     "%\"donationId\":" + donationId + ",%")).isEqualTo(1);
+            // And the waiting event shows on the dashboard.
+            metrics.refresh();
+            assertThat(meters.get("microlift.outbox.pending").gauge().value()).isGreaterThanOrEqualTo(1);
+            assertThat(meters.get("microlift.outbox.oldest.age").gauge().value()).isGreaterThanOrEqualTo(0);
         } finally {
             rabbitContainer.getDockerClient().unpauseContainerCmd(container).exec();
         }
 
         await(() -> jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE published_at IS NULL", Integer.class) == 0,
                 Duration.ofSeconds(60));
+        metrics.refresh();
+        assertThat(meters.get("microlift.outbox.pending").gauge().value()).isZero();
+        assertThat(meters.get("microlift.outbox.oldest.age").gauge().value()).isZero();
         assertThat(publishedFor(donationId, 1)).extracting(DonationEvent::type).contains(EventTopics.DONATION_CAPTURED);
     }
 }

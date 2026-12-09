@@ -39,7 +39,9 @@ public class ServiceSecurity {
                 .authorizeHttpRequests(auth -> {
                     // The container's internal error forward must not be checked again.
                     auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
-                    auth.requestMatchers("/actuator/health/**").permitAll();
+                    // Probes on the service's own port; health and metrics on the management port,
+                    // which no route or load balancer leads to (microlift-observability.properties).
+                    auth.requestMatchers("/livez", "/readyz", "/actuator/health/**", "/actuator/prometheus").permitAll();
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                     rules.customize(auth);
                 })

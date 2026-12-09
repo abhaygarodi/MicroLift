@@ -62,6 +62,9 @@ class GatewaySecurityIT {
     @Value("${local.server.port}")
     private int port;
 
+    @Value("${local.management.port}")
+    private int managementPort;
+
     @Autowired
     private ReactiveStringRedisTemplate redis;
 
@@ -80,7 +83,22 @@ class GatewaySecurityIT {
         assertThat(send("GET", "/api/campaigns/completed", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/campaigns/42", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/media/files/picture.png", null).statusCode()).isEqualTo(200);
-        assertThat(send("GET", "/actuator/health", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/readyz", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/livez", null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void metricsAndTheFullHealthReportAnswerOnlyOnTheManagementPort() throws Exception {
+        // The load balancer sends everything on the gateway's own port here: no metrics on it.
+        assertThat(send("GET", "/actuator/prometheus", null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/actuator/health", null).statusCode()).isEqualTo(404);
+
+        HttpResponse<String> metrics = http.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + managementPort + "/actuator/prometheus")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(metrics.statusCode()).isEqualTo(200);
+        assertThat(metrics.body()).contains("application=\"api-gateway\"");
+        assertThat(BACKEND.calls).isEmpty();
     }
 
     @Test

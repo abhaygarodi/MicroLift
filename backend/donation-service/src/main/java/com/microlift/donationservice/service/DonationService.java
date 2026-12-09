@@ -11,6 +11,7 @@ import com.microlift.donationservice.dto.CheckoutResponse;
 import com.microlift.donationservice.dto.DonationRequests;
 import com.microlift.donationservice.entity.Donation;
 import com.microlift.donationservice.entity.OutboxEvent;
+import com.microlift.donationservice.metrics.DonationMetrics;
 import com.microlift.donationservice.payments.PaymentGateway;
 import com.microlift.donationservice.payments.PaymentGateway.GatewayPayment;
 import com.microlift.donationservice.payments.PaymentGateway.PaymentState;
@@ -49,11 +50,12 @@ public class DonationService {
     private final PaymentGateway gateway;
     private final CampaignClient campaigns;
     private final ObjectMapper json;
+    private final DonationMetrics metrics;
     private final long minimumMinor;
     private final long maximumMinor;
 
     public DonationService(DonationRepository donations, OutboxEventRepository outbox, PaymentGateway gateway,
-            CampaignClient campaigns, ObjectMapper json,
+            CampaignClient campaigns, ObjectMapper json, DonationMetrics metrics,
             @Value("${microlift.donations.minimum-minor:1000}") long minimumMinor,
             @Value("${microlift.donations.maximum-minor:50000000}") long maximumMinor) {
         this.donations = donations;
@@ -61,6 +63,7 @@ public class DonationService {
         this.gateway = gateway;
         this.campaigns = campaigns;
         this.json = json;
+        this.metrics = metrics;
         this.minimumMinor = minimumMinor;
         this.maximumMinor = maximumMinor;
     }
@@ -105,6 +108,7 @@ public class DonationService {
                 .build());
         // If the provider cannot create the order, the exception rolls the pending row back.
         donation.setGatewayOrderId(gateway.createOrder(amountMinor, Paise.CURRENCY, "donation-" + donation.getId()).id());
+        metrics.donation(DonationMetrics.DonationStep.STARTED);
         return checkout(donation);
     }
 
@@ -163,6 +167,7 @@ public class DonationService {
         }
         donation.setStatus(Donation.Status.REFUNDED);
         announce(EventTopics.DONATION_REFUNDED, donation);
+        metrics.donation(DonationMetrics.DonationStep.REFUNDED);
     }
 
     /**
@@ -197,6 +202,7 @@ public class DonationService {
         } else if (donation.getCreatedAt().isBefore(abandonedBefore)) {
             donation.setStatus(Donation.Status.FAILED);
             donation.setFailureReason("No payment was completed for this order");
+            metrics.donation(DonationMetrics.DonationStep.ABANDONED);
         }
         return donation.getStatus();
     }
@@ -218,6 +224,7 @@ public class DonationService {
                 || !donation.getCurrency().equalsIgnoreCase(reported.currency())) {
             log.error("Payment {} does not match donation {} (order, amount or currency differ)", reported.id(),
                     donation.getId());
+            metrics.paymentMismatch();
             throw new IllegalArgumentException("The payment does not match this donation");
         }
         GatewayPayment payment = reported.state() == PaymentState.AUTHORIZED
@@ -228,6 +235,7 @@ public class DonationService {
         } else if (payment.state() == PaymentState.FAILED && donation.getStatus() == Donation.Status.PENDING) {
             donation.setStatus(Donation.Status.FAILED);
             donation.setFailureReason("The payment provider reported the payment as failed");
+            metrics.donation(DonationMetrics.DonationStep.FAILED);
         }
         return donation;
     }
@@ -245,6 +253,7 @@ public class DonationService {
         donation.setCapturedAt(Instant.now());
         donation.setFailureReason(null);
         announce(EventTopics.DONATION_CAPTURED, donation);
+        metrics.donation(DonationMetrics.DonationStep.CAPTURED);
     }
 
     /** Writes the event in the transaction that changed the donation; the publisher sends it afterwards. */

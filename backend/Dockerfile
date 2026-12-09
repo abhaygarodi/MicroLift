@@ -29,9 +29,11 @@ COPY --from=build --chmod=0444 /workspace/app.jar app.jar
 USER 10001:10001
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError" \
     MICROLIFT_DEFAULT_PORT=${PORT}
-EXPOSE ${PORT}
-# For Docker and Compose; Kubernetes uses the chart's probes instead. The port follows the
-# same settings as the service (PORT, then SERVER_PORT, then its own default).
+# The service's own port, and the management port (health, metrics for Prometheus).
+EXPOSE ${PORT} 9464
+# For Docker and Compose; Kubernetes uses the chart's probes instead. Readiness answers on the
+# service's own port (/readyz), which follows the same settings as the service (PORT, then
+# SERVER_PORT, then its own default).
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=6 \
-    CMD wget -qO- "http://127.0.0.1:${PORT:-${SERVER_PORT:-$MICROLIFT_DEFAULT_PORT}}/actuator/health/readiness" | grep -q UP || exit 1
+    CMD wget -qO- "http://127.0.0.1:${PORT:-${SERVER_PORT:-$MICROLIFT_DEFAULT_PORT}}/readyz" | grep -q UP || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]

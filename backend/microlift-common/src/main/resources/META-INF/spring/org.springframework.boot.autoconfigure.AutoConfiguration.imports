@@ -1,2 +1,3 @@
 com.microlift.common.MicroliftCommonAutoConfiguration
 com.microlift.common.security.MicroliftSecurityAutoConfiguration
+com.microlift.common.observability.ObservabilityAutoConfiguration

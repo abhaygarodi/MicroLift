@@ -1,5 +1,6 @@
 package com.microlift.donationservice.service;
 
+import com.microlift.donationservice.metrics.DonationMetrics.WebhookOutcome;
 import com.microlift.donationservice.payments.PaymentGateway;
 import com.microlift.donationservice.payments.RazorpayPaymentGateway;
 import java.security.MessageDigest;
@@ -47,9 +48,10 @@ public class PaymentWebhookService {
      * @param rawBody         the body exactly as received; the signature covers these bytes
      * @param signature       the provider's signature header
      * @param providerEventId the provider's ID for this notification, if it sent one
+     * @return what became of it, once committed
      */
     @Transactional
-    public void handle(byte[] rawBody, String signature, String providerEventId) {
+    public WebhookOutcome handle(byte[] rawBody, String signature, String providerEventId) {
         if (!gateway.isValidWebhookSignature(rawBody, signature)) {
             throw new BadCredentialsException("The notification is not signed by the payment provider");
         }
@@ -62,7 +64,7 @@ public class PaymentWebhookService {
                 gateway.name(), eventId, truncate(type));
         if (firstTime == 0) {
             log.info("Payment notification {} ({}) was already handled", eventId, type);
-            return;
+            return WebhookOutcome.DUPLICATE;
         }
         switch (type) {
             case "payment.captured", "payment.failed" ->
@@ -72,8 +74,12 @@ public class PaymentWebhookService {
                 donations.applyRefund(String.valueOf(refund.get("payment_id")),
                         refund.get("amount") instanceof Number amount ? amount.longValue() : 0L);
             }
-            default -> log.debug("Payment notification of type {} needs no action", type);
+            default -> {
+                log.debug("Payment notification of type {} needs no action", type);
+                return WebhookOutcome.IGNORED;
+            }
         }
+        return WebhookOutcome.APPLIED;
     }
 
     /** Provider notifications carry the object at {@code payload.<name>.entity}. */

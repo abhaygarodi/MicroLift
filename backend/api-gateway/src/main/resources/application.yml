@@ -128,16 +128,41 @@ springdoc:
       - name: Media
         url: /api-docs/media
 
-# Health endpoints for container and Kubernetes probes; nothing else is exposed
+# Health, metrics and tracing, as in the other services (microlift-observability.properties).
+# Actuator answers on a port of its own that the load balancer never reaches, so metrics and
+# the detailed health report stay inside the cluster. /livez and /readyz also answer on the
+# gateway's own port, for the image's health check and the Kubernetes probes.
 management:
+  server:
+    port: ${MANAGEMENT_PORT:9464}
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+        add-additional-paths: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  otlp:
+    metrics:
+      export:
+        # Prometheus pulls the metrics; nothing is pushed over OTLP.
+        enabled: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  observations:
+    enable:
+      # Spring Security's own steps inside each request are not traced.
+      spring.security: false
+      tasks.scheduled: false
   health:
     redis:
       # A Redis outage must not take the gateway out of rotation: requests still flow.

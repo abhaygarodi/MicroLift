@@ -11,12 +11,17 @@ import java.text.ParseException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.RestClient;
 
 /** Calls the running auth service over HTTP, the way the gateway does. */
 class AuthApiIT extends IntegrationTestBase {
+
+    @Value("${local.management.port}")
+    private int managementPort;
 
     @Test
     void aNewDonorCanRegisterLogInAndReadTheirProfileWithoutThePasswordHash() {
@@ -209,7 +214,8 @@ class AuthApiIT extends IntegrationTestBase {
 
     @Test
     void healthAndApiDocumentationArePublic() {
-        assertThat(get("/actuator/health/readiness", null).getBody()).containsEntry("status", "UP");
+        assertThat(get("/readyz", null).getBody()).containsEntry("status", "UP");
+        assertThat(get("/livez", null).getBody()).containsEntry("status", "UP");
 
         ResponseEntity<Map<String, Object>> docs = get("/v3/api-docs", null);
         assertThat(docs.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -217,6 +223,18 @@ class AuthApiIT extends IntegrationTestBase {
         Map<String, Object> paths = (Map<String, Object>) docs.getBody().get("paths");
         assertThat(paths).containsKeys("/api/auth/login", "/api/auth/register", "/api/admin/beneficiaries")
                 .doesNotContainKey("/.well-known/jwks.json");
+    }
+
+    @Test
+    void metricsAndTheFullHealthReportAnswerOnlyOnTheManagementPort() {
+        assertThat(get("/actuator/prometheus", null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/actuator/health", null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        RestClient management = RestClient.create("http://localhost:" + managementPort);
+        assertThat(management.get().uri("/actuator/prometheus").retrieve().body(String.class))
+                .contains("application=\"auth-service\"")
+                .contains("http_server_requests_seconds_bucket");
+        assertThat(management.get().uri("/actuator/health/readiness").retrieve().body(String.class)).contains("UP");
     }
 
     private ResponseEntity<Map<String, Object>> register(String email, String role) {

@@ -38,7 +38,9 @@ public class SecurityConfig {
                 .cors(spec -> spec.configurationSource(cors))
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
-                        .pathMatchers("/actuator/health/**").permitAll()
+                        // Probes on the gateway's own port; health and metrics on the management port,
+                        // which the load balancer never reaches.
+                        .pathMatchers("/livez", "/readyz", "/actuator/health/**", "/actuator/prometheus").permitAll()
                         .pathMatchers("/swagger-ui.html", "/swagger-ui/**", "/webjars/**", "/v3/api-docs/**",
                                 "/api-docs/**").permitAll()
 

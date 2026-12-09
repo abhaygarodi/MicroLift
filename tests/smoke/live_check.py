@@ -385,9 +385,12 @@ status, body = call("GET", GATEWAY + "/api/donations/donor/%s" % donor.get("id")
 check("donor sees the donation in their history", status == 200 and len(json.loads(body)) >= 1 if status == 200 else False,
       "HTTP %s" % status)
 
-for name, port_path in (("gateway", GATEWAY + "/actuator/health"),):
-    status, body = call("GET", port_path)
-    check("%s health endpoint reports UP" % name, status == 200 and '"UP"' in body, "HTTP %s" % status)
+status, body = call("GET", GATEWAY + "/readyz")
+check("gateway readiness check reports UP", status == 200 and '"UP"' in body, "HTTP %s" % status)
+for path in ("/actuator/health", "/actuator/prometheus"):
+    status, body = call("GET", GATEWAY + path)
+    check("%s is not served on the public port (only on the management port)" % path, status == 404,
+          "HTTP %s" % status)
 
 status, body = call("GET", GATEWAY + "/auth-service/api/admin/beneficiaries", token=admin.get("token"))
 check("services are not reachable by name through the gateway", status == 404, "HTTP %s" % status)
