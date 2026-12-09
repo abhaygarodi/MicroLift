@@ -58,7 +58,8 @@ Browser                Gateway   donation-service          Razorpay        Rabbi
 - **Announce.** When a donation is captured, an event row is written to `outbox_events` in
   the same transaction. A publisher sends waiting rows to RabbitMQ and marks them sent only
   when the broker confirms it stored the message in a queue. If the broker is down the rows
-  wait; nothing is lost.
+  wait; nothing is lost. An event the broker has no queue for waits on its own, without
+  holding back the others.
 - **Emails.** The auth service, which is the one that knows names and addresses, receives
   the same event on its own queue and sends a receipt to the donor and a notice to the
   beneficiary (naming the donor unless the donation is anonymous). Each event is recorded

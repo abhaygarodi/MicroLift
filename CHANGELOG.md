@@ -297,6 +297,15 @@ All notable changes are recorded here. The format follows
   `username` in user responses. Every amount in the API is now in paise.
 
 ### Fixed
+- One event the broker had no queue for held back every event behind it in the outbox: the
+  whole batch was sent again every second (so consumers received duplicates, which they
+  ignored) and none of it was marked as sent. This would have happened whenever the
+  donation service started publishing a new kind of event before its consumer had declared
+  a queue. Now only that event waits, the log names its kind once a minute, and the rest go
+  out as usual. The publisher also used to read "handed back" from a callback that Spring
+  AMQP runs on another thread, so a returned event could be marked as sent; each message
+  now gets its own answer (correlated publisher confirms), with the return recorded before
+  the confirmation completes.
 - The gateway and the auth service opened their Redis connection on the first request that
   needed it, with 500 ms to do it. Just after a start this could take longer, and the
   request then went through without its rate limit, its failed-login count or its check
