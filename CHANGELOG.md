@@ -114,6 +114,12 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Emails about refunds and payouts. When a donation is refunded, the donor gets a
+  confirmation and the beneficiary a notice that does not name the donor. When a payout is
+  recorded as paid, the donation service publishes a `payout.paid` event (through the
+  outbox, in the same transaction) and the beneficiary is emailed the amount and the bank
+  reference. Each event is emailed once however often it is delivered; the new queue
+  `auth.payout-mail` has its own dead-letter queue, covered by the DeadLetters alert.
 - `GET /api/campaigns/summary` (public): campaigns open and fully funded, what they raised,
   and open campaigns per category. `GET /api/campaigns/payable` (administrators): the
   campaigns a payout can be prepared from, for the payouts page.

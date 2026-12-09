@@ -2,9 +2,14 @@ package com.microlift.donationservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.microlift.common.events.EventTopics;
+import com.microlift.common.events.PayoutEvent;
 import com.microlift.common.security.TestTokens;
 import com.microlift.donationservice.support.CampaignServiceStub;
+import com.microlift.donationservice.support.ContainersConfig;
 import com.microlift.donationservice.support.IntegrationTestBase;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Message;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -274,6 +280,59 @@ class PayoutIT extends IntegrationTestBase {
         // It can be cleared away.
         assertThat(put("/api/payouts/" + id + "/reject", Map.of("reason", "Old test data"), APPROVER).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void aPaidPayoutIsAnnouncedSoTheBeneficiaryCanBeTold() {
+        long campaignId = campaignWith(80_000);
+        Object id = request(campaignId, 50_000, REQUESTER).getBody().get("id");
+        assertThat(put("/api/payouts/" + id + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.OK);
+        String reference = "UTR" + newId();
+
+        assertThat(put("/api/payouts/" + id + "/paid", Map.of("bankReference", reference), REQUESTER).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        PayoutEvent event = json.readValue(jdbc.queryForObject(
+                "SELECT payload FROM outbox_events WHERE routing_key = ? AND payload LIKE ?", String.class,
+                EventTopics.PAYOUT_PAID, "%\"payoutId\":" + id + ",%"), PayoutEvent.class);
+        assertThat(event.type()).isEqualTo(EventTopics.PAYOUT_PAID);
+        assertThat(event).extracting(PayoutEvent::payoutId, PayoutEvent::campaignId, PayoutEvent::amountMinor,
+                PayoutEvent::currency, PayoutEvent::beneficiaryId, PayoutEvent::bankReference)
+                .containsExactly(((Number) id).longValue(), campaignId, 50_000L, "INR", CampaignServiceStub.SOMEONE_ELSE,
+                        reference);
+        // The title is the one the campaign's donations kept.
+        assertThat(event.campaignTitle()).isEqualTo("Campaign " + campaignId);
+        // The outbox publisher sends it like any other event, and it arrives as it was written.
+        assertThat(receivePayoutEvent(event.eventId())).isEqualTo(event);
+        await(() -> jdbc.queryForObject("SELECT published_at IS NOT NULL FROM outbox_events WHERE event_id = ?",
+                Boolean.class, event.eventId()), Duration.ofSeconds(20));
+    }
+
+    /** Reads the payout events queue until the event with this ID arrives. */
+    private PayoutEvent receivePayoutEvent(String eventId) {
+        Instant deadline = Instant.now().plusSeconds(20);
+        while (Instant.now().isBefore(deadline)) {
+            Message message = rabbit.receive(ContainersConfig.PAYOUT_OBSERVER_QUEUE, 1_000);
+            PayoutEvent received = message == null ? null : json.readValue(message.getBody(), PayoutEvent.class);
+            if (received != null && eventId.equals(received.eventId())) {
+                return received;
+            }
+        }
+        throw new AssertionError("Payout event " + eventId + " was not published");
+    }
+
+    @Test
+    void onlyAPaidPayoutIsAnnounced() {
+        long campaignId = campaignWith(80_000);
+        Object rejected = request(campaignId, 10_000, REQUESTER).getBody().get("id");
+        Object approved = request(campaignId, 20_000, REQUESTER).getBody().get("id");
+        put("/api/payouts/" + approved + "/approve", APPROVER);
+        put("/api/payouts/" + rejected + "/reject", Map.of("reason", "Wrong amount"), APPROVER);
+
+        for (Object id : List.of(rejected, approved)) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE payload LIKE ?", Integer.class,
+                    "%\"payoutId\":" + id + ",%")).as("events for payout " + id).isZero();
+        }
     }
 
     /** A new campaign that has received one donation of the given amount. */

@@ -3,22 +3,28 @@ package com.microlift.donationservice.service;
 import com.microlift.common.audit.AuditLog;
 import com.microlift.common.error.ConflictException;
 import com.microlift.common.error.ResourceNotFoundException;
+import com.microlift.common.events.EventTopics;
+import com.microlift.common.events.PayoutEvent;
 import com.microlift.common.money.Paise;
 import com.microlift.common.security.CurrentUser;
 import com.microlift.donationservice.client.CampaignClient;
 import com.microlift.donationservice.dto.CampaignFunds;
+import com.microlift.donationservice.entity.OutboxEvent;
 import com.microlift.donationservice.entity.Payout;
+import com.microlift.donationservice.repository.OutboxEventRepository;
 import com.microlift.donationservice.repository.PayoutRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Paying a campaign's money out to its beneficiary.
@@ -48,15 +54,20 @@ public class PayoutService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final AuditLog audit;
+    private final OutboxEventRepository outbox;
+    private final ObjectMapper json;
 
     public PayoutService(PayoutRepository payouts, CampaignClient campaigns, JdbcTemplate jdbc,
-            PlatformTransactionManager transactionManager, AuditLog audit) {
+            PlatformTransactionManager transactionManager, AuditLog audit, OutboxEventRepository outbox,
+            ObjectMapper json) {
         this.payouts = payouts;
         this.campaigns = campaigns;
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactionManager);
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.audit = audit;
+        this.outbox = outbox;
+        this.json = json;
     }
 
     /**
@@ -137,8 +148,25 @@ public class PayoutService {
             payout.setPaidBy(admin.id());
             payout.setProcessedAt(Instant.now());
             audit.record(admin, "PAYOUT_PAID", "PAYOUT", payoutId, "amountMinor=" + payout.getAmountMinor());
+            announcePaid(payout);
             return payout;
         });
+    }
+
+    /**
+     * Writes the payout.paid event in the transaction that recorded the transfer; the outbox
+     * publisher sends it afterwards, and the auth service emails the beneficiary. The title
+     * comes from the campaign's donations, which keep it, so marking a payout paid does not
+     * depend on the campaign service answering.
+     */
+    private void announcePaid(Payout payout) {
+        List<String> titles = jdbc.queryForList("SELECT campaign_title FROM donations WHERE campaign_id = ?"
+                + " AND campaign_title IS NOT NULL ORDER BY id DESC LIMIT 1", String.class, payout.getCampaignId());
+        Instant now = Instant.now();
+        PayoutEvent event = new PayoutEvent(UUID.randomUUID().toString(), EventTopics.PAYOUT_PAID, now,
+                payout.getId(), payout.getCampaignId(), payout.getAmountMinor(), payout.getCurrency(),
+                payout.getBeneficiaryId(), titles.isEmpty() ? null : titles.get(0), payout.getTransactionReference());
+        outbox.save(new OutboxEvent(event.eventId(), EventTopics.PAYOUT_PAID, json.writeValueAsString(event), now));
     }
 
     /** Refuses or withdraws a payout that has not been paid. Its amount becomes available again. */

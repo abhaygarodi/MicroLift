@@ -55,16 +55,17 @@ Browser                Gateway   donation-service          Razorpay        Rabbi
   provider what happened to each order. Money that was taken is captured exactly as above.
   An order nobody paid is closed as `FAILED` after an hour; if a payment still arrives for
   it later, the donation is captured all the same.
-- **Announce.** When a donation is captured, an event row is written to `outbox_events` in
-  the same transaction. A publisher sends waiting rows to RabbitMQ and marks them sent only
-  when the broker confirms it stored the message in a queue. If the broker is down the rows
-  wait; nothing is lost. An event the broker has no queue for waits on its own, without
-  holding back the others.
+- **Announce.** When a donation is captured (and later if it is refunded), an event row is
+  written to `outbox_events` in the same transaction. A publisher sends waiting rows to
+  RabbitMQ and marks them sent only when the broker confirms it stored the message in a
+  queue. If the broker is down the rows wait; nothing is lost. An event the broker has no
+  queue for waits on its own, without holding back the others.
 - **Emails.** The auth service, which is the one that knows names and addresses, receives
   the same event on its own queue and sends a receipt to the donor and a notice to the
-  beneficiary (naming the donor unless the donation is anonymous). Each event is recorded
-  under its ID first, so a repeated delivery sends nothing. The receipt states what was
-  received; it is not a tax receipt.
+  beneficiary (naming the donor unless the donation is anonymous). A refund gets a
+  confirmation to the donor and a notice to the beneficiary, which never names the donor.
+  Each event is recorded under its ID first, so a repeated delivery sends nothing. The
+  receipt states what was received; it is not a tax receipt.
 - **Total.** The campaign service records each event under its ID in
   `campaign_contributions` and, only if that row is new, adds the amount with a single
   `UPDATE ... SET raised = raised + ?`. Reaching the goal completes the campaign. A message
@@ -95,6 +96,11 @@ Money leaves a campaign only as a payout to its beneficiary, and only like this:
 | Reject | Any administrator | `PUT /api/payouts/{id}/reject` with a reason, at any time before the payout is paid. The amount becomes available again. |
 
 States: `PENDING` (requested) → `APPROVED` → `PROCESSED` (paid), or `REJECTED`.
+
+Recording a payout as paid also writes a `payout.paid` event to the outbox in the same
+transaction. The auth service receives it on its own queue (`auth.payout-mail`) and emails
+the beneficiary the amount and the bank reference, so they can find the transfer on their
+statement. As with donations, a repeated delivery sends nothing.
 
 **What a campaign has available** is worked out from the ledger each time, never stored:
 
@@ -222,7 +228,7 @@ the "Donations" dashboard in Grafana shows the same numbers over time. See
 | Signal | Alert (runbook) | Why it matters |
 |---|---|---|
 | Rows in `outbox_events` with `published_at IS NULL` for more than a minute | [EventsNotDelivered](runbooks/events-not-delivered.md) | The broker is unreachable or has no queue; totals are falling behind |
-| Messages in `campaign.donation-events.dlq` or `auth.donation-mail.dlq` | [DeadLetters](runbooks/dead-letters.md) | An event could not be applied (a total is missing an amount) or could not be turned into emails (someone did not get their receipt) |
+| Messages in `campaign.donation-events.dlq`, `auth.donation-mail.dlq` or `auth.payout-mail.dlq` | [DeadLetters](runbooks/dead-letters.md) | An event could not be applied (a total is missing an amount) or could not be turned into emails (someone did not get a receipt, a refund confirmation or a payout notice) |
 | A captured payment that does not match its donation | [PaymentDoesNotMatchDonation](runbooks/payment-does-not-match-donation.md) | A payment needs a person to look |
 | Refused or failing webhooks | [PaymentWebhooksFailing](runbooks/payment-webhooks-failing.md) | Wrong secret or forged calls; captures then arrive only through the catch-up job |
 | More than a quarter of payments failing (at least 5 in 30 minutes) | [PaymentFailureRateHigh](runbooks/payment-failure-rate-high.md) | Stolen cards being tried on the donation form, or a problem at the provider |
@@ -231,32 +237,9 @@ the "Donations" dashboard in Grafana shows the same numbers over time. See
 | Log line "Partial refund" | none (log only) | A refund needs a person to record what happened |
 | Log line "Pending donations settled: N captured" with N often above zero | none (log only) | Webhooks are not arriving; check the webhook address and secret |
 
-## Running without real payments
-
-`PAYMENT_GATEWAY=fake` replaces the provider with a stand-in that keeps orders in memory
-and signs exactly as Razorpay does. The whole flow, signature checks included, runs for
-real, but no money moves. It is for a developer's machine and for tests:
-
-- `POST /api/donations/fake-checkout` plays the donor paying an order. It answers
-  `410 Gone` when Razorpay is in use.
-- The service logs a loud warning at start and refuses this mode under a production profile.
-
-## What to watch in operation
-
-| Signal | Where | Why it matters |
-|---|---|---|
-| Rows in `outbox_events` with `published_at IS NULL` for more than a minute | donation database | The broker is unreachable or has no queue; totals are falling behind |
-| Messages in `campaign.donation-events.dlq` | RabbitMQ | An event could not be applied; a total is missing an amount |
-| Messages in `auth.donation-mail.dlq` | RabbitMQ | An event could not be turned into emails; someone did not get their receipt |
-| Log lines "does not match donation" or "Partial refund" | donation service | A payment needs a person to look |
-| Log line "Reconciliation run N ended as DISCREPANCIES" or "INCOMPLETE" | donation service | The nightly check found books that do not add up, or could not check; read the run at `/api/reconciliation/runs/N` |
-| No reconciliation run with today's date | `GET /api/reconciliation/runs` | The nightly check did not run |
-| `PENDING` donations older than an hour | donation database | The catch-up job is not running, or the provider is not answering it |
-| Log line "Pending donations settled: N captured" with N often above zero | donation service | Webhooks are not arriving; check the webhook address and secret |
-
 ## Not built yet
 
 Comparing the ledger with Razorpay's settlement reports (see the nightly reconciliation
-above), and emails about refunds and payouts. These are the remaining parts of the
-money-path phase. Bank transfers for payouts are made by hand and recorded; sending them
-through the provider's payout API is a later decision.
+above). This is the remaining part of the money-path phase. Bank transfers for payouts are
+made by hand and recorded; sending them through the provider's payout API is a later
+decision.

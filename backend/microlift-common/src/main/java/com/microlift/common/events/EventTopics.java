@@ -16,6 +16,9 @@ public final class EventTopics {
     public static final String DONATION_CAPTURED = "donation.captured";
     public static final String DONATION_REFUNDED = "donation.refunded";
 
+    /** A payout was transferred to the beneficiary's bank account and its reference recorded. */
+    public static final String PAYOUT_PAID = "payout.paid";
+
     private EventTopics() {
     }
 }

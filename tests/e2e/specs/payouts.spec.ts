@@ -1,5 +1,6 @@
 import { expect, test } from "../support/test";
 import { donate, liveCampaign, register, siteClient, untilRaised } from "../support/api";
+import { emailText } from "../support/mail";
 import { runInfo } from "../support/run";
 
 test.describe("Payouts", () => {
@@ -12,7 +13,12 @@ test.describe("Payouts", () => {
 
     // A live campaign that has received ₹500.
     const adminApi = await siteClient(run.admins.A.state);
-    const { client: beneficiary, campaignId, title } = await liveCampaign(adminApi, "campaign-for-payout");
+    const {
+      client: beneficiary,
+      beneficiary: account,
+      campaignId,
+      title,
+    } = await liveCampaign(adminApi, "campaign-for-payout");
     const donor = await siteClient();
     await register(donor, "DONOR", "payout-donor");
     await donate(donor, campaignId, 50_000);
@@ -78,6 +84,11 @@ test.describe("Payouts", () => {
     const payoutRow = own.getByRole("row").filter({ hasText: reference });
     await expect(payoutRow).toContainText("₹200");
     await expect(payoutRow).toContainText("Paid");
+
+    // And is told by email, with the reference to look for on the bank statement.
+    const email = await emailText(account.email, /^₹200 from your campaign was sent to your bank account$/);
+    expect(email).toContain(`"${title}"`);
+    expect(email).toContain(`Bank reference: ${reference}`);
 
     await beneficiary.dispose();
     await Promise.all([contextA.close(), contextB.close(), contextBeneficiary.close()]);

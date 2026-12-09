@@ -1,6 +1,5 @@
 package com.microlift.mail;
 
-import java.math.BigDecimal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,7 +12,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Sends the emails about a captured donation: a receipt to the donor and a notice to the
+ * Sends the emails about a donation: when it is captured, a receipt to the donor and a notice
+ * to the beneficiary; when it is refunded, a confirmation to the donor and a notice to the
  * beneficiary. As with account emails, sending happens after the transaction has committed
  * and on another thread, and a failed send is logged without the address.
  *
@@ -23,7 +23,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class DonationMailer {
 
     private static final Logger log = LoggerFactory.getLogger(DonationMailer.class);
-    private static final int MAX_TITLE_LENGTH = 80;
 
     private final JavaMailSender mailSender;
     private final String from;
@@ -56,13 +55,13 @@ public class DonationMailer {
         return switch (mail.kind()) {
             case DONATION_RECEIPT -> "Thank you for your donation to " + title(mail);
             case DONATION_RECEIVED -> "Your campaign received a donation of " + amount(mail);
+            case REFUND_CONFIRMATION -> "Your donation to " + title(mail) + " was refunded";
+            case REFUND_NOTICE -> "A donation of " + amount(mail) + " to your campaign was refunded";
         };
     }
 
     String body(DonationMail mail) {
-        String greeting = "Hello " + (mail.fullName() == null || mail.fullName().isBlank() ? "there" : mail.fullName())
-                + ",\n\n";
-        return greeting + switch (mail.kind()) {
+        return MailText.greeting(mail.fullName()) + switch (mail.kind()) {
             case DONATION_RECEIPT -> "Thank you. We received your donation of " + amount(mail) + " to \"" + title(mail)
                     + "\".\n\nDonation reference: #" + mail.donationId() + "\n\n"
                     + "You can see all your donations at " + webBaseUrl + "/dashboard.\n\n"
@@ -70,22 +69,22 @@ public class DonationMailer {
             case DONATION_RECEIVED -> "Your campaign \"" + title(mail) + "\" received a donation of " + amount(mail)
                     + " from " + (mail.donorName() == null ? "a donor who chose to stay anonymous" : mail.donorName())
                     + ".\n\nYou can follow your campaign at " + webBaseUrl + "/dashboard.\n";
+            case REFUND_CONFIRMATION -> "Your donation of " + amount(mail) + " to \"" + title(mail)
+                    + "\" was refunded in full. The money goes back the way you paid; your bank or card provider"
+                    + " decides when it shows in your account.\n\nDonation reference: #" + mail.donationId() + "\n\n"
+                    + "You can see all your donations at " + webBaseUrl + "/dashboard.\n";
+            case REFUND_NOTICE -> "A donation of " + amount(mail) + " to your campaign \"" + title(mail)
+                    + "\" was refunded to the donor, and your campaign's total went down by the same amount.\n\n"
+                    + "You can follow your campaign at " + webBaseUrl + "/dashboard.\n";
         };
     }
 
     /** For example ₹500 or ₹499.50. */
     static String amount(DonationMail mail) {
-        String symbol = "INR".equalsIgnoreCase(mail.currency()) ? "₹" : mail.currency() + " ";
-        long minor = mail.amountMinor();
-        return symbol + (minor % 100 == 0 ? String.valueOf(minor / 100) : BigDecimal.valueOf(minor, 2).toPlainString());
+        return MailText.amount(mail.amountMinor(), mail.currency());
     }
 
-    /** The title is written by a user: line breaks are removed so it cannot add mail headers, and it is kept short. */
     static String title(DonationMail mail) {
-        String title = mail.campaignTitle() == null ? "" : mail.campaignTitle().replaceAll("[\\p{Cntrl}]+", " ").trim();
-        if (title.isEmpty()) {
-            return "a MicroLift campaign";
-        }
-        return title.length() <= MAX_TITLE_LENGTH ? title : title.substring(0, MAX_TITLE_LENGTH - 1) + "…";
+        return MailText.title(mail.campaignTitle());
     }
 }

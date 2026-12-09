@@ -606,7 +606,7 @@ Version 2 is built in phases; each ends with its checks passing and a written re
 | 1 | Backend foundation: Spring Boot 4.1, Flyway, validation, error format, tests | Done |
 | 2 | CI: Jenkins, SonarQube, Nexus on AWS | Next, after the account baseline |
 | 3 | Identity and access: tokens, sessions, email flows, rate limits, audit | Done |
-| 4 | Money path: Razorpay, ledger, outbox, payouts, reconciliation | Done in test mode; webhook needs a public address, settlement comparison and refund/payout emails to come |
+| 4 | Money path: Razorpay, ledger, outbox, payouts, reconciliation | Done in test mode; webhook needs a public address, settlement comparison to come |
 | 5 | Files and identity documents on object storage | Done |
 | 6 | New web app (Next.js) and browser tests | Done |
 | 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Done on this machine; running in Jenkins and pushing to ECR wait for the AWS account |

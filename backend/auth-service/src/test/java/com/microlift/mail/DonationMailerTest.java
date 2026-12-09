@@ -27,6 +27,23 @@ class DonationMailerTest {
     }
 
     @Test
+    void aRefundIsConfirmedToTheDonorAndTheBeneficiaryIsToldWithoutTheDonorsName() {
+        DonationMailer mailer = new DonationMailer(null, "MicroLift <no-reply@example.com>", "https://app.example/");
+        DonationMail confirmation = new DonationMail(DonationMail.Kind.REFUND_CONFIRMATION, "donor@example.com", "Asha",
+                25_000, "INR", "Books", 7L, null);
+        DonationMail notice = new DonationMail(DonationMail.Kind.REFUND_NOTICE, "owner@example.com", "Ravi", 25_000, "INR",
+                "Books", 7L, null);
+
+        assertThat(DonationMailer.subject(confirmation)).isEqualTo("Your donation to Books was refunded");
+        assertThat(mailer.body(confirmation)).startsWith("Hello Asha,\n\n")
+                .contains("Your donation of ₹250 to \"Books\" was refunded in full.").contains("Donation reference: #7")
+                .contains("https://app.example/dashboard.");
+        assertThat(DonationMailer.subject(notice)).isEqualTo("A donation of ₹250 to your campaign was refunded");
+        assertThat(mailer.body(notice)).startsWith("Hello Ravi,\n\n").contains("was refunded to the donor")
+                .doesNotContain("Asha");
+    }
+
+    @Test
     void theMailNeverPrintsAnAddressOrAName() {
         assertThat(mail(1, "INR", "Books").toString()).doesNotContain("donor@example.com").doesNotContain("Asha")
                 .contains("DONATION_RECEIPT");

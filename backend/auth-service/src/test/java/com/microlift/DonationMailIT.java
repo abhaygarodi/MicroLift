@@ -7,6 +7,7 @@ import com.microlift.common.events.EventTopics;
 import com.microlift.config.MessagingConfig;
 import com.microlift.entity.User;
 import com.microlift.support.MailIntegrationTestBase;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -14,14 +15,15 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The emails about a captured donation, end to end: an event arrives from the broker as
- * the donation service publishes it, and real emails reach the mail catcher.
+ * The emails about a captured or refunded donation, end to end: an event arrives from the
+ * broker as the donation service publishes it, and real emails reach the mail catcher.
  */
 class DonationMailIT extends MailIntegrationTestBase {
 
@@ -119,11 +121,53 @@ class DonationMailIT extends MailIntegrationTestBase {
 
         // The donor of the second event still gets a receipt: the bad message did not block the queue.
         waitForMail(donor.getEmail(), "Thank you for your donation to Gone");
-        Message dead = rabbit.receive(MessagingConfig.DONATION_MAIL_DEAD_LETTERS, 30_000);
-        assertThat(dead).as("the unreadable message in the dead-letter queue").isNotNull();
-        assertThat(new String(dead.getBody())).isEqualTo("this is not a donation event");
+        assertThat(waitForDeadLetter("this is not a donation event")).as("the unreadable message in the dead-letter queue")
+                .isTrue();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sent_notifications WHERE event_id IN (?, ?)", Integer.class,
                 old.eventId(), orphan.eventId())).isEqualTo(2);
+    }
+
+    @Test
+    void aRefundIsConfirmedToTheDonorAndTheBeneficiaryIsToldWithoutTheDonorsName() {
+        User donor = user(User.Role.DONOR);
+        User beneficiary = user(User.Role.BENEFICIARY);
+        DonationEvent captured = captured(donor, beneficiary, 25_000, "Books for Meena", false);
+        DonationEvent refunded = refunded(captured);
+
+        // Both kinds arrive on the same queue; each gets its own emails.
+        publish(captured);
+        publish(refunded);
+
+        String confirmation = waitForMail(donor.getEmail(), "Your donation to Books for Meena was refunded");
+        assertThat(confirmation).contains("Hello Test Donor")
+                .contains("Your donation of ₹250 to \"Books for Meena\" was refunded in full.")
+                .contains("Donation reference: #" + captured.donationId())
+                .contains("https://app.microlift.example/dashboard");
+        String notice = waitForMail(beneficiary.getEmail(), "A donation of ₹250 to your campaign was refunded");
+        assertThat(notice).contains("Hello Test Beneficiary").contains("\"Books for Meena\" was refunded to the donor")
+                .doesNotContain(donor.getFullName()).doesNotContain(donor.getEmail());
+        waitForMail(donor.getEmail(), "Thank you for your donation to Books for Meena");
+        waitForMail(beneficiary.getEmail(), "Your campaign received a donation of ₹250");
+
+        // A repeat of the refund sends nothing more.
+        publish(refunded);
+        pause(Duration.ofSeconds(2));
+        assertThat(mailsTo(donor.getEmail())).hasSize(2);
+        assertThat(mailsTo(beneficiary.getEmail())).hasSize(2);
+        assertThat(jdbc.queryForList("SELECT kind FROM sent_notifications WHERE event_id IN (?, ?) ORDER BY kind",
+                String.class, captured.eventId(), refunded.eventId()))
+                .containsExactly("DONATION_CAPTURED", "DONATION_REFUNDED");
+    }
+
+    @Test
+    void aMessageOfAKindThisServiceDoesNotKnowEndsInTheDeadLetters() {
+        // Put on the queue directly, so it arrives with a routing key no binding would let through.
+        MessageProperties properties = new MessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_TEXT_PLAIN);
+        String body = "{\"eventId\":\"" + UUID.randomUUID() + "\"}";
+        rabbit.send("", MessagingConfig.DONATION_MAIL_QUEUE, new Message(body.getBytes(StandardCharsets.UTF_8), properties));
+
+        assertThat(waitForDeadLetter(body)).as("the message of an unknown kind in the dead-letter queue").isTrue();
     }
 
     private static DonationEvent captured(User donor, User beneficiary, long amountMinor, String title, boolean anonymous) {
@@ -131,8 +175,29 @@ class DonationMailIT extends MailIntegrationTestBase {
                 DONATIONS.incrementAndGet(), 77L, amountMinor, "INR", donor.getId(), beneficiary.getId(), title, anonymous);
     }
 
-    /** Publishes the way the donation service's outbox does: the event as a JSON string. */
+    private static DonationEvent refunded(DonationEvent captured) {
+        return new DonationEvent(UUID.randomUUID().toString(), EventTopics.DONATION_REFUNDED, Instant.now(),
+                captured.donationId(), captured.campaignId(), captured.amountMinor(), captured.currency(),
+                captured.donorId(), captured.beneficiaryId(), captured.campaignTitle(), captured.anonymous());
+    }
+
+    /** Publishes the way the donation service's outbox does: the event as a JSON string, under its type. */
     private void publish(DonationEvent event) {
-        rabbit.convertAndSend(EventTopics.EXCHANGE, EventTopics.DONATION_CAPTURED, json.writeValueAsString(event));
+        rabbit.convertAndSend(EventTopics.EXCHANGE, event.type(), json.writeValueAsString(event));
+    }
+
+    /**
+     * Takes messages off the dead-letter queue until one has this body. Other tests may have
+     * left messages there too.
+     */
+    private boolean waitForDeadLetter(String body) {
+        Instant deadline = Instant.now().plusSeconds(30);
+        while (Instant.now().isBefore(deadline)) {
+            Message dead = rabbit.receive(MessagingConfig.DONATION_MAIL_DEAD_LETTERS, 1_000);
+            if (dead != null && body.equals(new String(dead.getBody(), StandardCharsets.UTF_8))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -12,13 +12,15 @@ import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 /**
- * Real MySQL 8.4 and RabbitMQ for integration tests, plus a queue that plays the part of a
- * consumer so the tests can read what the service published.
+ * Real MySQL 8.4 and RabbitMQ for integration tests, plus queues that play the part of the
+ * consumers (of donation events and of payout events) so the tests can read what the service
+ * published.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class ContainersConfig {
 
     public static final String OBSERVER_QUEUE = "test.donation-events";
+    public static final String PAYOUT_OBSERVER_QUEUE = "test.payout-events";
 
     @Bean
     @ServiceConnection
@@ -40,5 +42,15 @@ public class ContainersConfig {
     @Bean
     Binding observerBinding(Queue observerQueue, TopicExchange eventsExchange) {
         return BindingBuilder.bind(observerQueue).to(eventsExchange).with("donation.*");
+    }
+
+    @Bean
+    Queue payoutObserverQueue() {
+        return QueueBuilder.durable(PAYOUT_OBSERVER_QUEUE).build();
+    }
+
+    @Bean
+    Binding payoutObserverBinding(Queue payoutObserverQueue, TopicExchange eventsExchange) {
+        return BindingBuilder.bind(payoutObserverQueue).to(eventsExchange).with("payout.*");
     }
 }

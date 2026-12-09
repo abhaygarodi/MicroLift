@@ -39,3 +39,29 @@ export async function linkFromEmail(to: string, path: string, subject?: RegExp):
     await mail.dispose();
   }
 }
+
+/** The text of the newest email to `to` whose subject matches, read from Mailpit. Waits for it. */
+export async function emailText(to: string, subject: RegExp): Promise<string> {
+  const mail = await request.newContext({ baseURL: settings.mailUrl });
+  try {
+    let text: string | undefined;
+    await expect
+      .poll(
+        async () => {
+          const search = await mail.get("/api/v1/search", { params: { query: `to:"${to}"`, limit: "10" } });
+          if (!search.ok()) return undefined;
+          const { messages } = (await search.json()) as { messages: Summary[] };
+          const found = messages.find((message) => subject.test(message.Subject));
+          if (!found) return undefined;
+          const full = await mail.get(`/api/v1/message/${found.ID}`);
+          text = ((await full.json()) as { Text: string }).Text;
+          return text;
+        },
+        { message: `an email to ${to} with the subject ${subject}`, timeout: 20_000, intervals: [500, 1_000] },
+      )
+      .toBeTruthy();
+    return text as string;
+  } finally {
+    await mail.dispose();
+  }
+}
