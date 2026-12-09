@@ -52,8 +52,8 @@ class DonationFlowIT extends IntegrationTestBase {
             assertThat(event.currency()).isEqualTo("INR");
             assertThat(event.eventId()).isNotBlank();
         });
-        assertThat(getList("/api/donations/donor/" + donorId, token).getBody()).hasSize(1);
-        assertThat(getList("/api/donations/campaign/" + campaignId, token).getBody()).hasSize(1);
+        assertThat(getList("/api/v1/donations/donor/" + donorId, token).getBody()).hasSize(1);
+        assertThat(getList("/api/v1/donations/campaign/" + campaignId, token).getBody()).hasSize(1);
         // The campaign service was asked, with the donor's own token, before any money was taken.
         assertThat(CAMPAIGN_SERVICE.callsFor(campaignId)).singleElement()
                 .satisfies(call -> assertThat(call.authorization()).isEqualTo("Bearer " + token));
@@ -67,8 +67,8 @@ class DonationFlowIT extends IntegrationTestBase {
 
         Object donationId = startDonation(campaignId, 5_000, token).getBody().get("donationId");
 
-        assertThat(getList("/api/donations/campaign/" + campaignId, token).getBody()).isEmpty();
-        assertThat(getList("/api/donations/donor/" + donorId, token).getBody()).singleElement()
+        assertThat(getList("/api/v1/donations/campaign/" + campaignId, token).getBody()).isEmpty();
+        assertThat(getList("/api/v1/donations/donor/" + donorId, token).getBody()).singleElement()
                 .satisfies(donation -> assertThat(donation).containsEntry("status", "PENDING"));
         assertThat(outboxRowsFor(donationId)).isZero();
     }
@@ -82,12 +82,12 @@ class DonationFlowIT extends IntegrationTestBase {
         assertThat(tooSmall.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat((String) tooSmall.getBody().get("detail")).contains("smallest donation is ₹10");
         assertThat(startDonation(campaignId, 50_000_001, token).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId), token).getStatusCode())
+        assertThat(post("/api/v1/donations/orders", Map.of("campaignId", campaignId), token).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         // Rupees are not taken: an amount without amountMinor is missing.
-        assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId, "amount", 50), token)
+        assertThat(post("/api/v1/donations/orders", Map.of("campaignId", campaignId, "amount", 50), token)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId, "amountMinor", -5), token)
+        assertThat(post("/api/v1/donations/orders", Map.of("campaignId", campaignId, "amountMinor", -5), token)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
@@ -99,15 +99,15 @@ class DonationFlowIT extends IntegrationTestBase {
         Map<String, String> key = Map.of("Idempotency-Key", "retry-" + donorId);
         Map<String, Object> request = Map.of("campaignId", campaignId, "amountMinor", 7_500);
 
-        Map<String, Object> first = post("/api/donations/orders", request, token, key).getBody();
-        Map<String, Object> second = post("/api/donations/orders", request, token, key).getBody();
+        Map<String, Object> first = post("/api/v1/donations/orders", request, token, key).getBody();
+        Map<String, Object> second = post("/api/v1/donations/orders", request, token, key).getBody();
 
         assertThat(second).isEqualTo(first);
-        assertThat(getList("/api/donations/donor/" + donorId, token).getBody()).hasSize(1);
-        assertThat(post("/api/donations/orders", Map.of("campaignId", campaignId, "amountMinor", 9_900), token, key)
+        assertThat(getList("/api/v1/donations/donor/" + donorId, token).getBody()).hasSize(1);
+        assertThat(post("/api/v1/donations/orders", Map.of("campaignId", campaignId, "amountMinor", 9_900), token, key)
                 .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         // Another donor may use the same key text: keys belong to the donor.
-        assertThat(post("/api/donations/orders", request, donor(newId()), key).getBody().get("orderId"))
+        assertThat(post("/api/v1/donations/orders", request, donor(newId()), key).getBody().get("orderId"))
                 .isNotEqualTo(first.get("orderId"));
     }
 
@@ -126,7 +126,7 @@ class DonationFlowIT extends IntegrationTestBase {
                 TestTokens.token(CampaignServiceStub.OWNER_OF_OWN_CAMPAIGN, "BENEFICIARY")).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
 
-        assertThat(getList("/api/donations/donor/" + donorId, token).getBody()).isEmpty();
+        assertThat(getList("/api/v1/donations/donor/" + donorId, token).getBody()).isEmpty();
     }
 
     @Test
@@ -187,11 +187,11 @@ class DonationFlowIT extends IntegrationTestBase {
         long namedDonorId = newId();
         long campaignId = newId();
         String token = donor(donorId);
-        Object orderId = post("/api/donations/orders",
+        Object orderId = post("/api/v1/donations/orders",
                 Map.of("campaignId", campaignId, "amountMinor", 10_000, "anonymous", true), token).getBody().get("orderId");
         confirm(pay(orderId, token), token);
         donate(namedDonorId, campaignId, 5_000);
-        String path = "/api/donations/campaign/" + campaignId;
+        String path = "/api/v1/donations/campaign/" + campaignId;
 
         Map<String, Object> seenByBeneficiary = anonymousOne(getList(path, TestTokens.token(newId(), "BENEFICIARY")));
         Map<String, Object> seenByDonor = anonymousOne(getList(path, token));

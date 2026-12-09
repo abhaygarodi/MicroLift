@@ -30,7 +30,7 @@ export function AddDocumentForm({ campaignId }: { campaignId: number }) {
     setError(null);
     try {
       const uploaded = await uploadFile(file, "CAMPAIGN_DOCUMENT");
-      const { error: failure, response } = await browserApi.POST("/api/campaigns/{id}/documents", {
+      const { error: failure, response } = await browserApi.POST("/api/v1/campaigns/{id}/documents", {
         params: { path: { id: campaignId } },
         body: { type: kind, url: uploaded.url },
       });

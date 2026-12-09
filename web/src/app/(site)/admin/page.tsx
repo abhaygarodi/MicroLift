@@ -30,8 +30,8 @@ type Selection = { kind: "campaign"; id: number } | { kind: "person"; id: number
 async function Verification({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   const [{ api }, query] = await Promise.all([adminApi("/admin"), searchParams]);
   const [campaigns, beneficiaries] = await Promise.all([
-    api.GET("/api/campaigns/pending"),
-    api.GET("/api/admin/beneficiaries"),
+    api.GET("/api/v1/campaigns/pending"),
+    api.GET("/api/v1/admin/beneficiaries"),
   ]);
   if (!campaigns.data) throw new ApiUnavailable("Campaigns waiting for review", campaigns.response.status);
   if (!beneficiaries.data) throw new ApiUnavailable("Beneficiaries", beneficiaries.response.status);
@@ -175,7 +175,9 @@ const CHECKS = [
 ];
 
 async function CampaignReview({ api, campaignId }: { api: AdminApi; campaignId: number }) {
-  const { data: campaign, response } = await api.GET("/api/campaigns/{id}", { params: { path: { id: campaignId } } });
+  const { data: campaign, response } = await api.GET("/api/v1/campaigns/{id}", {
+    params: { path: { id: campaignId } },
+  });
   if (!campaign) {
     if (response.status === 404 || response.status === 400) {
       return <Notice tone="warn">Campaign #{campaignId} was not found. It may have been deleted.</Notice>;
@@ -184,7 +186,7 @@ async function CampaignReview({ api, campaignId }: { api: AdminApi; campaignId: 
   }
   const ownerId = campaign.beneficiaryId;
   const { data: owner } = ownerId
-    ? await api.GET("/api/auth/users/{userId}", { params: { path: { userId: ownerId } } })
+    ? await api.GET("/api/v1/auth/users/{userId}", { params: { path: { userId: ownerId } } })
     : { data: undefined };
   const status = campaignStatus(campaign.status);
   const documentSent = Boolean(owner?.kycDocumentUrl);
@@ -319,8 +321,8 @@ function Facts({ campaign, owner }: { campaign: Campaign; owner: User | undefine
 
 async function PersonReview({ api, userId }: { api: AdminApi; userId: number }) {
   const [{ data: person, response }, { data: theirCampaigns }] = await Promise.all([
-    api.GET("/api/auth/users/{userId}", { params: { path: { userId } } }),
-    api.GET("/api/campaigns/beneficiary/{beneficiaryId}", { params: { path: { beneficiaryId: userId } } }),
+    api.GET("/api/v1/auth/users/{userId}", { params: { path: { userId } } }),
+    api.GET("/api/v1/campaigns/beneficiary/{beneficiaryId}", { params: { path: { beneficiaryId: userId } } }),
   ]);
   if (!person) {
     if (response.status === 404 || response.status === 400) {

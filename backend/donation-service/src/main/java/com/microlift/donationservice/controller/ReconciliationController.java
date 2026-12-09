@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/reconciliation/runs")
+@RequestMapping("/api/v1/reconciliation/runs")
 @Tag(name = "Reconciliation", description = "The nightly check that the ledger, campaign totals, payouts and the"
         + " payment provider agree (administrators)")
 public class ReconciliationController {

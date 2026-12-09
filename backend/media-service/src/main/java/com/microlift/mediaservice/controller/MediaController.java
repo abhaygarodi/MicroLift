@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/media")
+@RequestMapping("/api/v1/media")
 @Tag(name = "Media", description = "Uploaded files: public campaign images and private documents")
 public class MediaController {
 

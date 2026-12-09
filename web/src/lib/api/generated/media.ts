@@ -1,7 +1,7 @@
 // Generated from docs/api/media-service.json by scripts/api-types.mjs. Do not edit.
 
 export interface paths {
-    "/api/media/documents/{fileId}": {
+    "/api/v1/media/documents/{fileId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -21,7 +21,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/media/documents/{fileId}/access-log": {
+    "/api/v1/media/documents/{fileId}/access-log": {
         parameters: {
             query?: never;
             header?: never;
@@ -38,7 +38,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/media/files/{fileId}": {
+    "/api/v1/media/files/{fileId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -55,7 +55,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/media/uploads": {
+    "/api/v1/media/uploads": {
         parameters: {
             query?: never;
             header?: never;
@@ -75,7 +75,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/media/uploads/{fileId}/complete": {
+    "/api/v1/media/uploads/{fileId}/complete": {
         parameters: {
             query?: never;
             header?: never;

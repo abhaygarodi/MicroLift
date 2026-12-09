@@ -54,7 +54,7 @@ export function DonatePanel({ campaignId, campaignTitle, donor, ownCampaign }: P
         data: order,
         error: orderError,
         response,
-      } = await browserApi.POST("/api/donations/orders", {
+      } = await browserApi.POST("/api/v1/donations/orders", {
         body: { campaignId, amountMinor: values.amount, anonymous: values.anonymous },
         params: { header: { "Idempotency-Key": newIdempotencyKey() } },
       });
@@ -75,7 +75,7 @@ export function DonatePanel({ campaignId, campaignTitle, donor, ownCampaign }: P
           data: fake,
           error: fakeError,
           response: fakeResponse,
-        } = await browserApi.POST("/api/donations/fake-checkout", { body: { orderId: order.orderId } });
+        } = await browserApi.POST("/api/v1/donations/fake-checkout", { body: { orderId: order.orderId } });
         if (!fake?.paymentId || !fake.signature) {
           throw new Error(problemMessage(fakeError, fakeResponse.status, "The test payment did not work."));
         }
@@ -87,7 +87,7 @@ export function DonatePanel({ campaignId, campaignTitle, donor, ownCampaign }: P
         data: confirmed,
         error: confirmError,
         response: confirmResponse,
-      } = await browserApi.POST("/api/donations/confirm", { body: proof });
+      } = await browserApi.POST("/api/v1/donations/confirm", { body: proof });
       if (!confirmed) {
         const fallback =
           confirmResponse.status === 402

@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/donations")
+@RequestMapping("/api/v1/donations")
 @Tag(name = "Donations", description = "Paying a donation and donation history")
 public class DonationController {
 
@@ -91,6 +91,6 @@ public class DonationController {
             return standIn;
         }
         throw new ResponseStatusException(HttpStatus.GONE,
-                "This endpoint is not available. Use /api/donations/orders and /api/donations/confirm.");
+                "This endpoint is not available. Use /api/v1/donations/orders and /api/v1/donations/confirm.");
     }
 }

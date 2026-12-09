@@ -30,8 +30,8 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/dashboard
   // The session cookie holds the profile as it was at sign-in; email confirmation and the
   // identity check can change since, so read the current profile.
   const [{ data: profile }, { data: donations, response }] = await Promise.all([
-    api.GET("/api/auth/users/{userId}", { params: { path: { userId: session.id } } }),
-    api.GET("/api/donations/donor/{donorId}", { params: { path: { donorId: session.id } } }),
+    api.GET("/api/v1/auth/users/{userId}", { params: { path: { userId: session.id } } }),
+    api.GET("/api/v1/donations/donor/{donorId}", { params: { path: { donorId: session.id } } }),
   ]);
   const user: SessionUser = {
     ...session,
@@ -173,7 +173,7 @@ async function BeneficiaryCampaigns({
   api: Awaited<ReturnType<typeof userApi>>["api"];
   documentSent: boolean;
 }) {
-  const { data: campaigns } = await api.GET("/api/campaigns/beneficiary/{beneficiaryId}", {
+  const { data: campaigns } = await api.GET("/api/v1/campaigns/beneficiary/{beneficiaryId}", {
     params: { path: { beneficiaryId: user.id } },
   });
   const kyc = identityState(user.kycStatus, documentSent);

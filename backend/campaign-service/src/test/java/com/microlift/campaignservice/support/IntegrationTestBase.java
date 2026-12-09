@@ -109,12 +109,12 @@ public abstract class IntegrationTestBase {
 
     /** Creates a campaign as its beneficiary and returns its ID. */
     protected Object createCampaign(String title, long beneficiaryId) {
-        return post("/api/campaigns", validCampaign(title, beneficiaryId), beneficiary(beneficiaryId)).getBody().get("id");
+        return post("/api/v1/campaigns", validCampaign(title, beneficiaryId), beneficiary(beneficiaryId)).getBody().get("id");
     }
 
     protected Object createActiveCampaign(String title, long beneficiaryId) {
         Object id = createCampaign(title, beneficiaryId);
-        post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
+        post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
         return id;
     }
 

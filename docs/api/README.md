@@ -32,9 +32,13 @@ done
 
 Commit the result together with the code change that caused it.
 
-## Known gaps
+## Versions
 
-Still to come: `/api/v1` versioning.
+Every public endpoint is under `/api/v1/` (ADR 0015). Compatible changes stay in `v1`; the
+pipeline's breaking-change check refuses the rest. Calls between services are under
+`/internal/`, which the gateway never routes; they are not in these specifications.
+
+## Known gaps
 
 Long lists come a page at a time: the open and fully funded campaigns and the audit log.
 They take `page` (from 0) and `size` (1 to 100) and answer `{items, page, size, totalItems,

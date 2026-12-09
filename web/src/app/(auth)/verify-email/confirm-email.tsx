@@ -28,7 +28,7 @@ export function ConfirmEmail({ token }: { token: string }) {
   async function confirm() {
     setState("busy");
     setError(null);
-    const { error: problem, response } = await browserApi.POST("/api/auth/verify-email", { body: { token } });
+    const { error: problem, response } = await browserApi.POST("/api/v1/auth/verify-email", { body: { token } });
     if (!response.ok) {
       setState("ready");
       setError(

@@ -26,7 +26,12 @@ test.describe("Who can see what", () => {
       await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(0);
     }
-    for (const path of ["/api/payouts", "/api/admin/beneficiaries", "/api/admin/audit", "/api/reconciliation/runs"]) {
+    for (const path of [
+      "/api/v1/payouts",
+      "/api/v1/admin/beneficiaries",
+      "/api/v1/admin/audit",
+      "/api/v1/reconciliation/runs",
+    ]) {
       expect((await page.request.get(path)).status(), path).toBe(403);
     }
   });

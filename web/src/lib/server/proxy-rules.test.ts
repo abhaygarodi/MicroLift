@@ -8,34 +8,42 @@ import {
 } from "./proxy-rules";
 
 describe("allowedApiPath", () => {
-  it("lets through the areas of the API", () => {
-    expect(allowedApiPath(["campaigns", "active"])).toBe("campaigns/active");
-    expect(allowedApiPath(["donations", "orders"])).toBe("donations/orders");
-    expect(allowedApiPath(["media", "documents", "abc"])).toBe("media/documents/abc");
-    expect(allowedApiPath(["auth", "users", "7"])).toBe("auth/users/7");
+  it("lets through the areas of the API's current version", () => {
+    expect(allowedApiPath(["v1", "campaigns", "active"])).toBe("v1/campaigns/active");
+    expect(allowedApiPath(["v1", "donations", "orders"])).toBe("v1/donations/orders");
+    expect(allowedApiPath(["v1", "media", "documents", "abc"])).toBe("v1/media/documents/abc");
+    expect(allowedApiPath(["v1", "auth", "users", "7"])).toBe("v1/auth/users/7");
+  });
+
+  it("refuses paths without the version, or with another one", () => {
+    expect(allowedApiPath(["campaigns", "active"])).toBeNull();
+    expect(allowedApiPath(["v2", "campaigns", "active"])).toBeNull();
+    expect(allowedApiPath(["v1"])).toBeNull();
   });
 
   it("never lets the browser near calls that answer with tokens", () => {
     for (const path of ["login", "register", "refresh", "logout"]) {
-      expect(allowedApiPath(["auth", path])).toBeNull();
+      expect(allowedApiPath(["v1", "auth", path])).toBeNull();
     }
   });
 
   it("refuses the payment provider's webhook and unknown areas", () => {
     expect(allowedApiPath(["v1", "webhooks", "razorpay"])).toBeNull();
+    expect(allowedApiPath(["v1", "internal", "campaigns", "raised-totals"])).toBeNull();
     expect(allowedApiPath(["internal", "campaigns", "raised-totals"])).toBeNull();
-    expect(allowedApiPath(["actuator", "health"])).toBeNull();
+    expect(allowedApiPath(["v1", "actuator", "health"])).toBeNull();
     expect(allowedApiPath([])).toBeNull();
   });
 
   it("refuses paths that try to climb out", () => {
-    expect(allowedApiPath(["campaigns", "..", "internal"])).toBeNull();
-    expect(allowedApiPath(["campaigns", ""])).toBeNull();
-    expect(allowedApiPath(["campaigns", "a\\b"])).toBeNull();
+    expect(allowedApiPath(["v1", "campaigns", "..", "internal"])).toBeNull();
+    expect(allowedApiPath(["v1", "campaigns", ""])).toBeNull();
+    expect(allowedApiPath(["v1", "campaigns", "a\\b"])).toBeNull();
+    expect(allowedApiPath(["v1", "..", "internal"])).toBeNull();
   });
 
   it("encodes each segment", () => {
-    expect(allowedApiPath(["campaigns", "a b?c"])).toBe("campaigns/a%20b%3Fc");
+    expect(allowedApiPath(["v1", "campaigns", "a b?c"])).toBe("v1/campaigns/a%20b%3Fc");
   });
 });
 

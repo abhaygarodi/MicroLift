@@ -29,7 +29,7 @@ export default function AccountPage() {
 async function Account() {
   const { api, user } = await userApi();
   if (!user) redirect("/login?next=/dashboard/account");
-  const { data: profile } = await api.GET("/api/auth/users/{userId}", { params: { path: { userId: user.id } } });
+  const { data: profile } = await api.GET("/api/v1/auth/users/{userId}", { params: { path: { userId: user.id } } });
   const emailVerified = profile?.emailVerified ?? user.emailVerified;
   const identity = identityState(profile?.kycStatus ?? user.kycStatus, Boolean(profile?.kycDocumentUrl));
 

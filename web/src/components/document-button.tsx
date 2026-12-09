@@ -21,7 +21,7 @@ export function DocumentButton({ fileId, label = "View" }: { fileId: string; lab
       data,
       error: failure,
       response,
-    } = await browserApi.GET("/api/media/documents/{fileId}", {
+    } = await browserApi.GET("/api/v1/media/documents/{fileId}", {
       params: { path: { fileId } },
     });
     setBusy(false);

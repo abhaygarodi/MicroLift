@@ -22,8 +22,8 @@ export default function UsersPage() {
 async function Users() {
   const { api, user } = await adminApi("/admin/users");
   const [beneficiaries, administrators] = await Promise.all([
-    api.GET("/api/admin/beneficiaries"),
-    api.GET("/api/admin/administrators"),
+    api.GET("/api/v1/admin/beneficiaries"),
+    api.GET("/api/v1/admin/administrators"),
   ]);
   if (!beneficiaries.data) throw new ApiUnavailable("Beneficiaries", beneficiaries.response.status);
   if (!administrators.data) throw new ApiUnavailable("Administrators", administrators.response.status);

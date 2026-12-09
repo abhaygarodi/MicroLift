@@ -39,7 +39,7 @@ public final class MediaServiceStub {
     private record StubFile(String id, long ownerId, String purpose, String status) {
 
         String address() {
-            return API + (MediaFiles.CAMPAIGN_IMAGE.equals(purpose) ? "/api/media/files/" : "/api/media/documents/") + id;
+            return API + (MediaFiles.CAMPAIGN_IMAGE.equals(purpose) ? "/api/v1/media/files/" : "/api/v1/media/documents/") + id;
         }
 
         String json() {
@@ -95,7 +95,7 @@ public final class MediaServiceStub {
 
     /** An address of the right shape for a file that does not exist. */
     public String missingFile() {
-        return API + "/api/media/documents/" + UUID.randomUUID();
+        return API + "/api/v1/media/documents/" + UUID.randomUUID();
     }
 
     /** While set, every question is answered with 503. */

@@ -19,7 +19,7 @@ export default function ForgotPasswordPage() {
 
   async function send(values: ForgotPasswordInput) {
     setError(null);
-    const { error: problem, response } = await browserApi.POST("/api/auth/forgot-password", { body: values });
+    const { error: problem, response } = await browserApi.POST("/api/v1/auth/forgot-password", { body: values });
     if (!response.ok) {
       setError(problemMessage(problem, response.status, "The email could not be sent. Please try again."));
       return;

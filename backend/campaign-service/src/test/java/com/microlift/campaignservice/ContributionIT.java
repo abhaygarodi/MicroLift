@@ -61,7 +61,7 @@ class ContributionIT extends IntegrationTestBase {
         publish(first);
 
         await(() -> raised(campaignId) == 30_050);
-        assertThat(get("/api/campaigns/" + campaignId, null).getBody())
+        assertThat(get("/api/v1/campaigns/" + campaignId, null).getBody())
                 .containsEntry("raisedAmountMinor", 30_050)
                 .containsEntry("currency", "INR");
         assertThat(contributionsFor(campaignId)).isEqualTo(2);
@@ -113,7 +113,7 @@ class ContributionIT extends IntegrationTestBase {
         assertThat(status(campaignId)).isEqualTo("ACTIVE");
         contributions.apply(last);
         assertThat(status(campaignId)).isEqualTo("COMPLETED");
-        assertThat(idsOnAllPages("/api/campaigns/completed", null)).contains(campaignId);
+        assertThat(idsOnAllPages("/api/v1/campaigns/completed", null)).contains(campaignId);
 
         DonationEvent refund = new DonationEvent(UUID.randomUUID().toString(), EventTopics.DONATION_REFUNDED, Instant.now(),
                 last.donationId(), last.campaignId(), 40_000, "INR");
@@ -163,7 +163,7 @@ class ContributionIT extends IntegrationTestBase {
 
         contributions.apply(captured(campaignId, 7_700));
         // The administrator's save must not put the total back to what it read earlier.
-        assertThat(post("/api/campaigns/" + campaignId + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + campaignId + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
         assertThat(raised(campaignId)).isEqualTo(7_700);

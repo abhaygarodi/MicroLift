@@ -36,7 +36,7 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
             AUTH_SERVICE.identity(owner, identity);
             Object id = createCampaign("Identity " + identity, owner);
 
-            assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+            assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                     .as(identity).isEqualTo(HttpStatus.CONFLICT);
             assertThat(status(id)).as(identity).isEqualTo("PENDING");
         }
@@ -47,7 +47,7 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
         long owner = newUserId();
         Object id = createCampaign("Asked with the admin token", owner);
 
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
         assertThat(status(id)).isEqualTo("ACTIVE");
@@ -62,12 +62,12 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
         long owner = newUserId();
         AUTH_SERVICE.identity(owner, "PENDING");
         Object id = createCampaign("Approved on the second try", owner);
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
 
         AUTH_SERVICE.identity(owner, "VERIFIED");
 
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getBody())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getBody())
                 .containsEntry("status", "ACTIVE");
     }
 
@@ -77,7 +77,7 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
         Object id = createCampaign("Auth service down", owner);
         AUTH_SERVICE.unavailable(true);
 
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_GATEWAY);
         assertThat(status(id)).isEqualTo("PENDING");
     }
@@ -88,7 +88,7 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
         AUTH_SERVICE.noAccount(owner);
         Object id = createCampaign("Account removed", owner);
 
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
         assertThat(status(id)).isEqualTo("PENDING");
     }
@@ -103,11 +103,11 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
         AUTH_SERVICE.identity(owner, "REJECTED");
         AUTH_SERVICE.unavailable(true);
 
-        assertThat(post("/api/campaigns/" + live + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + live + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
-        assertThat(post("/api/campaigns/" + live + "/verify?status=REJECTED", null, ADMIN).getBody())
+        assertThat(post("/api/v1/campaigns/" + live + "/verify?status=REJECTED", null, ADMIN).getBody())
                 .containsEntry("status", "REJECTED");
-        assertThat(post("/api/campaigns/" + pending + "/verify?status=REJECTED", null, ADMIN).getBody())
+        assertThat(post("/api/v1/campaigns/" + pending + "/verify?status=REJECTED", null, ADMIN).getBody())
                 .containsEntry("status", "REJECTED");
         assertThat(AUTH_SERVICE.calls()).isEmpty();
     }
@@ -118,11 +118,11 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
         contributions.apply(new DonationEvent(UUID.randomUUID().toString(), EventTopics.DONATION_CAPTURED,
                 Instant.now(), DONATION_IDS.incrementAndGet(), ((Number) id).longValue(), 10_000, "INR"));
 
-        assertThat(delete("/api/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(delete("/api/v1/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
         assertThat(status(id)).isEqualTo("ACTIVE");
         // Taking it down is the way to stop it.
-        assertThat(post("/api/campaigns/" + id + "/verify?status=REJECTED", null, ADMIN).getBody())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=REJECTED", null, ADMIN).getBody())
                 .containsEntry("status", "REJECTED")
                 .containsEntry("raisedAmountMinor", 10_000);
     }
@@ -131,7 +131,7 @@ class GoLiveAndDeleteRulesIT extends IntegrationTestBase {
     void aCampaignWithoutMoneyCanStillBeDeleted() {
         Object id = createActiveCampaign("Live, nothing raised", newUserId());
 
-        assertThat(delete("/api/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(delete("/api/v1/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM campaigns WHERE id = ?", Integer.class, id)).isZero();
     }
 

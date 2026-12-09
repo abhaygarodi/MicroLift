@@ -29,12 +29,12 @@ class AuthApiIT extends IntegrationTestBase {
         assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(registered.getBody()).containsEntry("role", "DONOR").containsKeys("token", "expiresIn");
 
-        ResponseEntity<Map<String, Object>> login = post("/api/auth/login",
+        ResponseEntity<Map<String, Object>> login = post("/api/v1/auth/login",
                 Map.of("email", "anita@example.com", "password", PASSWORD), null);
         assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
         String token = (String) login.getBody().get("token");
 
-        ResponseEntity<Map<String, Object>> profile = get("/api/auth/users/" + registered.getBody().get("id"), token);
+        ResponseEntity<Map<String, Object>> profile = get("/api/v1/auth/users/" + registered.getBody().get("id"), token);
         assertThat(profile.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(profile.getBody())
                 .containsEntry("email", "anita@example.com")
@@ -74,7 +74,7 @@ class AuthApiIT extends IntegrationTestBase {
 
     @Test
     void invalidRegistrationIsRejectedFieldByField() {
-        ResponseEntity<Map<String, Object>> response = post("/api/auth/register",
+        ResponseEntity<Map<String, Object>> response = post("/api/v1/auth/register",
                 Map.of("fullName", "", "email", "not-an-email", "password", "short"), null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -102,9 +102,9 @@ class AuthApiIT extends IntegrationTestBase {
     void aWrongPasswordAndAnUnknownEmailGetTheSameAnswer() {
         register("bob@example.com", "DONOR");
 
-        ResponseEntity<Map<String, Object>> wrongPassword = post("/api/auth/login",
+        ResponseEntity<Map<String, Object>> wrongPassword = post("/api/v1/auth/login",
                 Map.of("email", "bob@example.com", "password", "not-the-password"), null);
-        ResponseEntity<Map<String, Object>> unknownEmail = post("/api/auth/login",
+        ResponseEntity<Map<String, Object>> unknownEmail = post("/api/v1/auth/login",
                 Map.of("email", "nobody@example.com", "password", PASSWORD), null);
 
         assertThat(wrongPassword.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -117,12 +117,12 @@ class AuthApiIT extends IntegrationTestBase {
         User beneficiary = withKycDocument(user(User.Role.BENEFICIARY));
         String adminToken = tokenFor(user(User.Role.ADMIN));
 
-        assertThat(post("/api/auth/verify-user/" + beneficiary.getId() + "?status=NOT-A-STATUS", null, adminToken)
+        assertThat(post("/api/v1/auth/verify-user/" + beneficiary.getId() + "?status=NOT-A-STATUS", null, adminToken)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken)
+        assertThat(post("/api/v1/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        assertThat(getList("/api/admin/beneficiaries", adminToken).getBody())
+        assertThat(getList("/api/v1/admin/beneficiaries", adminToken).getBody())
                 .filteredOn(listed -> beneficiary.getEmail().equals(listed.get("email")))
                 .singleElement()
                 .satisfies(listed -> assertThat(listed)
@@ -137,12 +137,12 @@ class AuthApiIT extends IntegrationTestBase {
         String adminToken = tokenFor(user(User.Role.ADMIN));
 
         ResponseEntity<Map<String, Object>> refused =
-                post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
+                post("/api/v1/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
 
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(get("/api/auth/users/" + beneficiary.getId(), adminToken).getBody()).containsEntry("verified", false);
+        assertThat(get("/api/v1/auth/users/" + beneficiary.getId(), adminToken).getBody()).containsEntry("verified", false);
         // Rejecting needs no document.
-        assertThat(post("/api/auth/verify-user/" + beneficiary.getId() + "?status=REJECTED", null, adminToken)
+        assertThat(post("/api/v1/auth/verify-user/" + beneficiary.getId() + "?status=REJECTED", null, adminToken)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
@@ -150,18 +150,18 @@ class AuthApiIT extends IntegrationTestBase {
     void uploadingANewKycDocumentPutsTheUserBackToPending() {
         User beneficiary = withKycDocument(user(User.Role.BENEFICIARY));
         String adminToken = tokenFor(user(User.Role.ADMIN));
-        post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
+        post("/api/v1/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
         String newDocument = kycDocumentOf(beneficiary);
         String fileId = newDocument.substring(newDocument.lastIndexOf('/') + 1);
         String token = tokenFor(beneficiary);
 
         // The client names the file by whatever address it knows it under.
-        ResponseEntity<Map<String, Object>> updated = post("/api/auth/update-kyc",
-                Map.of("email", beneficiary.getEmail(), "kycUrl", "http://localhost:8080/api/media/documents/" + fileId),
+        ResponseEntity<Map<String, Object>> updated = post("/api/v1/auth/update-kyc",
+                Map.of("email", beneficiary.getEmail(), "kycUrl", "http://localhost:8080/api/v1/media/documents/" + fileId),
                 token);
 
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(get("/api/auth/users/" + beneficiary.getId(), adminToken).getBody())
+        assertThat(get("/api/v1/auth/users/" + beneficiary.getId(), adminToken).getBody())
                 .containsEntry("kycStatus", "PENDING")
                 .containsEntry("verified", false)
                 .containsEntry("kycDocumentUrl", newDocument);
@@ -184,7 +184,7 @@ class AuthApiIT extends IntegrationTestBase {
                 MEDIA_SERVICE.file(MediaFiles.CAMPAIGN_IMAGE, beneficiary.getId()),
                 MEDIA_SERVICE.file(MediaFiles.CAMPAIGN_DOCUMENT, beneficiary.getId()),
                 MEDIA_SERVICE.unfinishedFile(MediaFiles.KYC_DOCUMENT, beneficiary.getId()))) {
-            assertThat(post("/api/auth/update-kyc", Map.of("email", beneficiary.getEmail(), "kycUrl", refused), token)
+            assertThat(post("/api/v1/auth/update-kyc", Map.of("email", beneficiary.getEmail(), "kycUrl", refused), token)
                     .getStatusCode()).as(refused).isEqualTo(HttpStatus.BAD_REQUEST);
         }
 
@@ -197,7 +197,7 @@ class AuthApiIT extends IntegrationTestBase {
         String document = kycDocumentOf(beneficiary);
         MEDIA_SERVICE.unavailable(true);
 
-        ResponseEntity<Map<String, Object>> answer = post("/api/auth/update-kyc",
+        ResponseEntity<Map<String, Object>> answer = post("/api/v1/auth/update-kyc",
                 Map.of("email", beneficiary.getEmail(), "kycUrl", document), tokenFor(beneficiary));
 
         assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
@@ -206,7 +206,7 @@ class AuthApiIT extends IntegrationTestBase {
 
     @Test
     void aMissingUserIsNotFound() {
-        ResponseEntity<Map<String, Object>> response = get("/api/auth/users/999999", tokenFor(user(User.Role.DONOR)));
+        ResponseEntity<Map<String, Object>> response = get("/api/v1/auth/users/999999", tokenFor(user(User.Role.DONOR)));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).containsEntry("detail", "User not found");
@@ -221,7 +221,7 @@ class AuthApiIT extends IntegrationTestBase {
         assertThat(docs.getStatusCode()).isEqualTo(HttpStatus.OK);
         @SuppressWarnings("unchecked")
         Map<String, Object> paths = (Map<String, Object>) docs.getBody().get("paths");
-        assertThat(paths).containsKeys("/api/auth/login", "/api/auth/register", "/api/admin/beneficiaries")
+        assertThat(paths).containsKeys("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/admin/beneficiaries")
                 .doesNotContainKey("/.well-known/jwks.json");
     }
 
@@ -238,7 +238,7 @@ class AuthApiIT extends IntegrationTestBase {
     }
 
     private ResponseEntity<Map<String, Object>> register(String email, String role) {
-        return post("/api/auth/register",
+        return post("/api/v1/auth/register",
                 Map.of("fullName", "Test Person", "email", email, "password", PASSWORD, "role", role), null);
     }
 }

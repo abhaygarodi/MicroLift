@@ -26,7 +26,7 @@ class CampaignListsIT extends IntegrationTestBase {
         Object closer = createOpen("Ends in three days, half raised", owner, 3, "EDUCATION");
         raise(closer, 2_000_000);
 
-        List<Object> order = idsOnAllPages("/api/campaigns/active", null).stream()
+        List<Object> order = idsOnAllPages("/api/v1/campaigns/active", null).stream()
                 .filter(id -> List.of(later, soonest, closer).contains(id)).toList();
 
         // Ending soonest first; of two that end the same day, the one closer to its goal.
@@ -38,7 +38,7 @@ class CampaignListsIT extends IntegrationTestBase {
         long owner = newUserId();
         Object mine = createOpen("Clean the lake", owner, 20, "ENVIRONMENT");
 
-        List<Map<String, Object>> environment = allPages("/api/campaigns/active?category=ENVIRONMENT", null);
+        List<Map<String, Object>> environment = allPages("/api/v1/campaigns/active?category=ENVIRONMENT", null);
 
         assertThat(environment).extracting(campaign -> campaign.get("category")).containsOnly("ENVIRONMENT");
         assertThat(environment).extracting(campaign -> campaign.get("id")).contains(mine);
@@ -50,25 +50,25 @@ class CampaignListsIT extends IntegrationTestBase {
         createOpen("Paging one", owner, 10, "MEDICAL");
         createOpen("Paging two", owner, 11, "MEDICAL");
 
-        Map<String, Object> first = get("/api/campaigns/active?size=1", null).getBody();
+        Map<String, Object> first = get("/api/v1/campaigns/active?size=1", null).getBody();
         long total = ((Number) first.get("totalItems")).longValue();
 
         assertThat(total).isGreaterThanOrEqualTo(2);
         assertThat(first).containsEntry("page", 0).containsEntry("size", 1)
                 .containsEntry("totalPages", (int) total);
         assertThat((List<?>) first.get("items")).hasSize(1);
-        assertThat((List<?>) get("/api/campaigns/active?size=1&page=" + total, null).getBody().get("items")).isEmpty();
+        assertThat((List<?>) get("/api/v1/campaigns/active?size=1&page=" + total, null).getBody().get("items")).isEmpty();
         // Without parameters: the first page of 20.
-        assertThat(get("/api/campaigns/active", null).getBody()).containsEntry("page", 0).containsEntry("size", 20);
+        assertThat(get("/api/v1/campaigns/active", null).getBody()).containsEntry("page", 0).containsEntry("size", 20);
     }
 
     @Test
     void aPageOutsideTheLimitsIsRefused() {
         for (String query : List.of("page=-1", "size=0", "size=101", "category=GARDENING", "page=first")) {
-            assertThat(get("/api/campaigns/active?" + query, null).getStatusCode()).as(query)
+            assertThat(get("/api/v1/campaigns/active?" + query, null).getStatusCode()).as(query)
                     .isEqualTo(HttpStatus.BAD_REQUEST);
         }
-        assertThat(get("/api/campaigns/completed?size=101", null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(get("/api/v1/campaigns/completed?size=101", null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -76,9 +76,9 @@ class CampaignListsIT extends IntegrationTestBase {
         long owner = newUserId();
         raise(createOpen("Counted in the summary", owner, 15, "EMERGENCY"), 150_000);
 
-        Map<String, Object> summary = get("/api/campaigns/summary", null).getBody();
-        List<Map<String, Object>> open = allPages("/api/campaigns/active", null);
-        List<Map<String, Object>> funded = allPages("/api/campaigns/completed", null);
+        Map<String, Object> summary = get("/api/v1/campaigns/summary", null).getBody();
+        List<Map<String, Object>> open = allPages("/api/v1/campaigns/active", null);
+        List<Map<String, Object>> funded = allPages("/api/v1/campaigns/completed", null);
 
         assertThat(summary).containsEntry("openCampaigns", open.size())
                 .containsEntry("fullyFundedCampaigns", funded.size())
@@ -107,7 +107,7 @@ class CampaignListsIT extends IntegrationTestBase {
         raise(withMoney, 100_000);
         raise(alsoWithMoney, 50_000);
 
-        ResponseEntity<List<Map<String, Object>>> payable = getList("/api/campaigns/payable", ADMIN);
+        ResponseEntity<List<Map<String, Object>>> payable = getList("/api/v1/campaigns/payable", ADMIN);
 
         assertThat(payable.getStatusCode()).isEqualTo(HttpStatus.OK);
         List<Object> ids = payable.getBody().stream().map(campaign -> campaign.get("id")).toList();
@@ -124,8 +124,8 @@ class CampaignListsIT extends IntegrationTestBase {
         Map<String, Object> request = validCampaign(title, owner);
         request.put("endDate", LocalDate.now().plusDays(daysLeft).toString());
         request.put("category", category);
-        Object id = post("/api/campaigns", request, beneficiary(owner)).getBody().get("id");
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
+        Object id = post("/api/v1/campaigns", request, beneficiary(owner)).getBody().get("id");
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         return id;
     }

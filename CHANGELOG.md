@@ -345,6 +345,13 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- **Breaking:** the public API moved under `/api/v1`: `/api/campaigns/active` is now
+  `/api/v1/campaigns/active`, and likewise for `auth`, `admin`, `donations`, `payouts`,
+  `media` and `reconciliation`. The old addresses answer `404`. The payment provider's
+  webhook was already at `/api/v1/webhooks/razorpay` and is unchanged; calls between
+  services stay under `/internal/`. The web app passes on only `/api/v1/...`. Picture and
+  document addresses stored before the move are rewritten by database migrations (campaign
+  service V3, auth service V5). Entries below this one use the old addresses. See ADR 0015.
 - The open and fully funded campaign lists come a page at a time (`page` from 0, `size` up
   to 100, answer `{items, page, size, totalItems, totalPages}`), and the open campaigns are
   ordered by the service, most urgent first, with an optional `category`. The causes page

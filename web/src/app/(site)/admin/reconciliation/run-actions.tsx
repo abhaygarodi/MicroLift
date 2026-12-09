@@ -14,7 +14,7 @@ export function StartRun({ running }: { running: boolean }) {
         disabled={busy || running}
         onClick={() =>
           run(
-            () => browserApi.POST("/api/reconciliation/runs"),
+            () => browserApi.POST("/api/v1/reconciliation/runs"),
             "Started. The result appears below in a moment.",
             "The check could not be started.",
           )

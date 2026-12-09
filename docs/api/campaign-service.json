@@ -232,7 +232,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/campaigns": {
+    "/api/v1/campaigns": {
       "post": {
         "description": "imageUrl and documentUrls name files uploaded to the media service beforehand: a CAMPAIGN_IMAGE and CAMPAIGN_DOCUMENTs. Any other address is refused.",
         "operationId": "createCampaign",
@@ -264,7 +264,7 @@
         ]
       }
     },
-    "/api/campaigns/active": {
+    "/api/v1/campaigns/active": {
       "get": {
         "description": "Most urgent: those that end soonest, then of those the one closest to its goal. Give a category to list only that one.",
         "operationId": "getActiveCampaigns",
@@ -326,7 +326,7 @@
         ]
       }
     },
-    "/api/campaigns/beneficiary/{beneficiaryId}": {
+    "/api/v1/campaigns/beneficiary/{beneficiaryId}": {
       "get": {
         "operationId": "getCampaignsByBeneficiary",
         "parameters": [
@@ -361,7 +361,7 @@
         ]
       }
     },
-    "/api/campaigns/completed": {
+    "/api/v1/campaigns/completed": {
       "get": {
         "operationId": "getCompletedCampaigns",
         "parameters": [
@@ -408,7 +408,7 @@
         ]
       }
     },
-    "/api/campaigns/documents/{documentId}": {
+    "/api/v1/campaigns/documents/{documentId}": {
       "get": {
         "operationId": "getDocument",
         "parameters": [
@@ -440,7 +440,7 @@
         ]
       }
     },
-    "/api/campaigns/payable": {
+    "/api/v1/campaigns/payable": {
       "get": {
         "description": "Open or fully funded campaigns that raised money, by title.",
         "operationId": "getPayableCampaigns",
@@ -465,7 +465,7 @@
         ]
       }
     },
-    "/api/campaigns/pending": {
+    "/api/v1/campaigns/pending": {
       "get": {
         "operationId": "getPendingCampaigns",
         "responses": {
@@ -489,7 +489,7 @@
         ]
       }
     },
-    "/api/campaigns/summary": {
+    "/api/v1/campaigns/summary": {
       "get": {
         "operationId": "getSummary",
         "responses": {
@@ -511,7 +511,7 @@
         ]
       }
     },
-    "/api/campaigns/{id}": {
+    "/api/v1/campaigns/{id}": {
       "delete": {
         "description": "409 once the campaign has received money: take it down (REJECTED) instead.",
         "operationId": "deleteCampaign",
@@ -568,7 +568,7 @@
         ]
       }
     },
-    "/api/campaigns/{id}/documents": {
+    "/api/v1/campaigns/{id}/documents": {
       "post": {
         "description": "The document is uploaded to the media service first, as CAMPAIGN_DOCUMENT.",
         "operationId": "attachDocument",
@@ -611,7 +611,7 @@
         ]
       }
     },
-    "/api/campaigns/{id}/verify": {
+    "/api/v1/campaigns/{id}/verify": {
       "post": {
         "description": "A campaign goes live (ACTIVE) only once its beneficiary's identity is accepted: 409 otherwise. The auth service is asked; 502 if it cannot answer.",
         "operationId": "verifyCampaign",

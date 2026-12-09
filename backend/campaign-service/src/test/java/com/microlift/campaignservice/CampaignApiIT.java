@@ -25,10 +25,10 @@ class CampaignApiIT extends IntegrationTestBase {
         String picture = pictureOf(owner);
         String feeLetter = documentOf(owner);
         // The client names each file by whatever address it knows it under.
-        request.put("imageUrl", "http://localhost:8080/api/media/files" + picture.substring(picture.lastIndexOf('/')));
+        request.put("imageUrl", "http://localhost:8080/api/v1/media/files" + picture.substring(picture.lastIndexOf('/')));
         request.put("documentUrls", List.of(feeLetter));
 
-        ResponseEntity<Map<String, Object>> created = post("/api/campaigns", request, beneficiary(owner));
+        ResponseEntity<Map<String, Object>> created = post("/api/v1/campaigns", request, beneficiary(owner));
 
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(created.getBody())
@@ -57,7 +57,7 @@ class CampaignApiIT extends IntegrationTestBase {
                 MEDIA_SERVICE.unfinishedFile(MediaFiles.CAMPAIGN_IMAGE, owner))) {
             Map<String, Object> request = validCampaign("Bad picture", owner);
             request.put("imageUrl", picture);
-            assertThat(post("/api/campaigns", request, beneficiary(owner)).getStatusCode()).as(picture)
+            assertThat(post("/api/v1/campaigns", request, beneficiary(owner)).getStatusCode()).as(picture)
                     .isEqualTo(HttpStatus.BAD_REQUEST);
         }
         for (String document : List.of("http://localhost/files/id.pdf", documentOf(someoneElse), pictureOf(owner),
@@ -65,18 +65,18 @@ class CampaignApiIT extends IntegrationTestBase {
                 MEDIA_SERVICE.unfinishedFile(MediaFiles.CAMPAIGN_DOCUMENT, owner))) {
             Map<String, Object> request = validCampaign("Bad document", owner);
             request.put("documentUrls", List.of(documentOf(owner), document));
-            assertThat(post("/api/campaigns", request, beneficiary(owner)).getStatusCode()).as(document)
+            assertThat(post("/api/v1/campaigns", request, beneficiary(owner)).getStatusCode()).as(document)
                     .isEqualTo(HttpStatus.BAD_REQUEST);
         }
 
-        assertThat(idsIn("/api/campaigns/beneficiary/" + owner, ADMIN)).isEmpty();
+        assertThat(idsIn("/api/v1/campaigns/beneficiary/" + owner, ADMIN)).isEmpty();
     }
 
     @Test
     void aCampaignWithoutAPictureGetsAPlaceholder() {
         long owner = newUserId();
 
-        ResponseEntity<Map<String, Object>> created = post("/api/campaigns", validCampaign("No picture", owner),
+        ResponseEntity<Map<String, Object>> created = post("/api/v1/campaigns", validCampaign("No picture", owner),
                 beneficiary(owner));
 
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -92,25 +92,25 @@ class CampaignApiIT extends IntegrationTestBase {
         String byAdmin = documentOf(1);
         String ownerToken = beneficiary(owner);
 
-        ResponseEntity<Map<String, Object>> first = post("/api/campaigns/" + id + "/documents",
+        ResponseEntity<Map<String, Object>> first = post("/api/v1/campaigns/" + id + "/documents",
                 Map.of("url", byOwner, "type", "MEDICAL_REPORT"), ownerToken);
-        ResponseEntity<Map<String, Object>> second = post("/api/campaigns/" + id + "/documents",
+        ResponseEntity<Map<String, Object>> second = post("/api/v1/campaigns/" + id + "/documents",
                 Map.of("url", byAdmin, "type", "FEE_LETTER"), ADMIN);
 
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(documentsOf(get("/api/campaigns/" + id, ownerToken)))
+        assertThat(documentsOf(get("/api/v1/campaigns/" + id, ownerToken)))
                 .extracting(document -> ((Map<?, ?>) document).get("url") + " " + ((Map<?, ?>) document).get("type"))
                 .containsExactly(byOwner + " MEDICAL_REPORT", byAdmin + " FEE_LETTER");
         // The media service was asked with the token of whoever attached the document.
         assertThat(MEDIA_SERVICE.calls()).extracting(MediaServiceStub.Call::authorization)
                 .containsExactly("Bearer " + ownerToken, "Bearer " + ADMIN);
 
-        assertThat(post("/api/campaigns/" + id + "/documents", Map.of("url", documentOf(newUserId()), "type", "X"),
+        assertThat(post("/api/v1/campaigns/" + id + "/documents", Map.of("url", documentOf(newUserId()), "type", "X"),
                 ownerToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/campaigns/" + id + "/documents", Map.of("url", byOwner), ownerToken).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + id + "/documents", Map.of("url", byOwner), ownerToken).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(documentsOf(get("/api/campaigns/" + id, ownerToken))).hasSize(2);
+        assertThat(documentsOf(get("/api/v1/campaigns/" + id, ownerToken))).hasSize(2);
     }
 
     @Test
@@ -120,8 +120,8 @@ class CampaignApiIT extends IntegrationTestBase {
         request.put("documentUrls", List.of(documentOf(owner)));
         MEDIA_SERVICE.unavailable(true);
 
-        assertThat(post("/api/campaigns", request, beneficiary(owner)).getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
-        assertThat(idsIn("/api/campaigns/beneficiary/" + owner, ADMIN)).isEmpty();
+        assertThat(post("/api/v1/campaigns", request, beneficiary(owner)).getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(idsIn("/api/v1/campaigns/beneficiary/" + owner, ADMIN)).isEmpty();
     }
 
     @Test
@@ -129,14 +129,14 @@ class CampaignApiIT extends IntegrationTestBase {
         long owner = newUserId();
         Map<String, Object> request = validCampaign("Private papers", owner);
         request.put("documentUrls", List.of(documentOf(owner)));
-        Object id = post("/api/campaigns", request, beneficiary(owner)).getBody().get("id");
-        post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
+        Object id = post("/api/v1/campaigns", request, beneficiary(owner)).getBody().get("id");
+        post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
 
-        assertThat(documentsOf(get("/api/campaigns/" + id, null))).isEmpty();
-        assertThat(documentsOf(get("/api/campaigns/" + id, TestTokens.token(newUserId(), "DONOR")))).isEmpty();
-        assertThat(documentsOf(get("/api/campaigns/" + id, beneficiary(owner)))).hasSize(1);
-        assertThat(documentsOf(get("/api/campaigns/" + id, ADMIN))).hasSize(1);
-        assertThat(allPages("/api/campaigns/active", null))
+        assertThat(documentsOf(get("/api/v1/campaigns/" + id, null))).isEmpty();
+        assertThat(documentsOf(get("/api/v1/campaigns/" + id, TestTokens.token(newUserId(), "DONOR")))).isEmpty();
+        assertThat(documentsOf(get("/api/v1/campaigns/" + id, beneficiary(owner)))).hasSize(1);
+        assertThat(documentsOf(get("/api/v1/campaigns/" + id, ADMIN))).hasSize(1);
+        assertThat(allPages("/api/v1/campaigns/active", null))
                 .filteredOn(campaign -> id.equals(campaign.get("id")))
                 .singleElement()
                 .satisfies(campaign -> assertThat((List<?>) campaign.get("documents")).isEmpty());
@@ -149,7 +149,7 @@ class CampaignApiIT extends IntegrationTestBase {
         request.put("goalAmountMinor", -100);
         request.put("endDate", LocalDate.now().minusDays(1).toString());
 
-        ResponseEntity<Map<String, Object>> response = post("/api/campaigns", request, beneficiary(owner));
+        ResponseEntity<Map<String, Object>> response = post("/api/v1/campaigns", request, beneficiary(owner));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
@@ -165,12 +165,12 @@ class CampaignApiIT extends IntegrationTestBase {
         Map<String, Object> request = validCampaign("Bad category", owner);
         request.put("category", "LOTTERY");
 
-        assertThat(post("/api/campaigns", request, beneficiary(owner)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post("/api/v1/campaigns", request, beneficiary(owner)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void aMissingCampaignIsNotFound() {
-        ResponseEntity<Map<String, Object>> response = get("/api/campaigns/999999", null);
+        ResponseEntity<Map<String, Object>> response = get("/api/v1/campaigns/999999", null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).containsEntry("detail", "Campaign not found");
@@ -180,18 +180,18 @@ class CampaignApiIT extends IntegrationTestBase {
     void approvalMovesACampaignFromPendingToThePublicList() {
         Object id = createCampaign("Dialysis for Ramesh", newUserId());
 
-        assertThat(idsIn("/api/campaigns/pending", ADMIN)).contains(id);
-        assertThat(idsOnAllPages("/api/campaigns/active", null)).doesNotContain(id);
-        assertThat(get("/api/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(idsIn("/api/v1/campaigns/pending", ADMIN)).contains(id);
+        assertThat(idsOnAllPages("/api/v1/campaigns/active", null)).doesNotContain(id);
+        assertThat(get("/api/v1/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
-        assertThat(post("/api/campaigns/" + id + "/verify?status=PUBLISHED", null, ADMIN).getStatusCode())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=PUBLISHED", null, ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getBody())
+        assertThat(post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN).getBody())
                 .containsEntry("status", "ACTIVE");
 
-        assertThat(idsOnAllPages("/api/campaigns/active", null)).contains(id);
-        assertThat(idsIn("/api/campaigns/pending", ADMIN)).doesNotContain(id);
-        assertThat(get("/api/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(idsOnAllPages("/api/v1/campaigns/active", null)).contains(id);
+        assertThat(idsIn("/api/v1/campaigns/pending", ADMIN)).doesNotContain(id);
+        assertThat(get("/api/v1/campaigns/" + id, null).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -215,8 +215,8 @@ class CampaignApiIT extends IntegrationTestBase {
     void aCampaignCanBeDeletedOnce() {
         Object id = createCampaign("To be removed", newUserId());
 
-        assertThat(delete("/api/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(delete("/api/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(delete("/api/v1/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(delete("/api/v1/campaigns/" + id, ADMIN).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -224,7 +224,7 @@ class CampaignApiIT extends IntegrationTestBase {
         long owner = newUserId();
         Object id = createCampaign("Mine", owner);
 
-        assertThat(idsIn("/api/campaigns/beneficiary/" + owner, beneficiary(owner))).containsExactly(id);
+        assertThat(idsIn("/api/v1/campaigns/beneficiary/" + owner, beneficiary(owner))).containsExactly(id);
     }
 
     @Test
@@ -234,9 +234,9 @@ class CampaignApiIT extends IntegrationTestBase {
         assertThat(docs.getStatusCode()).isEqualTo(HttpStatus.OK);
         @SuppressWarnings("unchecked")
         Map<String, Object> paths = (Map<String, Object>) docs.getBody().get("paths");
-        assertThat(paths).containsKeys("/api/campaigns", "/api/campaigns/active", "/api/campaigns/{id}/verify")
-                .doesNotContainKeys("/api/campaigns/all", "/api/campaigns/fix-legacy-images",
-                        "/api/campaigns/{id}/add-funds", "/internal/campaigns/{id}", "/internal/campaigns/{id}/funds");
+        assertThat(paths).containsKeys("/api/v1/campaigns", "/api/v1/campaigns/active", "/api/v1/campaigns/{id}/verify")
+                .doesNotContainKeys("/api/v1/campaigns/all", "/api/v1/campaigns/fix-legacy-images",
+                        "/api/v1/campaigns/{id}/add-funds", "/internal/campaigns/{id}", "/internal/campaigns/{id}/funds");
     }
 
     @SuppressWarnings("unchecked")

@@ -32,14 +32,14 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ServiceSecurity security) throws Exception {
         return security.build(http, auth -> auth
-                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/refresh",
-                        "/api/auth/verify-email", "/api/auth/forgot-password", "/api/auth/reset-password")
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh",
+                        "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password")
                         .permitAll()
                 // Public keys only: other services download them to verify tokens.
                 .requestMatchers(HttpMethod.GET, JWKS_PATH).permitAll()
 
-                .requestMatchers("/api/admin/**").hasRole(CurrentUser.ADMIN)
-                .requestMatchers("/api/auth/verify-user/**").hasRole(CurrentUser.ADMIN)
+                .requestMatchers("/api/v1/admin/**").hasRole(CurrentUser.ADMIN)
+                .requestMatchers("/api/v1/auth/verify-user/**").hasRole(CurrentUser.ADMIN)
                 // Asked by the campaign service with the approving administrator's token.
                 .requestMatchers("/internal/users/**").hasRole(CurrentUser.ADMIN)
 

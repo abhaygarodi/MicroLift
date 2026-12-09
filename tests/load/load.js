@@ -86,7 +86,7 @@ function authed(token, extra = {}) {
 function activeCampaigns() {
   const all = [];
   for (let page = 0; ; page++) {
-    const res = http.get(`${BASE}/api/campaigns/active?page=${page}&size=100`, { tags: { name: "setup" } });
+    const res = http.get(`${BASE}/api/v1/campaigns/active?page=${page}&size=100`, { tags: { name: "setup" } });
     if (res.status !== 200) throw new Error(`Listing campaigns answered ${res.status}`);
     const body = res.json();
     all.push(...body.items);
@@ -95,7 +95,7 @@ function activeCampaigns() {
 }
 
 function raised(campaignId) {
-  const res = http.get(`${BASE}/api/campaigns/${campaignId}`, { tags: { name: "check" } });
+  const res = http.get(`${BASE}/api/v1/campaigns/${campaignId}`, { tags: { name: "check" } });
   return res.status === 200 ? res.json("raisedAmountMinor") : null;
 }
 
@@ -122,7 +122,7 @@ export function setup() {
   for (let i = 0; i < DONORS; i++) {
     const email = `load-${RUN}-${i}@load.example`;
     const res = http.post(
-      `${BASE}/api/auth/register`,
+      `${BASE}/api/v1/auth/register`,
       JSON.stringify({ fullName: `Load Donor ${i}`, email, password: PASSWORD, role: "DONOR" }),
       { ...json, tags: { name: "setup" } },
     );
@@ -160,17 +160,17 @@ export function donate(data) {
 function viewOnce(data, i, tag) {
   switch (i % 4) {
     case 0:
-      return http.get(`${BASE}/api/campaigns/active?page=${i % 5}&size=20`, { tags: { name: tag("list") } });
+      return http.get(`${BASE}/api/v1/campaigns/active?page=${i % 5}&size=20`, { tags: { name: tag("list") } });
     case 1:
-      return http.get(`${BASE}/api/campaigns/${data.campaignIds[i % data.campaignIds.length]}`, {
+      return http.get(`${BASE}/api/v1/campaigns/${data.campaignIds[i % data.campaignIds.length]}`, {
         tags: { name: tag("campaign") },
       });
     case 2:
-      return http.get(`${BASE}/api/campaigns/active?category=${data.categories[i % data.categories.length]}&size=20`, {
+      return http.get(`${BASE}/api/v1/campaigns/active?category=${data.categories[i % data.categories.length]}&size=20`, {
         tags: { name: tag("category") },
       });
     default:
-      return http.get(`${BASE}/api/campaigns/summary`, { tags: { name: tag("summary") } });
+      return http.get(`${BASE}/api/v1/campaigns/summary`, { tags: { name: tag("summary") } });
   }
 }
 
@@ -181,19 +181,19 @@ function giveOnce(data, i, tag, checked = false) {
   const verify = checked ? check : (value, conditions) => Object.values(conditions).every((ok) => ok(value));
 
   const order = http.post(
-    `${BASE}/api/donations/orders`,
+    `${BASE}/api/v1/donations/orders`,
     JSON.stringify({ campaignId: campaign.id, amountMinor: AMOUNT_MINOR }),
     { ...authed(donor.token, { "Idempotency-Key": `load-${RUN}-${i}` }), tags: { name: tag("create order") } },
   );
   if (!verify(order, { "order created": (r) => r.status === 200 && Boolean(r.json("orderId")) })) return;
 
-  const paid = http.post(`${BASE}/api/donations/fake-checkout`, JSON.stringify({ orderId: order.json("orderId") }), {
+  const paid = http.post(`${BASE}/api/v1/donations/fake-checkout`, JSON.stringify({ orderId: order.json("orderId") }), {
     ...authed(donor.token),
     tags: { name: tag("pay") },
   });
   if (!verify(paid, { "order paid": (r) => r.status === 200 })) return;
 
-  const confirmed = http.post(`${BASE}/api/donations/confirm`, paid.body, {
+  const confirmed = http.post(`${BASE}/api/v1/donations/confirm`, paid.body, {
     ...authed(donor.token),
     tags: { name: tag("confirm") },
   });
@@ -204,7 +204,7 @@ export function teardown(data) {
   // What this run's donors gave, per campaign, by their own histories.
   const given = {};
   for (const donor of data.donors) {
-    const res = http.get(`${BASE}/api/donations/donor/${donor.id}`, { ...authed(donor.token), tags: { name: "check" } });
+    const res = http.get(`${BASE}/api/v1/donations/donor/${donor.id}`, { ...authed(donor.token), tags: { name: "check" } });
     for (const d of res.status === 200 ? res.json() : []) {
       if (d.status === "CAPTURED") given[d.campaignId] = (given[d.campaignId] || 0) + d.amountMinor;
     }

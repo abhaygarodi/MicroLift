@@ -25,10 +25,10 @@ type Names = { campaigns: Map<number, string>; people: Map<number, string> };
 async function Payouts() {
   const { api, user } = await adminApi("/admin/payouts");
   const [payouts, administrators, beneficiaries, payableCampaigns] = await Promise.all([
-    api.GET("/api/payouts"),
-    api.GET("/api/admin/administrators"),
-    api.GET("/api/admin/beneficiaries"),
-    api.GET("/api/campaigns/payable"),
+    api.GET("/api/v1/payouts"),
+    api.GET("/api/v1/admin/administrators"),
+    api.GET("/api/v1/admin/beneficiaries"),
+    api.GET("/api/v1/campaigns/payable"),
   ]);
   if (!payouts.data) throw new ApiUnavailable("Payouts", payouts.response.status);
 
@@ -120,7 +120,7 @@ async function nameOtherCampaigns(api: AdminApi, payouts: Payout[], campaigns: M
   );
   await Promise.all(
     missing.map(async (id) => {
-      const { data } = await api.GET("/api/campaigns/{id}", { params: { path: { id } } });
+      const { data } = await api.GET("/api/v1/campaigns/{id}", { params: { path: { id } } });
       campaigns.set(id, data?.title ?? `Campaign #${id}`);
     }),
   );

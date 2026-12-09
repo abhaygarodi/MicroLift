@@ -14,7 +14,7 @@ export default async function globalTeardown(): Promise<void> {
   const bootstrap = await siteClient(run.bootstrapState);
   try {
     for (const admin of Object.values(run.admins)) {
-      const response = await bootstrap.fetch(`/api/admin/users/${admin.id}`, {
+      const response = await bootstrap.fetch(`/api/v1/admin/users/${admin.id}`, {
         method: "DELETE",
         headers: { origin: settings.baseUrl },
       });

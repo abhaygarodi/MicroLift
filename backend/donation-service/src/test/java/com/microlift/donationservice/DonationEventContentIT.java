@@ -39,7 +39,7 @@ class DonationEventContentIT extends IntegrationTestBase {
     @Test
     void anAnonymousDonationSaysSoInItsEvent() {
         String donor = donor(newId());
-        Object orderId = post("/api/donations/orders",
+        Object orderId = post("/api/v1/donations/orders",
                 Map.of("campaignId", newId(), "amountMinor", 15_000, "anonymous", true), donor).getBody().get("orderId");
 
         Map<String, Object> donation = confirm(pay(orderId, donor), donor).getBody();

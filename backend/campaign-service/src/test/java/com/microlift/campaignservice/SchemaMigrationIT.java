@@ -8,10 +8,13 @@ import com.microlift.campaignservice.entity.Document;
 import com.microlift.campaignservice.repository.CampaignRepository;
 import com.microlift.campaignservice.support.IntegrationTestBase;
 import java.time.LocalDate;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 /**
  * The application only starts if Flyway builds the schema from nothing and Hibernate then
@@ -24,6 +27,9 @@ class SchemaMigrationIT extends IntegrationTestBase {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Test
     void everyMigrationAppliesToAnEmptyDatabase() {
@@ -74,6 +80,33 @@ class SchemaMigrationIT extends IntegrationTestBase {
     }
 
     @Test
+    void mediaAddressesFromBeforeTheVersionedApiPointAtIt() {
+        String picture = "3b9d6f1a-2c4e-4f8a-b7d5-9e1c0a2f4b6d.png";
+        String report = "7e2a4c6b-8d1f-4a3e-9c5b-1f0d2e4a6c8b";
+        Campaign withOldAddresses = campaign("Old addresses");
+        withOldAddresses.setImageUrl("http://localhost:8080/api/media/files/" + picture);
+        withOldAddresses.getDocuments().add(Document.builder()
+                .url("http://localhost:8080/api/media/documents/" + report).type("MEDICAL_REPORT")
+                .status(Document.Status.PENDING).campaign(withOldAddresses).build());
+        Campaign withCurrent = campaign("Current address");
+        withCurrent.setImageUrl("http://localhost:8080/api/v1/media/files/" + picture);
+        Campaign elsewhere = campaign("Picture stored elsewhere");
+        elsewhere.setImageUrl("https://images.example/" + picture);
+        long old = campaigns.save(withOldAddresses).getId();
+        long current = campaigns.save(withCurrent).getId();
+        long other = campaigns.save(elsewhere).getId();
+
+        runMigration("db/migration/V3__api_v1_media_addresses.sql");
+        runMigration("db/migration/V3__api_v1_media_addresses.sql");
+
+        assertThat(imageOf(old)).isEqualTo("http://localhost:8080/api/v1/media/files/" + picture);
+        assertThat(jdbc.queryForObject("SELECT url FROM documents WHERE campaign_id = ?", String.class, old))
+                .isEqualTo("http://localhost:8080/api/v1/media/documents/" + report);
+        assertThat(imageOf(current)).isEqualTo("http://localhost:8080/api/v1/media/files/" + picture);
+        assertThat(imageOf(other)).isEqualTo("https://images.example/" + picture);
+    }
+
+    @Test
     void theDatabaseRejectsAnUnknownStatusAndImpossibleAmounts() {
         assertThatThrownBy(() -> jdbc.update(
                 "INSERT INTO campaigns (title, status) VALUES ('Bad', 'ARCHIVED')"))
@@ -83,6 +116,15 @@ class SchemaMigrationIT extends IntegrationTestBase {
                 "INSERT INTO campaigns (title, status, goal_amount_minor, raised_amount_minor) VALUES ('Bad', 'ACTIVE', 0, -5)"))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("ck_campaigns_amounts");
+    }
+
+    private String imageOf(long campaignId) {
+        return jdbc.queryForObject("SELECT image_url FROM campaigns WHERE id = ?", String.class, campaignId);
+    }
+
+    /** Runs a migration's SQL again, as Flyway would on a database that still had old rows. */
+    private void runMigration(String script) {
+        new ResourceDatabasePopulator(new ClassPathResource(script)).execute(dataSource);
     }
 
     private static Campaign campaign(String title) {

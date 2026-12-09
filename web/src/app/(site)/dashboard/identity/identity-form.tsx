@@ -34,7 +34,7 @@ export function IdentityForm({ email, replacing, verified }: Props) {
     setError(null);
     try {
       const uploaded = await uploadFile(file, "KYC_DOCUMENT");
-      const { error: failure, response } = await browserApi.POST("/api/auth/update-kyc", {
+      const { error: failure, response } = await browserApi.POST("/api/v1/auth/update-kyc", {
         body: { email, kycUrl: uploaded.url },
       });
       if (!response.ok) {

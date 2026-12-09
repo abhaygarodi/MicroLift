@@ -42,7 +42,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
 
   async function save(values: ResetPasswordInput) {
     setError(null);
-    const { error: problem, response } = await browserApi.POST("/api/auth/reset-password", {
+    const { error: problem, response } = await browserApi.POST("/api/v1/auth/reset-password", {
       body: { token, newPassword: values.newPassword },
     });
     if (!response.ok) {

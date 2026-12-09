@@ -22,13 +22,13 @@ service signed.
 The file goes from the browser straight to storage. It does not pass through the gateway or
 the media service.
 
-1. **Announce.** `POST /api/media/uploads` with `purpose`, `contentType` and `sizeBytes`.
+1. **Announce.** `POST /api/v1/media/uploads` with `purpose`, `contentType` and `sizeBytes`.
    The service checks the type and size against the table above and answers `201` with a
    `fileId`, an `uploadUrl`, the `method` (`PUT`) and the `headers` to send.
 2. **Send.** `PUT` the bytes to `uploadUrl` with those headers. The link is valid for 10
    minutes and only for that type and exactly that size; storage answers `403` to anything
    else.
-3. **Complete.** `POST /api/media/uploads/{fileId}/complete`. The service looks at what
+3. **Complete.** `POST /api/v1/media/uploads/{fileId}/complete`. The service looks at what
    arrived: the size must match and the first bytes must be the announced kind of file
    (a renamed `.exe` is not a PNG). Only then is the file usable. The answer carries its
    address in `url`.
@@ -38,20 +38,20 @@ anything it left in storage. One user can have 20 unfinished uploads at a time.
 
 ## Reading a public file
 
-`GET /api/media/files/{fileId}` needs no login and answers `302` to where the file is right
+`GET /api/v1/media/files/{fileId}` needs no login and answers `302` to where the file is right
 now: a signed link valid for an hour, or the CDN address when `STORAGE_PUBLIC_CDN_URL` is
-set. The address `/api/media/files/{fileId}` itself never changes, so it is what campaigns
+set. The address `/api/v1/media/files/{fileId}` itself never changes, so it is what campaigns
 store and pages use in `<img>`.
 
 ## Reading a private document
 
-`GET /api/media/documents/{fileId}` with a token answers with a link valid for 5 minutes.
+`GET /api/v1/media/documents/{fileId}` with a token answers with a link valid for 5 minutes.
 
 - Only the owner and administrators get one. To anyone else the document does not exist
   (`404`), so the answer does not reveal which IDs are real.
 - Every link handed out is written to `file_access_log` (who, with which roles, when) and
   to the audit log as `DOCUMENT_LINK_ISSUED`. Administrators read the list at
-  `GET /api/media/documents/{fileId}/access-log`.
+  `GET /api/v1/media/documents/{fileId}/access-log`.
 - The link works for that one file until it expires. Changing the path, or dropping the
   signature, gets `403` from storage.
 

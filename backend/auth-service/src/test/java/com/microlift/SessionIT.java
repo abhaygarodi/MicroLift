@@ -35,7 +35,7 @@ class SessionIT extends IntegrationTestBase {
         assertThat(renewed.getBody().get("refreshToken")).isNotEqualTo(login.get("refreshToken"));
         assertThat(renewed.getBody()).containsEntry("email", donor.getEmail()).containsEntry("role", "DONOR");
         String newAccessToken = (String) renewed.getBody().get("token");
-        assertThat(get("/api/auth/users/" + donor.getId(), newAccessToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(get("/api/v1/auth/users/" + donor.getId(), newAccessToken).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(refresh((String) renewed.getBody().get("refreshToken")).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
@@ -53,9 +53,9 @@ class SessionIT extends IntegrationTestBase {
     @Test
     void aMadeUpOrMissingRefreshTokenIsRefused() {
         assertThat(refresh("this-was-never-issued").getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(post("/api/auth/refresh", Map.of("refreshToken", ""), null).getStatusCode())
+        assertThat(post("/api/v1/auth/refresh", Map.of("refreshToken", ""), null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/auth/refresh", Map.of(), null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post("/api/v1/auth/refresh", Map.of(), null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -67,7 +67,7 @@ class SessionIT extends IntegrationTestBase {
         Map<String, Object> otherDevice = login(donor.getEmail(), PASSWORD).getBody();
 
         ResponseEntity<Map<String, Object>> logout =
-                post("/api/auth/logout", Map.of("refreshToken", refreshToken), accessToken);
+                post("/api/v1/auth/logout", Map.of("refreshToken", refreshToken), accessToken);
 
         assertThat(logout.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(refresh(refreshToken).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -84,8 +84,8 @@ class SessionIT extends IntegrationTestBase {
         User donor = user(User.Role.DONOR);
         String accessToken = (String) login(donor.getEmail(), PASSWORD).getBody().get("token");
 
-        assertThat(post("/api/auth/logout", null, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(post("/api/auth/logout", null, accessToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(post("/api/v1/auth/logout", null, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post("/api/v1/auth/logout", null, accessToken).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -93,7 +93,7 @@ class SessionIT extends IntegrationTestBase {
         User beneficiary = user(User.Role.BENEFICIARY);
         String refreshToken = (String) login(beneficiary.getEmail(), PASSWORD).getBody().get("refreshToken");
 
-        assertThat(delete("/api/admin/users/" + beneficiary.getId(), tokenFor(user(User.Role.ADMIN))).getStatusCode())
+        assertThat(delete("/api/v1/admin/users/" + beneficiary.getId(), tokenFor(user(User.Role.ADMIN))).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
         assertThat(refresh(refreshToken).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -132,10 +132,10 @@ class SessionIT extends IntegrationTestBase {
     }
 
     private ResponseEntity<Map<String, Object>> login(String email, String password) {
-        return post("/api/auth/login", Map.of("email", email, "password", password), null);
+        return post("/api/v1/auth/login", Map.of("email", email, "password", password), null);
     }
 
     private ResponseEntity<Map<String, Object>> refresh(String refreshToken) {
-        return post("/api/auth/refresh", Map.of("refreshToken", refreshToken), null);
+        return post("/api/v1/auth/refresh", Map.of("refreshToken", refreshToken), null);
     }
 }

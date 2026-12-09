@@ -47,15 +47,15 @@ describe("documentIdOf", () => {
   const id = "54f09668-2f8d-4210-8bf3-b8e3dbdb995d";
 
   it("reads the ID from the address the media service gives a document", () => {
-    expect(documentIdOf(`http://localhost:8080/api/media/documents/${id}`)).toBe(id);
-    expect(documentIdOf(`/api/media/documents/${id.toUpperCase()}`)).toBe(id);
+    expect(documentIdOf(`http://localhost:8080/api/v1/media/documents/${id}`)).toBe(id);
+    expect(documentIdOf(`/api/v1/media/documents/${id.toUpperCase()}`)).toBe(id);
   });
 
   it("returns null for anything else", () => {
     expect(documentIdOf(undefined)).toBeNull();
     expect(documentIdOf("")).toBeNull();
-    expect(documentIdOf(`/api/media/files/${id}.png`)).toBeNull();
-    expect(documentIdOf(`/api/media/documents/${id}/access-log`)).toBeNull();
+    expect(documentIdOf(`/api/v1/media/files/${id}.png`)).toBeNull();
+    expect(documentIdOf(`/api/v1/media/documents/${id}/access-log`)).toBeNull();
     expect(documentIdOf("https://evil.example/somewhere")).toBeNull();
   });
 });

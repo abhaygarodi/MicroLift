@@ -9,7 +9,7 @@ export function ResendVerification() {
   async function resend() {
     setState("busy");
     setError(null);
-    const { error: problem, response } = await browserApi.POST("/api/auth/resend-verification");
+    const { error: problem, response } = await browserApi.POST("/api/v1/auth/resend-verification");
     if (!response.ok) {
       setState("ready");
       setError(problemMessage(problem, response.status, "The email could not be sent. Please try again later."));

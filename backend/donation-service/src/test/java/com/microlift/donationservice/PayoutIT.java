@@ -51,7 +51,7 @@ class PayoutIT extends IntegrationTestBase {
         assertThat(funds(campaignId)).containsEntry("receivedMinor", 100_000).containsEntry("reservedMinor", 60_000)
                 .containsEntry("paidOutMinor", 0).containsEntry("availableMinor", 40_000);
 
-        ResponseEntity<Map<String, Object>> approved = put("/api/payouts/" + id + "/approve", APPROVER);
+        ResponseEntity<Map<String, Object>> approved = put("/api/v1/payouts/" + id + "/approve", APPROVER);
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(approved.getBody()).containsEntry("status", "APPROVED").containsEntry("approvedBy", (int) APPROVER_ID);
@@ -59,7 +59,7 @@ class PayoutIT extends IntegrationTestBase {
         assertThat(approved.getBody().get("transactionReference")).isNull();
 
         String reference = "UTR" + newId();
-        ResponseEntity<Map<String, Object>> paid = put("/api/payouts/" + id + "/paid", Map.of("bankReference", reference),
+        ResponseEntity<Map<String, Object>> paid = put("/api/v1/payouts/" + id + "/paid", Map.of("bankReference", reference),
                 REQUESTER);
 
         assertThat(paid.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -75,15 +75,15 @@ class PayoutIT extends IntegrationTestBase {
         long campaignId = campaignWith(50_000);
         Object id = request(campaignId, 20_000, REQUESTER).getBody().get("id");
 
-        ResponseEntity<Map<String, Object>> ownApproval = put("/api/payouts/" + id + "/approve", REQUESTER);
+        ResponseEntity<Map<String, Object>> ownApproval = put("/api/v1/payouts/" + id + "/approve", REQUESTER);
 
         assertThat(ownApproval.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat((String) ownApproval.getBody().get("detail")).contains("different administrator");
         assertThat(payoutStatus(id)).isEqualTo("PENDING");
         // Nothing can be paid on one person's word: not approved means not payable.
-        assertThat(put("/api/payouts/" + id + "/paid", Map.of("bankReference", "UTR" + newId()), REQUESTER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + id + "/paid", Map.of("bankReference", "UTR" + newId()), REQUESTER).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
-        assertThat(put("/api/payouts/" + id + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(put("/api/v1/payouts/" + id + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -101,7 +101,7 @@ class PayoutIT extends IntegrationTestBase {
         assertThat((String) overTheRest.getBody().get("detail")).contains("Only ₹400 ");
 
         // Rejecting the first one frees its amount.
-        ResponseEntity<Map<String, Object>> rejected = put("/api/payouts/" + first + "/reject",
+        ResponseEntity<Map<String, Object>> rejected = put("/api/v1/payouts/" + first + "/reject",
                 Map.of("reason", "Wrong amount"), APPROVER);
         assertThat(rejected.getBody()).containsEntry("status", "REJECTED").containsEntry("rejectionReason", "Wrong amount");
         assertThat(request(campaignId, 50_000, APPROVER).getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -141,16 +141,16 @@ class PayoutIT extends IntegrationTestBase {
         assertThat(deliver(refund, "evt_" + UUID.randomUUID()).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(statusOf(second.get("id"))).isEqualTo("REFUNDED");
 
-        ResponseEntity<Map<String, Object>> approval = put("/api/payouts/" + id + "/approve", APPROVER);
+        ResponseEntity<Map<String, Object>> approval = put("/api/v1/payouts/" + id + "/approve", APPROVER);
 
         assertThat(approval.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat((String) approval.getBody().get("detail")).contains("no longer has enough money");
         assertThat(payoutStatus(id)).isEqualTo("PENDING");
         assertThat(funds(campaignId)).containsEntry("receivedMinor", 50_000).containsEntry("availableMinor", -30_000);
 
-        put("/api/payouts/" + id + "/reject", Map.of("reason", "A donation was refunded"), APPROVER);
+        put("/api/v1/payouts/" + id + "/reject", Map.of("reason", "A donation was refunded"), APPROVER);
         Object smaller = request(campaignId, 50_000, REQUESTER).getBody().get("id");
-        assertThat(put("/api/payouts/" + smaller + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(put("/api/v1/payouts/" + smaller + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -191,7 +191,7 @@ class PayoutIT extends IntegrationTestBase {
         long campaignId = campaignWith(10_000);
         assertThat(request(campaignId, 0, REQUESTER).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(request(campaignId, -5_000, REQUESTER).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/payouts", Map.of("campaignId", campaignId), REQUESTER).getStatusCode())
+        assertThat(post("/api/v1/payouts", Map.of("campaignId", campaignId), REQUESTER).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payouts WHERE campaign_id = ?", Integer.class, campaignId))
                 .isZero();
@@ -204,38 +204,38 @@ class PayoutIT extends IntegrationTestBase {
         Object second = request(campaignId, 30_000, REQUESTER).getBody().get("id");
         String reference = "UTR-" + newId();
 
-        assertThat(put("/api/payouts/" + first + "/paid", Map.of("bankReference", reference), APPROVER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + first + "/paid", Map.of("bankReference", reference), APPROVER).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
-        put("/api/payouts/" + first + "/approve", APPROVER);
-        put("/api/payouts/" + second + "/approve", APPROVER);
-        assertThat(put("/api/payouts/" + first + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(put("/api/payouts/" + first + "/paid", Map.of("bankReference", " "), APPROVER).getStatusCode())
+        put("/api/v1/payouts/" + first + "/approve", APPROVER);
+        put("/api/v1/payouts/" + second + "/approve", APPROVER);
+        assertThat(put("/api/v1/payouts/" + first + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(put("/api/v1/payouts/" + first + "/paid", Map.of("bankReference", " "), APPROVER).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(put("/api/payouts/" + first + "/paid", Map.of("bankReference", "<script>"), APPROVER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + first + "/paid", Map.of("bankReference", "<script>"), APPROVER).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
 
-        assertThat(put("/api/payouts/" + first + "/paid", Map.of("bankReference", reference), APPROVER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + first + "/paid", Map.of("bankReference", reference), APPROVER).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
         // Paid is final, and the same transfer cannot settle a second payout.
-        assertThat(put("/api/payouts/" + first + "/paid", Map.of("bankReference", "UTR-" + newId()), APPROVER)
+        assertThat(put("/api/v1/payouts/" + first + "/paid", Map.of("bankReference", "UTR-" + newId()), APPROVER)
                 .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(put("/api/payouts/" + first + "/reject", Map.of("reason", "Changed my mind"), APPROVER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + first + "/reject", Map.of("reason", "Changed my mind"), APPROVER).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
-        ResponseEntity<Map<String, Object>> reused = put("/api/payouts/" + second + "/paid",
+        ResponseEntity<Map<String, Object>> reused = put("/api/v1/payouts/" + second + "/paid",
                 Map.of("bankReference", reference), APPROVER);
         assertThat(reused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat((String) reused.getBody().get("detail")).contains("already recorded");
         assertThat(payoutStatus(second)).isEqualTo("APPROVED");
 
         // An approved payout can still be withdrawn before the transfer.
-        assertThat(put("/api/payouts/" + second + "/reject", Map.of("reason", "Account closed"), REQUESTER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + second + "/reject", Map.of("reason", "Account closed"), REQUESTER).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         assertThat(funds(campaignId)).containsEntry("paidOutMinor", 30_000).containsEntry("reservedMinor", 0)
                 .containsEntry("availableMinor", 70_000);
 
         for (String action : List.of("approve", "paid", "reject")) {
-            assertThat(put("/api/payouts/987654321/" + action, Map.of("bankReference", "UTR-X", "reason", "x"), APPROVER)
+            assertThat(put("/api/v1/payouts/987654321/" + action, Map.of("bankReference", "UTR-X", "reason", "x"), APPROVER)
                     .getStatusCode()).as(action + " of an unknown payout").isEqualTo(HttpStatus.NOT_FOUND);
         }
     }
@@ -246,23 +246,23 @@ class PayoutIT extends IntegrationTestBase {
         long campaignId = CampaignServiceStub.campaignOwnedBy(owner);
         donate(newId(), campaignId, 40_000);
         Object id = request(campaignId, 15_000, REQUESTER).getBody().get("id");
-        put("/api/payouts/" + id + "/approve", APPROVER);
+        put("/api/v1/payouts/" + id + "/approve", APPROVER);
         String ownerToken = TestTokens.token(owner, "BENEFICIARY");
 
-        assertThat(get("/api/payouts/campaign/" + campaignId + "/funds", ownerToken).getBody())
+        assertThat(get("/api/v1/payouts/campaign/" + campaignId + "/funds", ownerToken).getBody())
                 .containsEntry("receivedMinor", 40_000).containsEntry("reservedMinor", 15_000)
                 .containsEntry("availableMinor", 25_000);
-        assertThat(get("/api/payouts/campaign/" + campaignId + "/funds", TestTokens.token(newId(), "BENEFICIARY"))
+        assertThat(get("/api/v1/payouts/campaign/" + campaignId + "/funds", TestTokens.token(newId(), "BENEFICIARY"))
                 .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
-        List<Map<String, Object>> seenByOwner = getList("/api/payouts/beneficiary/" + owner, ownerToken).getBody();
+        List<Map<String, Object>> seenByOwner = getList("/api/v1/payouts/beneficiary/" + owner, ownerToken).getBody();
         assertThat(seenByOwner).singleElement().satisfies(payout -> {
             assertThat(payout).containsEntry("status", "APPROVED").containsEntry("amountMinor", 15_000)
                     .containsEntry("campaignId", (int) campaignId);
             assertThat(payout.get("requestedBy")).isNull();
             assertThat(payout.get("approvedBy")).isNull();
         });
-        List<Map<String, Object>> seenByAdmin = getList("/api/payouts/beneficiary/" + owner, APPROVER).getBody();
+        List<Map<String, Object>> seenByAdmin = getList("/api/v1/payouts/beneficiary/" + owner, APPROVER).getBody();
         assertThat(seenByAdmin).singleElement().satisfies(payout -> assertThat(payout)
                 .containsEntry("requestedBy", (int) REQUESTER_ID).containsEntry("approvedBy", (int) APPROVER_ID));
     }
@@ -273,12 +273,12 @@ class PayoutIT extends IntegrationTestBase {
                 newId());
         Long id = jdbc.queryForObject("SELECT MAX(id) FROM payouts WHERE campaign_id IS NULL", Long.class);
 
-        ResponseEntity<Map<String, Object>> approval = put("/api/payouts/" + id + "/approve", APPROVER);
+        ResponseEntity<Map<String, Object>> approval = put("/api/v1/payouts/" + id + "/approve", APPROVER);
 
         assertThat(approval.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(payoutStatus(id)).isEqualTo("PENDING");
         // It can be cleared away.
-        assertThat(put("/api/payouts/" + id + "/reject", Map.of("reason", "Old test data"), APPROVER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + id + "/reject", Map.of("reason", "Old test data"), APPROVER).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
     }
 
@@ -286,10 +286,10 @@ class PayoutIT extends IntegrationTestBase {
     void aPaidPayoutIsAnnouncedSoTheBeneficiaryCanBeTold() {
         long campaignId = campaignWith(80_000);
         Object id = request(campaignId, 50_000, REQUESTER).getBody().get("id");
-        assertThat(put("/api/payouts/" + id + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(put("/api/v1/payouts/" + id + "/approve", APPROVER).getStatusCode()).isEqualTo(HttpStatus.OK);
         String reference = "UTR" + newId();
 
-        assertThat(put("/api/payouts/" + id + "/paid", Map.of("bankReference", reference), REQUESTER).getStatusCode())
+        assertThat(put("/api/v1/payouts/" + id + "/paid", Map.of("bankReference", reference), REQUESTER).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
         PayoutEvent event = json.readValue(jdbc.queryForObject(
@@ -326,8 +326,8 @@ class PayoutIT extends IntegrationTestBase {
         long campaignId = campaignWith(80_000);
         Object rejected = request(campaignId, 10_000, REQUESTER).getBody().get("id");
         Object approved = request(campaignId, 20_000, REQUESTER).getBody().get("id");
-        put("/api/payouts/" + approved + "/approve", APPROVER);
-        put("/api/payouts/" + rejected + "/reject", Map.of("reason", "Wrong amount"), APPROVER);
+        put("/api/v1/payouts/" + approved + "/approve", APPROVER);
+        put("/api/v1/payouts/" + rejected + "/reject", Map.of("reason", "Wrong amount"), APPROVER);
 
         for (Object id : List.of(rejected, approved)) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE payload LIKE ?", Integer.class,
@@ -343,11 +343,11 @@ class PayoutIT extends IntegrationTestBase {
     }
 
     private ResponseEntity<Map<String, Object>> request(long campaignId, long amountMinor, String token) {
-        return post("/api/payouts", Map.of("campaignId", campaignId, "amountMinor", amountMinor), token);
+        return post("/api/v1/payouts", Map.of("campaignId", campaignId, "amountMinor", amountMinor), token);
     }
 
     private Map<String, Object> funds(long campaignId) {
-        return get("/api/payouts/campaign/" + campaignId + "/funds", APPROVER).getBody();
+        return get("/api/v1/payouts/campaign/" + campaignId + "/funds", APPROVER).getBody();
     }
 
     private String payoutStatus(Object payoutId) {

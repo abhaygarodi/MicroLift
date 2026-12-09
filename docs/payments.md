@@ -20,14 +20,14 @@ and [ADR 0005](adr/0005-payments-razorpay.md).
 
 ```
 Browser                Gateway   donation-service          Razorpay        RabbitMQ      campaign-service
-   | POST /api/donations/orders ---->|                         |               |                |
+   | POST /api/v1/donations/orders ---->|                         |               |                |
    |                                 |-- is the campaign open? ---------------------------------->|
    |                                 |-- create order -------->|               |                |
    |<---- orderId, amount, keyId ----|  (donation PENDING)     |               |                |
    |                                                                                            |
    |== donor pays on Razorpay's own checkout (card and UPI details never reach MicroLift) ======|
    |                                                                                            |
-   | POST /api/donations/confirm --->|-- check signature       |               |                |
+   | POST /api/v1/donations/confirm --->|-- check signature       |               |                |
    |                                 |-- fetch payment ------->|               |                |
    |<---- donation CAPTURED ---------|  CAPTURED + outbox row, one transaction |                |
    |                                 |<-- webhook: payment.captured (signed) --|                |
@@ -36,12 +36,12 @@ Browser                Gateway   donation-service          Razorpay        Rabbi
    |                                 |                                         |   total += amount, once
 ```
 
-- **Order.** `POST /api/donations/orders` takes the campaign and the amount in paise
+- **Order.** `POST /api/v1/donations/orders` takes the campaign and the amount in paise
   (`amountMinor`). The server checks the limits (₹10 to ₹5,00,000 by default), asks the
   campaign service whether the campaign is open, and creates the order. An
   `Idempotency-Key` header makes a retried request return the same order. A beneficiary
   cannot donate to their own campaign.
-- **Confirm.** `POST /api/donations/confirm` receives what the checkout returned
+- **Confirm.** `POST /api/v1/donations/confirm` receives what the checkout returned
   (`orderId`, `paymentId`, `signature`). The signature proves the values came from the
   provider; the service then fetches the payment from the provider and compares order,
   amount and currency before capturing. If the money was not taken the answer is `402`.
@@ -90,10 +90,10 @@ Money leaves a campaign only as a payout to its beneficiary, and only like this:
 
 | Step | Who | What happens |
 |---|---|---|
-| Request | An administrator | `POST /api/payouts` with the campaign and the amount in paise. The amount is set aside at once. Refused with `409` if the campaign does not have it. |
-| Approve | A **different** administrator | `PUT /api/payouts/{id}/approve`. The money is checked again, because a donation may have been refunded since the request. |
-| Pay | Any administrator | The bank transfer is made outside MicroLift. `PUT /api/payouts/{id}/paid` records its bank reference (UTR); a reference can be used once. |
-| Reject | Any administrator | `PUT /api/payouts/{id}/reject` with a reason, at any time before the payout is paid. The amount becomes available again. |
+| Request | An administrator | `POST /api/v1/payouts` with the campaign and the amount in paise. The amount is set aside at once. Refused with `409` if the campaign does not have it. |
+| Approve | A **different** administrator | `PUT /api/v1/payouts/{id}/approve`. The money is checked again, because a donation may have been refunded since the request. |
+| Pay | Any administrator | The bank transfer is made outside MicroLift. `PUT /api/v1/payouts/{id}/paid` records its bank reference (UTR); a reference can be used once. |
+| Reject | Any administrator | `PUT /api/v1/payouts/{id}/reject` with a reason, at any time before the payout is paid. The amount becomes available again. |
 
 States: `PENDING` (requested) → `APPROVED` → `PROCESSED` (paid), or `REJECTED`.
 
@@ -111,7 +111,7 @@ available = donations captured and not refunded
           - payouts requested or approved but not yet paid
 ```
 
-`GET /api/payouts/campaign/{id}/funds` shows these numbers to the campaign's beneficiary and
+`GET /api/v1/payouts/campaign/{id}/funds` shows these numbers to the campaign's beneficiary and
 to administrators.
 
 Things that are guaranteed, each by a test:
@@ -130,7 +130,7 @@ the refund has already happened at the provider. The campaign then shows a negat
 available amount, and no further payout is possible until donations cover it. Recovering
 the difference is a matter for a person.
 
-The second administrator is created with `POST /api/admin/administrators` (name and email).
+The second administrator is created with `POST /api/v1/admin/administrators` (name and email).
 The account gets a link by email to choose a password; the inviting administrator never
 knows it.
 
@@ -157,9 +157,9 @@ Two rules keep the result honest:
 
 A run ends as `OK`, `DISCREPANCIES` or `INCOMPLETE`. Anything but `OK` is logged as an
 error (`Reconciliation run N ended as ...`), which is the line the production alert is
-built on. Administrators read the results at `GET /api/reconciliation/runs` and
-`GET /api/reconciliation/runs/{id}`, and can start a run at any time with
-`POST /api/reconciliation/runs` (it answers at once; read the run again for the result).
+built on. Administrators read the results at `GET /api/v1/reconciliation/runs` and
+`GET /api/v1/reconciliation/runs/{id}`, and can start a run at any time with
+`POST /api/v1/reconciliation/runs` (it answers at once; read the run again for the result).
 
 With several instances of the service, each night is claimed in the database
 (`reconciliation_runs.scheduled_for` is unique), so exactly one of them runs it.
@@ -215,7 +215,7 @@ the receipt and the beneficiary's notice were emailed.
 and signs exactly as Razorpay does. The whole flow, signature checks included, runs for
 real, but no money moves. It is for a developer's machine and for tests:
 
-- `POST /api/donations/fake-checkout` plays the donor paying an order. It answers
+- `POST /api/v1/donations/fake-checkout` plays the donor paying an order. It answers
   `410 Gone` when Razorpay is in use.
 - The service logs a loud warning at start and refuses this mode under a production profile.
 
@@ -233,7 +233,7 @@ the "Donations" dashboard in Grafana shows the same numbers over time. See
 | Refused or failing webhooks | [PaymentWebhooksFailing](runbooks/payment-webhooks-failing.md) | Wrong secret or forged calls; captures then arrive only through the catch-up job |
 | More than a quarter of payments failing (at least 5 in 30 minutes) | [PaymentFailureRateHigh](runbooks/payment-failure-rate-high.md) | Stolen cards being tried on the donation form, or a problem at the provider |
 | `PENDING` donations older than an hour | [DonationsStuckPending](runbooks/donations-stuck-pending.md) | The catch-up job is not running, or the provider is not answering it |
-| The nightly run ended as `DISCREPANCIES` or `INCOMPLETE`, or did not run | [ReconciliationFoundDiscrepancies, ReconciliationIncomplete, ReconciliationOverdue](runbooks/reconciliation.md) | The books do not add up, could not be checked, or were not checked; read the run at `/api/reconciliation/runs/N` |
+| The nightly run ended as `DISCREPANCIES` or `INCOMPLETE`, or did not run | [ReconciliationFoundDiscrepancies, ReconciliationIncomplete, ReconciliationOverdue](runbooks/reconciliation.md) | The books do not add up, could not be checked, or were not checked; read the run at `/api/v1/reconciliation/runs/N` |
 | Log line "Partial refund" | none (log only) | A refund needs a person to record what happened |
 | Log line "Pending donations settled: N captured" with N often above zero | none (log only) | Webhooks are not arriving; check the webhook address and secret |
 

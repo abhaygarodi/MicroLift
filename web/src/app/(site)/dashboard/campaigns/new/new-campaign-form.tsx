@@ -113,7 +113,7 @@ export function NewCampaignForm({ beneficiaryId }: { beneficiaryId: number }) {
         data: campaign,
         error: failure,
         response,
-      } = await browserApi.POST("/api/campaigns", {
+      } = await browserApi.POST("/api/v1/campaigns", {
         body: {
           beneficiaryId,
           title: values.title,
@@ -144,7 +144,7 @@ export function NewCampaignForm({ beneficiaryId }: { beneficiaryId: number }) {
       setProgress("Adding your documents…");
       let missing = 0;
       for (const document of documentUrls) {
-        const { response: added } = await browserApi.POST("/api/campaigns/{id}/documents", {
+        const { response: added } = await browserApi.POST("/api/v1/campaigns/{id}/documents", {
           params: { path: { id: campaign.id } },
           body: { type: document.kind, url: document.url },
         });

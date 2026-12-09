@@ -41,32 +41,32 @@ class AccessRulesIT extends IntegrationTestBase {
         Map<String, Object> kyc = Map.of("email", owner.getEmail(), "kycUrl", kycDocumentOf(owner));
 
         //                                                        anonymous donor owner other admin
-        expect(rules, "GET  /api/admin/beneficiaries", c -> getList("/api/admin/beneficiaries", c), 401, 403, 403, 403, 200);
-        expect(rules, "POST /api/auth/verify-user/{id}",
-                c -> post("/api/auth/verify-user/" + owner.getId() + "?status=PENDING", null, c), 401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/v1/admin/beneficiaries", c -> getList("/api/v1/admin/beneficiaries", c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/v1/auth/verify-user/{id}",
+                c -> post("/api/v1/auth/verify-user/" + owner.getId() + "?status=PENDING", null, c), 401, 403, 403, 403, 200);
         // Asked by the campaign service with the approving administrator's token.
         expect(rules, "GET  /internal/users/{id}/identity",
                 c -> get("/internal/users/" + owner.getId() + "/identity", c), 401, 403, 403, 403, 200);
         // Documents are no longer stored or served here; they are opened through the media service.
-        expect(rules, "GET  /api/auth/kyc-files/{name} (removed)",
-                c -> get("/api/auth/kyc-files/none.pdf", c), 401, 404, 404, 404, 404);
-        expect(rules, "GET  /api/auth/users/{id}",
-                c -> get("/api/auth/users/" + owner.getId(), c), 401, 200, 200, 200, 200);
-        expect(rules, "POST /api/auth/update-kyc",
-                c -> post("/api/auth/update-kyc", kyc, c), 401, 403, 200, 403, 200);
-        expect(rules, "GET  /api/admin/audit", c -> get("/api/admin/audit", c), 401, 403, 403, 403, 200);
-        expect(rules, "GET  /api/admin/administrators",
-                c -> getList("/api/admin/administrators", c), 401, 403, 403, 403, 200);
-        expect(rules, "POST /api/admin/administrators",
-                c -> post("/api/admin/administrators",
+        expect(rules, "GET  /api/v1/auth/kyc-files/{name} (removed)",
+                c -> get("/api/v1/auth/kyc-files/none.pdf", c), 401, 404, 404, 404, 404);
+        expect(rules, "GET  /api/v1/auth/users/{id}",
+                c -> get("/api/v1/auth/users/" + owner.getId(), c), 401, 200, 200, 200, 200);
+        expect(rules, "POST /api/v1/auth/update-kyc",
+                c -> post("/api/v1/auth/update-kyc", kyc, c), 401, 403, 200, 403, 200);
+        expect(rules, "GET  /api/v1/admin/audit", c -> get("/api/v1/admin/audit", c), 401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/v1/admin/administrators",
+                c -> getList("/api/v1/admin/administrators", c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/v1/admin/administrators",
+                c -> post("/api/v1/admin/administrators",
                         Map.of("fullName", "Second Admin", "email", "second-admin@it.example.com"), c),
                 401, 403, 403, 403, 201);
-        expect(rules, "POST /api/auth/resend-verification",
-                c -> post("/api/auth/resend-verification", null, c), 401, 202, 202, 202, 202);
-        expect(rules, "POST /api/auth/logout", c -> post("/api/auth/logout", null, c), 401, 200, 200, 200, 200);
+        expect(rules, "POST /api/v1/auth/resend-verification",
+                c -> post("/api/v1/auth/resend-verification", null, c), 401, 202, 202, 202, 202);
+        expect(rules, "POST /api/v1/auth/logout", c -> post("/api/v1/auth/logout", null, c), 401, 200, 200, 200, 200);
         // Last of the rows about people: it removes the "other" beneficiary.
-        expect(rules, "DELETE /api/admin/users/{id}",
-                c -> delete("/api/admin/users/" + otherBeneficiary.getId(), c), 401, 403, 403, 403, 200);
+        expect(rules, "DELETE /api/v1/admin/users/{id}",
+                c -> delete("/api/v1/admin/users/" + otherBeneficiary.getId(), c), 401, 403, 403, 403, 200);
         expect(rules, "GET  /api/anything-else", c -> get("/api/not-a-real-endpoint", c), 401, 404, 404, 404, 404);
 
         rules.assertAll();
@@ -74,9 +74,9 @@ class AccessRulesIT extends IntegrationTestBase {
 
     @Test
     void anotherUsersProfileShowsTheirNameOnly() {
-        Map<String, Object> seenByOther = get("/api/auth/users/" + owner.getId(), callers.get("other")).getBody();
-        Map<String, Object> seenByOwner = get("/api/auth/users/" + owner.getId(), callers.get("owner")).getBody();
-        Map<String, Object> seenByAdmin = get("/api/auth/users/" + owner.getId(), callers.get("admin")).getBody();
+        Map<String, Object> seenByOther = get("/api/v1/auth/users/" + owner.getId(), callers.get("other")).getBody();
+        Map<String, Object> seenByOwner = get("/api/v1/auth/users/" + owner.getId(), callers.get("owner")).getBody();
+        Map<String, Object> seenByAdmin = get("/api/v1/auth/users/" + owner.getId(), callers.get("admin")).getBody();
 
         assertThat(seenByOther).containsEntry("fullName", owner.getFullName());
         assertThat(seenByOther.get("email")).isNull();
@@ -91,7 +91,7 @@ class AccessRulesIT extends IntegrationTestBase {
     void theIdentityAnswerForTheCampaignServiceHoldsNoContactDetails() {
         String admin = callers.get("admin");
         withKycDocument(owner);
-        assertThat(status(post("/api/auth/verify-user/" + owner.getId() + "?status=VERIFIED", null, admin)))
+        assertThat(status(post("/api/v1/auth/verify-user/" + owner.getId() + "?status=VERIFIED", null, admin)))
                 .isEqualTo(HttpStatus.OK);
 
         assertThat(get("/internal/users/" + owner.getId() + "/identity", admin).getBody())
@@ -108,9 +108,9 @@ class AccessRulesIT extends IntegrationTestBase {
     void aUserCannotLearnWhetherAnotherEmailExistsThroughKyc() {
         String donor = callers.get("donor");
 
-        HttpStatus existing = status(post("/api/auth/update-kyc",
+        HttpStatus existing = status(post("/api/v1/auth/update-kyc",
                 Map.of("email", owner.getEmail(), "kycUrl", "http://localhost/files/x.pdf"), donor));
-        HttpStatus missing = status(post("/api/auth/update-kyc",
+        HttpStatus missing = status(post("/api/v1/auth/update-kyc",
                 Map.of("email", "no-such-user@example.com", "kycUrl", "http://localhost/files/x.pdf"), donor));
 
         assertThat(existing).isEqualTo(HttpStatus.FORBIDDEN);
@@ -120,12 +120,12 @@ class AccessRulesIT extends IntegrationTestBase {
     @Test
     void tokensThatAreExpiredForgedOrFromAnotherIssuerAreRefused() {
         // Signed by a key this service does not hold, so none of them may be accepted.
-        assertThat(status(get("/api/admin/beneficiaries", TestTokens.token(1, "ADMIN")))).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(status(get("/api/admin/beneficiaries", TestTokens.expiredToken(1, "ADMIN"))))
+        assertThat(status(get("/api/v1/admin/beneficiaries", TestTokens.token(1, "ADMIN")))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(status(get("/api/v1/admin/beneficiaries", TestTokens.expiredToken(1, "ADMIN"))))
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(status(get("/api/admin/beneficiaries", "not-a-token"))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(status(get("/api/v1/admin/beneficiaries", "not-a-token"))).isEqualTo(HttpStatus.UNAUTHORIZED);
 
-        ResponseEntity<Map<String, Object>> refused = get("/api/admin/beneficiaries", "not-a-token");
+        ResponseEntity<Map<String, Object>> refused = get("/api/v1/admin/beneficiaries", "not-a-token");
         assertThat(refused.getHeaders().getFirst("WWW-Authenticate")).startsWith("Bearer");
         assertThat(refused.getBody()).containsEntry("title", "Unauthorized").containsEntry("status", 401);
     }

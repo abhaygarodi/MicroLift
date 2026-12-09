@@ -1,7 +1,7 @@
 // Generated from docs/api/donation-service.json by scripts/api-types.mjs. Do not edit.
 
 export interface paths {
-    "/api/donations/campaign/{campaignId}": {
+    "/api/v1/donations/campaign/{campaignId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -18,7 +18,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/donations/confirm": {
+    "/api/v1/donations/confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -38,7 +38,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/donations/donor/{donorId}": {
+    "/api/v1/donations/donor/{donorId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -55,7 +55,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/donations/fake-checkout": {
+    "/api/v1/donations/fake-checkout": {
         parameters: {
             query?: never;
             header?: never;
@@ -75,7 +75,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/donations/orders": {
+    "/api/v1/donations/orders": {
         parameters: {
             query?: never;
             header?: never;
@@ -95,7 +95,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payouts": {
+    "/api/v1/payouts": {
         parameters: {
             query?: never;
             header?: never;
@@ -116,7 +116,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payouts/{id}/approve": {
+    "/api/v1/payouts/{id}/approve": {
         parameters: {
             query?: never;
             header?: never;
@@ -136,7 +136,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payouts/{id}/paid": {
+    "/api/v1/payouts/{id}/paid": {
         parameters: {
             query?: never;
             header?: never;
@@ -153,7 +153,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payouts/{id}/reject": {
+    "/api/v1/payouts/{id}/reject": {
         parameters: {
             query?: never;
             header?: never;
@@ -170,7 +170,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payouts/beneficiary/{beneficiaryId}": {
+    "/api/v1/payouts/beneficiary/{beneficiaryId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -187,7 +187,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payouts/campaign/{campaignId}/funds": {
+    "/api/v1/payouts/campaign/{campaignId}/funds": {
         parameters: {
             query?: never;
             header?: never;
@@ -207,7 +207,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reconciliation/runs": {
+    "/api/v1/reconciliation/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -228,7 +228,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reconciliation/runs/{id}": {
+    "/api/v1/reconciliation/runs/{id}": {
         parameters: {
             query?: never;
             header?: never;

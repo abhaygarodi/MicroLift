@@ -24,12 +24,12 @@ user the data belongs to), **Admin**.
 
 | Endpoint | Anyone | User | Owner | Admin |
 |---|---|---|---|---|
-| `POST /api/auth/register`, `POST /api/auth/login` | yes | yes | yes | yes |
-| `GET /api/auth/users/{id}` | no | name only | full profile | full profile |
-| `POST /api/auth/update-kyc` | no | no | yes | yes |
-| `POST /api/auth/verify-user/{id}` | no | no | no | yes |
-| `GET /api/admin/beneficiaries`, `DELETE /api/admin/users/{id}` | no | no | no | yes |
-| `GET /api/admin/administrators`, `POST /api/admin/administrators` | no | no | no | yes |
+| `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | yes | yes | yes | yes |
+| `GET /api/v1/auth/users/{id}` | no | name only | full profile | full profile |
+| `POST /api/v1/auth/update-kyc` | no | no | yes | yes |
+| `POST /api/v1/auth/verify-user/{id}` | no | no | no | yes |
+| `GET /api/v1/admin/beneficiaries`, `DELETE /api/v1/admin/users/{id}` | no | no | no | yes |
+| `GET /api/v1/admin/administrators`, `POST /api/v1/admin/administrators` | no | no | no | yes |
 
 Registration creates donors and beneficiaries only. An administrator is created by another
 administrator's invitation: the new account receives an emailed single-use link (valid 24
@@ -49,14 +49,14 @@ files; a document is opened through the media service (below), which records eac
 
 | Endpoint | Anyone | User | Owner | Admin |
 |---|---|---|---|---|
-| `GET /api/campaigns/active`, `GET /api/campaigns/completed`, `GET /api/campaigns/summary` | yes | yes | yes | yes |
-| `GET /api/campaigns/{id}` when active or completed | yes | yes | yes | yes |
-| `GET /api/campaigns/{id}` when pending or rejected | not found | not found | yes | yes |
-| `POST /api/campaigns` | no | beneficiaries, for themselves | yes | yes |
-| `GET /api/campaigns/beneficiary/{id}` | no | no | yes | yes |
-| `POST /api/campaigns/{id}/documents`, `GET /api/campaigns/documents/{id}` | no | no | yes | yes |
-| `GET /api/campaigns/pending`, `GET /api/campaigns/payable` | no | no | no | yes |
-| `POST /api/campaigns/{id}/verify`, `DELETE /api/campaigns/{id}` | no | no | no | yes |
+| `GET /api/v1/campaigns/active`, `GET /api/v1/campaigns/completed`, `GET /api/v1/campaigns/summary` | yes | yes | yes | yes |
+| `GET /api/v1/campaigns/{id}` when active or completed | yes | yes | yes | yes |
+| `GET /api/v1/campaigns/{id}` when pending or rejected | not found | not found | yes | yes |
+| `POST /api/v1/campaigns` | no | beneficiaries, for themselves | yes | yes |
+| `GET /api/v1/campaigns/beneficiary/{id}` | no | no | yes | yes |
+| `POST /api/v1/campaigns/{id}/documents`, `GET /api/v1/campaigns/documents/{id}` | no | no | yes | yes |
+| `GET /api/v1/campaigns/pending`, `GET /api/v1/campaigns/payable` | no | no | no | yes |
+| `POST /api/v1/campaigns/{id}/verify`, `DELETE /api/v1/campaigns/{id}` | no | no | no | yes |
 
 Verification documents are listed only for the owner and administrators, never in the
 public view. A campaign's picture must be a public image (`CAMPAIGN_IMAGE`) and its
@@ -78,17 +78,17 @@ An administrator cannot skip two rules about campaigns
 
 | Endpoint | Anyone | User | Owner | Admin |
 |---|---|---|---|---|
-| `POST /api/donations/orders` | no | yes, for themselves; not to their own campaign | yes | yes |
-| `POST /api/donations/confirm` | no | no | yes | only their own donations |
-| `GET /api/donations/donor/{id}` | no | no | yes | yes |
-| `GET /api/donations/campaign/{id}` | no | yes, anonymous donors hidden | yes | yes |
+| `POST /api/v1/donations/orders` | no | yes, for themselves; not to their own campaign | yes | yes |
+| `POST /api/v1/donations/confirm` | no | no | yes | only their own donations |
+| `GET /api/v1/donations/donor/{id}` | no | no | yes | yes |
+| `GET /api/v1/donations/campaign/{id}` | no | yes, anonymous donors hidden | yes | yes |
 | `POST /api/v1/webhooks/razorpay` | only with the payment provider's signature | — | — | — |
-| `GET /api/payouts/beneficiary/{id}` | no | no | yes | yes |
-| `GET /api/payouts/campaign/{id}/funds` | no | no | the campaign's beneficiary | yes |
-| `POST /api/payouts`, `GET /api/payouts` | no | no | no | yes |
-| `PUT /api/payouts/{id}/approve` | no | no | no | yes, but not the administrator who requested it |
-| `PUT /api/payouts/{id}/paid`, `PUT /api/payouts/{id}/reject` | no | no | no | yes |
-| `GET /api/reconciliation/runs`, `GET /api/reconciliation/runs/{id}`, `POST /api/reconciliation/runs` | no | no | no | yes |
+| `GET /api/v1/payouts/beneficiary/{id}` | no | no | yes | yes |
+| `GET /api/v1/payouts/campaign/{id}/funds` | no | no | the campaign's beneficiary | yes |
+| `POST /api/v1/payouts`, `GET /api/v1/payouts` | no | no | no | yes |
+| `PUT /api/v1/payouts/{id}/approve` | no | no | no | yes, but not the administrator who requested it |
+| `PUT /api/v1/payouts/{id}/paid`, `PUT /api/v1/payouts/{id}/reject` | no | no | no | yes |
+| `GET /api/v1/reconciliation/runs`, `GET /api/v1/reconciliation/runs/{id}`, `POST /api/v1/reconciliation/runs` | no | no | no | yes |
 
 A payout needs two administrators: one requests, a different one approves. A beneficiary
 sees the state of their payouts but not which administrator handled them.
@@ -107,17 +107,17 @@ switched on under a production profile.
 
 | Endpoint | Anyone | User | Owner of the file | Administrator |
 |---|---|---|---|---|
-| `GET /api/media/files/{id}` (public files only) | yes | yes | yes | yes |
-| `POST /api/media/uploads` | no | yes | yes | yes |
-| `POST /api/media/uploads/{id}/complete` | no | no (404) | yes | no (404) |
-| `GET /api/media/documents/{id}` (private documents) | no | no (404) | yes | yes |
-| `GET /api/media/documents/{id}/access-log` | no | no | no | yes |
+| `GET /api/v1/media/files/{id}` (public files only) | yes | yes | yes | yes |
+| `POST /api/v1/media/uploads` | no | yes | yes | yes |
+| `POST /api/v1/media/uploads/{id}/complete` | no | no (404) | yes | no (404) |
+| `GET /api/v1/media/documents/{id}` (private documents) | no | no (404) | yes | yes |
+| `GET /api/v1/media/documents/{id}/access-log` | no | no | no | yes |
 
 Public files (campaign pictures) can be opened by anyone. Private documents (identity and
 verification documents) are in a separate bucket and are opened only through a link that
 is valid for five minutes, given to the owner or an administrator; to anyone else the
 document does not exist. Every link handed out is recorded. A private document asked for
-at `/api/media/files/{id}` does not exist either. See [files](../files.md).
+at `/api/v1/media/files/{id}` does not exist either. See [files](../files.md).
 
 ## Never reachable from outside
 
@@ -137,9 +137,9 @@ The gateway does not route these, whoever asks:
 | Step | What happens |
 |---|---|
 | Sign in or register | The answer holds an access token (15 minutes) and a refresh token (14 days). |
-| `POST /api/auth/refresh` | The refresh token is exchanged for a new access token and a **new** refresh token. Each refresh token works once. |
+| `POST /api/v1/auth/refresh` | The refresh token is exchanged for a new access token and a **new** refresh token. Each refresh token works once. |
 | An old refresh token is used again | After a 20-second grace period (two browser tabs renewing together) this means a copy was stolen: the whole session is ended and both parties must sign in again. |
-| `POST /api/auth/logout` | The access token in use is cancelled at once and the session of the given refresh token is ended. Other devices stay signed in. |
+| `POST /api/v1/auth/logout` | The access token in use is cancelled at once and the session of the given refresh token is ended. Other devices stay signed in. |
 | An account is deleted | Its sessions end and every access token it holds is cancelled. |
 
 Refresh tokens are 256 random bits, stored only as a SHA-256 hash. Cancelled access tokens
@@ -163,12 +163,12 @@ could put anything in it.
 
 | Endpoint | Who | What it does |
 |---|---|---|
-| `POST /api/auth/register` | Anyone | Also emails a confirmation link (valid 24 hours). |
-| `POST /api/auth/verify-email` | Anyone holding the link | Confirms the address. |
-| `POST /api/auth/resend-verification` | Signed-in user | Emails a new confirmation link; the earlier one stops working. |
-| `POST /api/auth/forgot-password` | Anyone | Emails a reset link (valid 30 minutes) if the address has an account. The answer is always `202`, so it cannot be used to find out who has an account. |
-| `POST /api/auth/reset-password` | Anyone holding the link | Sets a new password and signs out every device. |
-| `POST /api/auth/change-password` | Signed-in user, with the current password | Sets a new password and signs out every device. |
+| `POST /api/v1/auth/register` | Anyone | Also emails a confirmation link (valid 24 hours). |
+| `POST /api/v1/auth/verify-email` | Anyone holding the link | Confirms the address. |
+| `POST /api/v1/auth/resend-verification` | Signed-in user | Emails a new confirmation link; the earlier one stops working. |
+| `POST /api/v1/auth/forgot-password` | Anyone | Emails a reset link (valid 30 minutes) if the address has an account. The answer is always `202`, so it cannot be used to find out who has an account. |
+| `POST /api/v1/auth/reset-password` | Anyone holding the link | Sets a new password and signs out every device. |
+| `POST /api/v1/auth/change-password` | Signed-in user, with the current password | Sets a new password and signs out every device. |
 
 Each link holds a single-use token of 256 random bits, stored only as a hash. A link of one
 kind cannot be used for the other. At most three emails of each kind go to an address per
@@ -186,7 +186,7 @@ approvals and deletions, and every payout request, approval, payment and rejecti
 
 - Every service writes its entries to the `microlift.audit` logger, which log shipping keeps.
 - The auth service also stores its entries in the `audit_events` table, in the same
-  transaction as the action, and serves them to administrators at `GET /api/admin/audit`.
+  transaction as the action, and serves them to administrators at `GET /api/v1/admin/audit`.
 
 Rows in `audit_events` are only ever inserted. The actor is stored as a number rather than
 a link to the account, so the trail outlives the account that acted.

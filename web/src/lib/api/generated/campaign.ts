@@ -1,7 +1,7 @@
 // Generated from docs/api/campaign-service.json by scripts/api-types.mjs. Do not edit.
 
 export interface paths {
-    "/api/campaigns": {
+    "/api/v1/campaigns": {
         parameters: {
             query?: never;
             header?: never;
@@ -21,7 +21,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/{id}": {
+    "/api/v1/campaigns/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -42,7 +42,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/{id}/documents": {
+    "/api/v1/campaigns/{id}/documents": {
         parameters: {
             query?: never;
             header?: never;
@@ -62,7 +62,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/{id}/verify": {
+    "/api/v1/campaigns/{id}/verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -82,7 +82,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/active": {
+    "/api/v1/campaigns/active": {
         parameters: {
             query?: never;
             header?: never;
@@ -102,7 +102,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/beneficiary/{beneficiaryId}": {
+    "/api/v1/campaigns/beneficiary/{beneficiaryId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -119,7 +119,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/completed": {
+    "/api/v1/campaigns/completed": {
         parameters: {
             query?: never;
             header?: never;
@@ -136,7 +136,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/documents/{documentId}": {
+    "/api/v1/campaigns/documents/{documentId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -153,7 +153,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/payable": {
+    "/api/v1/campaigns/payable": {
         parameters: {
             query?: never;
             header?: never;
@@ -173,7 +173,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/pending": {
+    "/api/v1/campaigns/pending": {
         parameters: {
             query?: never;
             header?: never;
@@ -190,7 +190,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/summary": {
+    "/api/v1/campaigns/summary": {
         parameters: {
             query?: never;
             header?: never;

@@ -32,22 +32,22 @@ class AccountEmailIT extends MailIntegrationTestBase {
         assertThat(mail).contains("https://app.microlift.example/verify-email?token=").contains("Hello Test Person");
         String token = tokenIn(mail);
 
-        assertThat(post("/api/auth/verify-email", Map.of("token", token), null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(post("/api/v1/auth/verify-email", Map.of("token", token), null).getStatusCode()).isEqualTo(HttpStatus.OK);
 
         assertThat(login(email, PASSWORD).getBody()).containsEntry("emailVerified", true);
         // The link works once.
-        ResponseEntity<Map<String, Object>> again = post("/api/auth/verify-email", Map.of("token", token), null);
+        ResponseEntity<Map<String, Object>> again = post("/api/v1/auth/verify-email", Map.of("token", token), null);
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat((String) again.getBody().get("detail")).contains("not valid or has expired");
     }
 
     @Test
     void aMadeUpOrIncompleteLinkIsRefused() {
-        assertThat(post("/api/auth/verify-email", Map.of("token", "not-a-real-token-at-all-0000"), null).getStatusCode())
+        assertThat(post("/api/v1/auth/verify-email", Map.of("token", "not-a-real-token-at-all-0000"), null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/auth/verify-email", Map.of("token", ""), null).getStatusCode())
+        assertThat(post("/api/v1/auth/verify-email", Map.of("token", ""), null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/auth/reset-password",
+        assertThat(post("/api/v1/auth/reset-password",
                 Map.of("token", "not-a-real-token-at-all-0000", "newPassword", "Another-pass-1"), null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
     }
@@ -58,7 +58,7 @@ class AccountEmailIT extends MailIntegrationTestBase {
         register(email);
         String verificationToken = tokenIn(waitForMail(email, "Confirm your email address"));
 
-        ResponseEntity<Map<String, Object>> response = post("/api/auth/reset-password",
+        ResponseEntity<Map<String, Object>> response = post("/api/v1/auth/reset-password",
                 Map.of("token", verificationToken, "newPassword", "Hijacked-pass-1"), null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -71,14 +71,14 @@ class AccountEmailIT extends MailIntegrationTestBase {
         String accessToken = (String) register(email).getBody().get("token");
         String firstToken = tokenIn(waitForMail(email, "Confirm your email address"));
 
-        assertThat(post("/api/auth/resend-verification", null, accessToken).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post("/api/v1/auth/resend-verification", null, accessToken).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         String secondToken = waitForNewToken(email, "Confirm your email address", firstToken);
 
-        assertThat(post("/api/auth/verify-email", Map.of("token", firstToken), null).getStatusCode())
+        assertThat(post("/api/v1/auth/verify-email", Map.of("token", firstToken), null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/auth/verify-email", Map.of("token", secondToken), null).getStatusCode())
+        assertThat(post("/api/v1/auth/verify-email", Map.of("token", secondToken), null).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
-        assertThat(post("/api/auth/resend-verification", null, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post("/api/v1/auth/resend-verification", null, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -87,22 +87,22 @@ class AccountEmailIT extends MailIntegrationTestBase {
         Map<String, Object> session = register(email).getBody();
         String oldRefreshToken = (String) session.get("refreshToken");
 
-        assertThat(post("/api/auth/forgot-password", Map.of("email", email), null).getStatusCode())
+        assertThat(post("/api/v1/auth/forgot-password", Map.of("email", email), null).getStatusCode())
                 .isEqualTo(HttpStatus.ACCEPTED);
         String mail = waitForMail(email, "Reset your MicroLift password");
         assertThat(mail).contains("https://app.microlift.example/reset-password?token=").contains("30 minutes");
         String token = tokenIn(mail);
 
-        assertThat(post("/api/auth/reset-password", Map.of("token", token, "newPassword", "short"), null).getStatusCode())
+        assertThat(post("/api/v1/auth/reset-password", Map.of("token", token, "newPassword", "short"), null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(post("/api/auth/reset-password", Map.of("token", token, "newPassword", "Brand-new-pass-7"), null)
+        assertThat(post("/api/v1/auth/reset-password", Map.of("token", token, "newPassword", "Brand-new-pass-7"), null)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
 
         assertThat(login(email, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(login(email, "Brand-new-pass-7").getBody()).containsEntry("emailVerified", true);
-        assertThat(post("/api/auth/refresh", Map.of("refreshToken", oldRefreshToken), null).getStatusCode())
+        assertThat(post("/api/v1/auth/refresh", Map.of("refreshToken", oldRefreshToken), null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(post("/api/auth/reset-password", Map.of("token", token, "newPassword", "Yet-another-pass-8"), null)
+        assertThat(post("/api/v1/auth/reset-password", Map.of("token", token, "newPassword", "Yet-another-pass-8"), null)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(waitForMail(email, "Your MicroLift password was changed")).contains("signed out on every device");
     }
@@ -110,11 +110,11 @@ class AccountEmailIT extends MailIntegrationTestBase {
     @Test
     void askingToResetAnUnknownAddressLooksTheSameAndSendsNothing() {
         ResponseEntity<Map<String, Object>> unknown =
-                post("/api/auth/forgot-password", Map.of("email", "no-such-user@example.com"), null);
+                post("/api/v1/auth/forgot-password", Map.of("email", "no-such-user@example.com"), null);
 
         assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(unknown.getBody()).isNull();
-        assertThat(post("/api/auth/forgot-password", Map.of("email", "not-an-email"), null).getStatusCode())
+        assertThat(post("/api/v1/auth/forgot-password", Map.of("email", "not-an-email"), null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(mailsTo("no-such-user@example.com")).isEmpty();
     }
@@ -125,7 +125,7 @@ class AccountEmailIT extends MailIntegrationTestBase {
         register(email);
 
         for (int request = 0; request < 6; request++) {
-            assertThat(post("/api/auth/forgot-password", Map.of("email", email), null).getStatusCode())
+            assertThat(post("/api/v1/auth/forgot-password", Map.of("email", email), null).getStatusCode())
                     .isEqualTo(HttpStatus.ACCEPTED);
         }
 
@@ -141,15 +141,15 @@ class AccountEmailIT extends MailIntegrationTestBase {
         Map<String, Object> session = login(donor.getEmail(), PASSWORD).getBody();
         String accessToken = (String) session.get("token");
 
-        assertThat(post("/api/auth/change-password",
+        assertThat(post("/api/v1/auth/change-password",
                 Map.of("currentPassword", "not-my-password", "newPassword", "Changed-pass-9"), accessToken).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(post("/api/auth/change-password",
+        assertThat(post("/api/v1/auth/change-password",
                 Map.of("currentPassword", PASSWORD, "newPassword", "Changed-pass-9"), accessToken).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
         assertThat(login(donor.getEmail(), "Changed-pass-9").getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(post("/api/auth/refresh", Map.of("refreshToken", session.get("refreshToken")), null).getStatusCode())
+        assertThat(post("/api/v1/auth/refresh", Map.of("refreshToken", session.get("refreshToken")), null).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
@@ -159,10 +159,10 @@ class AccountEmailIT extends MailIntegrationTestBase {
         User admin = user(User.Role.ADMIN);
         String adminToken = tokenFor(admin);
 
-        post("/api/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
-        delete("/api/admin/users/" + beneficiary.getId(), adminToken);
+        post("/api/v1/auth/verify-user/" + beneficiary.getId() + "?status=VERIFIED", null, adminToken);
+        delete("/api/v1/admin/users/" + beneficiary.getId(), adminToken);
 
-        ResponseEntity<Map<String, Object>> trail = get("/api/admin/audit?size=100", adminToken);
+        ResponseEntity<Map<String, Object>> trail = get("/api/v1/admin/audit?size=100", adminToken);
         assertThat(trail.getStatusCode()).isEqualTo(HttpStatus.OK);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) trail.getBody().get("items");
@@ -173,10 +173,10 @@ class AccountEmailIT extends MailIntegrationTestBase {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("USER_DELETED", null, admin.getId(), "ADMIN"),
                         org.assertj.core.groups.Tuple.tuple("USER_KYC_REVIEWED", "VERIFIED", admin.getId(), "ADMIN"));
-        assertThat(get("/api/admin/audit", tokenFor(user(User.Role.DONOR))).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(get("/api/admin/audit", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(get("/api/admin/audit?size=5000", adminToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(get("/api/admin/audit?size=101", adminToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(get("/api/v1/admin/audit", tokenFor(user(User.Role.DONOR))).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(get("/api/v1/admin/audit", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(get("/api/v1/admin/audit?size=5000", adminToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(get("/api/v1/admin/audit?size=101", adminToken).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -185,7 +185,7 @@ class AccountEmailIT extends MailIntegrationTestBase {
         String adminToken = tokenFor(admin);
         String email = "invited-admin@example.com";
 
-        ResponseEntity<Map<String, Object>> invited = post("/api/admin/administrators",
+        ResponseEntity<Map<String, Object>> invited = post("/api/v1/admin/administrators",
                 Map.of("fullName", "Invited Admin", "email", email), adminToken);
 
         assertThat(invited.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -197,19 +197,19 @@ class AccountEmailIT extends MailIntegrationTestBase {
 
         String mail = waitForMail(email, "You have been made a MicroLift administrator");
         assertThat(mail).contains("https://app.microlift.example/reset-password?token=").contains("Hello Invited Admin");
-        assertThat(post("/api/auth/reset-password",
+        assertThat(post("/api/v1/auth/reset-password",
                 Map.of("token", tokenIn(mail), "newPassword", "Chosen-by-me-77"), null).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
         Map<String, Object> session = login(email, "Chosen-by-me-77").getBody();
         assertThat(session).containsEntry("role", "ADMIN").containsEntry("emailVerified", true);
-        assertThat(getList("/api/admin/administrators", (String) session.get("token")).getBody())
+        assertThat(getList("/api/v1/admin/administrators", (String) session.get("token")).getBody())
                 .extracting(item -> item.get("email")).contains(email, admin.getEmail());
 
         // The invitation is in the audit trail under the inviting administrator.
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items =
-                (List<Map<String, Object>>) get("/api/admin/audit?size=100", adminToken).getBody().get("items");
+                (List<Map<String, Object>>) get("/api/v1/admin/audit?size=100", adminToken).getBody().get("items");
         assertThat(items)
                 .filteredOn(item -> "ADMIN_INVITED".equals(item.get("action")))
                 .extracting(item -> item.get("targetId"), item -> ((Number) item.get("actorId")).longValue())
@@ -221,10 +221,10 @@ class AccountEmailIT extends MailIntegrationTestBase {
         String adminToken = tokenFor(user(User.Role.ADMIN));
         User donor = user(User.Role.DONOR);
 
-        assertThat(post("/api/admin/administrators",
+        assertThat(post("/api/v1/admin/administrators",
                 Map.of("fullName", "Taken", "email", donor.getEmail()), adminToken).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
-        assertThat(post("/api/admin/administrators",
+        assertThat(post("/api/v1/admin/administrators",
                 Map.of("fullName", "", "email", "not-an-email"), adminToken).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         // The existing account is untouched: still a donor, still signs in with its own password.
@@ -232,12 +232,12 @@ class AccountEmailIT extends MailIntegrationTestBase {
     }
 
     private ResponseEntity<Map<String, Object>> register(String email) {
-        return post("/api/auth/register",
+        return post("/api/v1/auth/register",
                 Map.of("fullName", "Test Person", "email", email, "password", PASSWORD, "role", "DONOR"), null);
     }
 
     private ResponseEntity<Map<String, Object>> login(String email, String password) {
-        return post("/api/auth/login", Map.of("email", email, "password", password), null);
+        return post("/api/v1/auth/login", Map.of("email", email, "password", password), null);
     }
 
     private static String tokenIn(String mailText) {

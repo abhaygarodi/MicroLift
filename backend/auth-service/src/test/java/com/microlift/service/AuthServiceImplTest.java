@@ -48,8 +48,8 @@ class AuthServiceImplTest {
 
     private static final CurrentUser ADMIN = new CurrentUser(1, Set.of("ADMIN"), "VERIFIED");
     private static final String FILE_ID = "0b0e7a52-6f0c-4c53-9a4e-2f6f8f2f1a11";
-    private static final String SENT_ADDRESS = "http://localhost:8080/api/media/documents/" + FILE_ID;
-    private static final String KEPT_ADDRESS = "https://api.microlift.example/api/media/documents/" + FILE_ID;
+    private static final String SENT_ADDRESS = "http://localhost:8080/api/v1/media/documents/" + FILE_ID;
+    private static final String KEPT_ADDRESS = "https://api.microlift.example/api/v1/media/documents/" + FILE_ID;
 
     @Mock
     private UserRepository repository;

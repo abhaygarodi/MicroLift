@@ -8,7 +8,7 @@ import { useAdminAction } from "./use-admin-action";
 type CampaignState = "PENDING" | "ACTIVE" | "COMPLETED" | "REJECTED" | string;
 
 function setCampaignStatus(id: number, status: "ACTIVE" | "REJECTED") {
-  return browserApi.POST("/api/campaigns/{id}/verify", { params: { path: { id }, query: { status } } });
+  return browserApi.POST("/api/v1/campaigns/{id}/verify", { params: { path: { id }, query: { status } } });
 }
 
 /** Approve, reject, take down or delete one campaign. */
@@ -86,7 +86,7 @@ export function CampaignDecision({
             busy={busy}
             onConfirm={async () => {
               const deleted = await run(
-                () => browserApi.DELETE("/api/campaigns/{id}", { params: { path: { id: campaignId } } }),
+                () => browserApi.DELETE("/api/v1/campaigns/{id}", { params: { path: { id: campaignId } } }),
                 "The campaign was deleted.",
                 "The campaign could not be deleted.",
               );
@@ -122,7 +122,7 @@ export function IdentityDecision({
   const review = (decision: "VERIFIED" | "REJECTED") =>
     run(
       () =>
-        browserApi.POST("/api/auth/verify-user/{userId}", {
+        browserApi.POST("/api/v1/auth/verify-user/{userId}", {
           params: { path: { userId }, query: { status: decision } },
         }),
       decision === "VERIFIED"

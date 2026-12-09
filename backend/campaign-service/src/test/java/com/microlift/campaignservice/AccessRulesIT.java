@@ -40,7 +40,7 @@ class AccessRulesIT extends IntegrationTestBase {
         Map<String, Object> withDocument = validCampaign("Waiting for approval", ownerId);
         withDocument.put("documentUrls", List.of(documentOf(ownerId)));
         Map<String, Object> anotherDocument = Map.of("url", documentOf(ownerId), "type", "FEE_LETTER");
-        Map<String, Object> pendingCampaign = post("/api/campaigns", withDocument, beneficiary(ownerId)).getBody();
+        Map<String, Object> pendingCampaign = post("/api/v1/campaigns", withDocument, beneficiary(ownerId)).getBody();
         Object pending = pendingCampaign.get("id");
         @SuppressWarnings("unchecked")
         Object documentId = ((List<Map<String, Object>>) pendingCampaign.get("documents")).get(0).get("id");
@@ -48,26 +48,26 @@ class AccessRulesIT extends IntegrationTestBase {
         SoftAssertions rules = new SoftAssertions();
 
         //                                                                   anonymous donor owner other admin
-        expect(rules, "GET  /api/campaigns/active", c -> get("/api/campaigns/active", c), 200, 200, 200, 200, 200);
-        expect(rules, "GET  /api/campaigns/completed", c -> get("/api/campaigns/completed", c), 200, 200, 200, 200, 200);
-        expect(rules, "GET  /api/campaigns/summary", c -> get("/api/campaigns/summary", c), 200, 200, 200, 200, 200);
-        expect(rules, "GET  /api/campaigns/payable", c -> getList("/api/campaigns/payable", c), 401, 403, 403, 403, 200);
-        expect(rules, "GET  /api/campaigns/{active}", c -> get("/api/campaigns/" + active, c), 200, 200, 200, 200, 200);
-        expect(rules, "GET  /api/campaigns/{pending}", c -> get("/api/campaigns/" + pending, c), 404, 404, 200, 404, 200);
-        expect(rules, "GET  /api/campaigns/pending", c -> getList("/api/campaigns/pending", c), 401, 403, 403, 403, 200);
-        expect(rules, "POST /api/campaigns (for the owner)",
-                c -> post("/api/campaigns", validCampaign("Rule check", ownerId), c), 401, 403, 200, 403, 200);
-        expect(rules, "GET  /api/campaigns/beneficiary/{owner}",
-                c -> getList("/api/campaigns/beneficiary/" + ownerId, c), 401, 403, 200, 403, 200);
-        expect(rules, "POST /api/campaigns/{id}/verify",
-                c -> post("/api/campaigns/" + active + "/verify?status=ACTIVE", null, c), 401, 403, 403, 403, 200);
-        expect(rules, "POST /api/campaigns/{id}/documents",
-                c -> post("/api/campaigns/" + pending + "/documents", anotherDocument, c), 401, 403, 200, 403, 200);
+        expect(rules, "GET  /api/v1/campaigns/active", c -> get("/api/v1/campaigns/active", c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/v1/campaigns/completed", c -> get("/api/v1/campaigns/completed", c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/v1/campaigns/summary", c -> get("/api/v1/campaigns/summary", c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/v1/campaigns/payable", c -> getList("/api/v1/campaigns/payable", c), 401, 403, 403, 403, 200);
+        expect(rules, "GET  /api/v1/campaigns/{active}", c -> get("/api/v1/campaigns/" + active, c), 200, 200, 200, 200, 200);
+        expect(rules, "GET  /api/v1/campaigns/{pending}", c -> get("/api/v1/campaigns/" + pending, c), 404, 404, 200, 404, 200);
+        expect(rules, "GET  /api/v1/campaigns/pending", c -> getList("/api/v1/campaigns/pending", c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/v1/campaigns (for the owner)",
+                c -> post("/api/v1/campaigns", validCampaign("Rule check", ownerId), c), 401, 403, 200, 403, 200);
+        expect(rules, "GET  /api/v1/campaigns/beneficiary/{owner}",
+                c -> getList("/api/v1/campaigns/beneficiary/" + ownerId, c), 401, 403, 200, 403, 200);
+        expect(rules, "POST /api/v1/campaigns/{id}/verify",
+                c -> post("/api/v1/campaigns/" + active + "/verify?status=ACTIVE", null, c), 401, 403, 403, 403, 200);
+        expect(rules, "POST /api/v1/campaigns/{id}/documents",
+                c -> post("/api/v1/campaigns/" + pending + "/documents", anotherDocument, c), 401, 403, 200, 403, 200);
         // Documents are no longer uploaded to this service; they go to the media service.
-        expect(rules, "POST /api/campaigns/{id}/upload-document (removed)",
-                c -> post("/api/campaigns/" + pending + "/upload-document", anotherDocument, c), 401, 404, 404, 404, 404);
-        expect(rules, "GET  /api/campaigns/documents/{id}",
-                c -> get("/api/campaigns/documents/" + documentId, c), 401, 403, 200, 403, 200);
+        expect(rules, "POST /api/v1/campaigns/{id}/upload-document (removed)",
+                c -> post("/api/v1/campaigns/" + pending + "/upload-document", anotherDocument, c), 401, 404, 404, 404, 404);
+        expect(rules, "GET  /api/v1/campaigns/documents/{id}",
+                c -> get("/api/v1/campaigns/documents/" + documentId, c), 401, 403, 200, 403, 200);
         expect(rules, "GET  /internal/campaigns/{id}",
                 c -> get("/internal/campaigns/" + active, c), 401, 200, 200, 200, 200);
         // Read by the nightly reconciliation, which has no user and no token. Not routed by the gateway.
@@ -76,10 +76,10 @@ class AccessRulesIT extends IntegrationTestBase {
         // Totals can no longer be changed over HTTP by anyone: they follow donation events.
         expect(rules, "PUT  /internal/campaigns/{id}/funds (removed)",
                 c -> put("/internal/campaigns/" + active + "/funds?amount=1", c), 401, 404, 404, 404, 404);
-        expect(rules, "PUT  /api/campaigns/{id}/add-funds (removed)",
-                c -> put("/api/campaigns/" + active + "/add-funds?amount=1", c), 401, 404, 404, 404, 404);
-        expect(rules, "DELETE /api/campaigns/{id}",
-                c -> delete("/api/campaigns/" + disposable, c), 401, 403, 403, 403, 200);
+        expect(rules, "PUT  /api/v1/campaigns/{id}/add-funds (removed)",
+                c -> put("/api/v1/campaigns/" + active + "/add-funds?amount=1", c), 401, 404, 404, 404, 404);
+        expect(rules, "DELETE /api/v1/campaigns/{id}",
+                c -> delete("/api/v1/campaigns/" + disposable, c), 401, 403, 403, 403, 200);
 
         rules.assertAll();
     }
@@ -89,25 +89,25 @@ class AccessRulesIT extends IntegrationTestBase {
         long victim = newUserId();
 
         ResponseEntity<Map<String, Object>> response =
-                post("/api/campaigns", validCampaign("Not mine", victim), callers.get("other"));
+                post("/api/v1/campaigns", validCampaign("Not mine", victim), callers.get("other"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(idsIn("/api/campaigns/beneficiary/" + victim, ADMIN)).isEmpty();
+        assertThat(idsIn("/api/v1/campaigns/beneficiary/" + victim, ADMIN)).isEmpty();
     }
 
     @Test
     void tokensThatAreExpiredForgedOrFromAnotherIssuerAreRefusedEvenOnPublicPaths() {
         for (String bad : List.of(TestTokens.expiredToken(1, "ADMIN"), TestTokens.forgedToken(1, "ADMIN"),
                 TestTokens.tokenFromAnotherIssuer(1, "ADMIN"), "not-a-token")) {
-            assertThat(get("/api/campaigns/pending", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-            assertThat(get("/api/campaigns/active", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(get("/api/v1/campaigns/pending", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(get("/api/v1/campaigns/active", bad).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         }
 
-        ResponseEntity<Map<String, Object>> refused = get("/api/campaigns/pending", null);
+        ResponseEntity<Map<String, Object>> refused = get("/api/v1/campaigns/pending", null);
         assertThat(refused.getHeaders().getFirst("WWW-Authenticate")).startsWith("Bearer");
         assertThat(refused.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
         assertThat(refused.getBody()).containsEntry("title", "Unauthorized").containsEntry("status", 401);
-        assertThat(get("/api/campaigns/pending", callers.get("donor")).getBody())
+        assertThat(get("/api/v1/campaigns/pending", callers.get("donor")).getBody())
                 .containsEntry("title", "Forbidden").containsEntry("status", 403);
     }
 

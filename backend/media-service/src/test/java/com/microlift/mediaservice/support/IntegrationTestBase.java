@@ -106,7 +106,7 @@ public abstract class IntegrationTestBase {
     // ---- the three steps of an upload ----
 
     protected ResponseEntity<Map<String, Object>> announce(String purpose, String contentType, long sizeBytes, String token) {
-        return post("/api/media/uploads", Map.of("purpose", purpose, "contentType", contentType, "sizeBytes", sizeBytes),
+        return post("/api/v1/media/uploads", Map.of("purpose", purpose, "contentType", contentType, "sizeBytes", sizeBytes),
                 token);
     }
 
@@ -119,7 +119,7 @@ public abstract class IntegrationTestBase {
     }
 
     protected ResponseEntity<Map<String, Object>> complete(Object fileId, String token) {
-        return post("/api/media/uploads/" + fileId + "/complete", null, token);
+        return post("/api/v1/media/uploads/" + fileId + "/complete", null, token);
     }
 
     /** Announces, sends and completes; returns the stored file as the service describes it. */
@@ -187,7 +187,7 @@ public abstract class IntegrationTestBase {
         if (purpose != null) {
             form.add("purpose", purpose);
         }
-        RestClient.RequestBodySpec request = http.post().uri("/api/media/upload").contentType(MediaType.MULTIPART_FORM_DATA);
+        RestClient.RequestBodySpec request = http.post().uri("/api/v1/media/upload").contentType(MediaType.MULTIPART_FORM_DATA);
         return authorized(request.body(form), token).retrieve().toEntity(JSON);
     }
 

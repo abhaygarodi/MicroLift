@@ -208,7 +208,7 @@ public class ReconciliationService {
         } else {
             // An error on purpose: this line is what the alert in production is built on.
             log.error("Reconciliation run {} ended as {}: {} discrepancies, {} comparisons that could not be made."
-                    + " See GET /api/reconciliation/runs/{}", runId, finished.getStatus(), report.discrepancies,
+                    + " See GET /api/v1/reconciliation/runs/{}", runId, finished.getStatus(), report.discrepancies,
                     report.checksFailed, runId);
         }
         return finished;

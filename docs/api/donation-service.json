@@ -378,7 +378,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/donations/campaign/{campaignId}": {
+    "/api/v1/donations/campaign/{campaignId}": {
       "get": {
         "operationId": "getDonationsByCampaign",
         "parameters": [
@@ -413,7 +413,7 @@
         ]
       }
     },
-    "/api/donations/confirm": {
+    "/api/v1/donations/confirm": {
       "post": {
         "description": "The provider is asked directly whether the money was taken. 402 if it was not.",
         "operationId": "confirm",
@@ -445,7 +445,7 @@
         ]
       }
     },
-    "/api/donations/donor/{donorId}": {
+    "/api/v1/donations/donor/{donorId}": {
       "get": {
         "operationId": "getDonationsByDonor",
         "parameters": [
@@ -480,7 +480,7 @@
         ]
       }
     },
-    "/api/donations/fake-checkout": {
+    "/api/v1/donations/fake-checkout": {
       "post": {
         "deprecated": true,
         "operationId": "fakeCheckout",
@@ -512,7 +512,7 @@
         ]
       }
     },
-    "/api/donations/orders": {
+    "/api/v1/donations/orders": {
       "post": {
         "description": "Send an Idempotency-Key header to make a retried request return the same order.",
         "operationId": "start_1",
@@ -554,7 +554,7 @@
         ]
       }
     },
-    "/api/payouts": {
+    "/api/v1/payouts": {
       "get": {
         "operationId": "all",
         "responses": {
@@ -608,7 +608,7 @@
         ]
       }
     },
-    "/api/payouts/beneficiary/{beneficiaryId}": {
+    "/api/v1/payouts/beneficiary/{beneficiaryId}": {
       "get": {
         "operationId": "byBeneficiary",
         "parameters": [
@@ -643,7 +643,7 @@
         ]
       }
     },
-    "/api/payouts/campaign/{campaignId}/funds": {
+    "/api/v1/payouts/campaign/{campaignId}/funds": {
       "get": {
         "description": "For the campaign's beneficiary and administrators.",
         "operationId": "funds",
@@ -676,7 +676,7 @@
         ]
       }
     },
-    "/api/payouts/{id}/approve": {
+    "/api/v1/payouts/{id}/approve": {
       "put": {
         "description": "409 for the administrator who requested it, and if the money is no longer there.",
         "operationId": "approve",
@@ -709,7 +709,7 @@
         ]
       }
     },
-    "/api/payouts/{id}/paid": {
+    "/api/v1/payouts/{id}/paid": {
       "put": {
         "operationId": "markPaid",
         "parameters": [
@@ -751,7 +751,7 @@
         ]
       }
     },
-    "/api/payouts/{id}/reject": {
+    "/api/v1/payouts/{id}/reject": {
       "put": {
         "operationId": "reject",
         "parameters": [
@@ -793,7 +793,7 @@
         ]
       }
     },
-    "/api/reconciliation/runs": {
+    "/api/v1/reconciliation/runs": {
       "get": {
         "operationId": "latest",
         "responses": {
@@ -837,7 +837,7 @@
         ]
       }
     },
-    "/api/reconciliation/runs/{id}": {
+    "/api/v1/reconciliation/runs/{id}": {
       "get": {
         "operationId": "one",
         "parameters": [

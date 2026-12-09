@@ -48,7 +48,7 @@ class ListQueriesIT extends IntegrationTestBase {
         }
 
         statistics.clear();
-        ResponseEntity<Map<String, Object>> active = get("/api/campaigns/active?size=100", null);
+        ResponseEntity<Map<String, Object>> active = get("/api/v1/campaigns/active?size=100", null);
 
         assertThat(active.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat((List<?>) active.getBody().get("items")).hasSizeGreaterThanOrEqualTo(CAMPAIGNS);
@@ -64,7 +64,7 @@ class ListQueriesIT extends IntegrationTestBase {
         }
 
         statistics.clear();
-        ResponseEntity<List<Map<String, Object>>> mine = getList("/api/campaigns/beneficiary/" + owner,
+        ResponseEntity<List<Map<String, Object>>> mine = getList("/api/v1/campaigns/beneficiary/" + owner,
                 beneficiary(owner));
 
         assertThat(mine.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -76,7 +76,7 @@ class ListQueriesIT extends IntegrationTestBase {
     private void createActiveCampaignWithADocument(String title, long owner) {
         Map<String, Object> request = validCampaign(title, owner);
         request.put("documentUrls", List.of(documentOf(owner)));
-        Object id = post("/api/campaigns", request, beneficiary(owner)).getBody().get("id");
-        post("/api/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
+        Object id = post("/api/v1/campaigns", request, beneficiary(owner)).getBody().get("id");
+        post("/api/v1/campaigns/" + id + "/verify?status=ACTIVE", null, ADMIN);
     }
 }

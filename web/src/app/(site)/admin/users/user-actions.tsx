@@ -23,7 +23,7 @@ export function InviteAdministrator() {
 
   async function invite(values: InviteAdministratorInput) {
     const invited = await run(
-      () => browserApi.POST("/api/admin/administrators", { body: values }),
+      () => browserApi.POST("/api/v1/admin/administrators", { body: values }),
       `Invitation sent to ${values.email}. The link to choose a password lasts 24 hours.`,
       "The invitation could not be sent.",
     );
@@ -89,7 +89,7 @@ export function DeleteAccount({
         busy={busy}
         onConfirm={() =>
           run(
-            () => browserApi.DELETE("/api/admin/users/{userId}", { params: { path: { userId } } }),
+            () => browserApi.DELETE("/api/v1/admin/users/{userId}", { params: { path: { userId } } }),
             `The account of ${name} was deleted.`,
             "The account could not be deleted.",
           )

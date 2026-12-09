@@ -117,7 +117,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/media/documents/{fileId}": {
+    "/api/v1/media/documents/{fileId}": {
       "get": {
         "description": "Every link handed out is recorded. To anyone else the document does not exist.",
         "operationId": "document",
@@ -149,7 +149,7 @@
         ]
       }
     },
-    "/api/media/documents/{fileId}/access-log": {
+    "/api/v1/media/documents/{fileId}/access-log": {
       "get": {
         "operationId": "accessLog",
         "parameters": [
@@ -183,7 +183,7 @@
         ]
       }
     },
-    "/api/media/files/{fileId}": {
+    "/api/v1/media/files/{fileId}": {
       "get": {
         "operationId": "publicFile",
         "parameters": [
@@ -207,7 +207,7 @@
         ]
       }
     },
-    "/api/media/uploads": {
+    "/api/v1/media/uploads": {
       "post": {
         "description": "Send the file itself with the returned method and headers to uploadUrl, then call complete.",
         "operationId": "announce",
@@ -239,7 +239,7 @@
         ]
       }
     },
-    "/api/media/uploads/{fileId}/complete": {
+    "/api/v1/media/uploads/{fileId}/complete": {
       "post": {
         "description": "The stored file is checked against what was announced. 409 if nothing was uploaded yet, 400 if the size or the kind of file differs (the upload is then discarded).",
         "operationId": "complete",

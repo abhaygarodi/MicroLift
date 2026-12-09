@@ -137,7 +137,7 @@ export async function callAuth(
 ): Promise<{ ok: true; answer: AuthAnswer } | { ok: false; problem: Problem }> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl()}/api/auth/${path}`, {
+    response = await fetch(`${apiUrl()}/api/v1/auth/${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -160,7 +160,7 @@ export async function callAuth(
 export async function revokeSession(accessToken: string | undefined, refreshToken: string | undefined): Promise<void> {
   if (!accessToken && !refreshToken) return;
   try {
-    await fetch(`${apiUrl()}/api/auth/logout`, {
+    await fetch(`${apiUrl()}/api/v1/auth/logout`, {
       method: "POST",
       headers: {
         "content-type": "application/json",

@@ -22,7 +22,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
 
   async function change(values: ChangePasswordInput) {
     setError(null);
-    const { error: failure, response } = await browserApi.POST("/api/auth/change-password", {
+    const { error: failure, response } = await browserApi.POST("/api/v1/auth/change-password", {
       body: { currentPassword: values.currentPassword, newPassword: values.newPassword },
     });
     if (!response.ok) {

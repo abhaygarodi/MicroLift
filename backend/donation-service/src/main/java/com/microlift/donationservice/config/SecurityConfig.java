@@ -24,12 +24,12 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/**").permitAll()
 
                 // Moving money out is for administrators only.
-                .requestMatchers(HttpMethod.POST, "/api/payouts").hasRole(CurrentUser.ADMIN)
-                .requestMatchers(HttpMethod.PUT, "/api/payouts/**").hasRole(CurrentUser.ADMIN)
-                .requestMatchers(HttpMethod.GET, "/api/payouts").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.POST, "/api/v1/payouts").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.PUT, "/api/v1/payouts/**").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/v1/payouts").hasRole(CurrentUser.ADMIN)
 
                 // The reconciliation shows where the books do not add up.
-                .requestMatchers("/api/reconciliation/**").hasRole(CurrentUser.ADMIN)
+                .requestMatchers("/api/v1/reconciliation/**").hasRole(CurrentUser.ADMIN)
 
                 .anyRequest().authenticated());
     }

@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/payouts")
+@RequestMapping("/api/v1/payouts")
 @Tag(name = "Payouts", description = "Paying a campaign's money out to its beneficiary")
 public class PayoutController {
 

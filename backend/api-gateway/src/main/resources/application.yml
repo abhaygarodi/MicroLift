@@ -31,7 +31,7 @@ spring:
             - id: auth-credentials
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/auth/login, /api/auth/register, /api/auth/refresh, /api/auth/verify-email, /api/auth/forgot-password, /api/auth/reset-password, /api/auth/resend-verification
+                - Path=/api/v1/auth/login, /api/v1/auth/register, /api/v1/auth/refresh, /api/v1/auth/verify-email, /api/v1/auth/forgot-password, /api/v1/auth/reset-password, /api/v1/auth/resend-verification
               filters:
                 - name: RequestRateLimiter
                   args:
@@ -44,7 +44,7 @@ spring:
             - id: auth-service
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/auth/**, /api/admin/**
+                - Path=/api/v1/auth/**, /api/v1/admin/**
               filters:
                 - &general-rate-limit
                   name: RequestRateLimiter
@@ -55,19 +55,19 @@ spring:
             - id: campaign-service
               uri: ${CAMPAIGN_SERVICE_URL:http://localhost:8082}
               predicates:
-                - Path=/api/campaigns/**
+                - Path=/api/v1/campaigns/**
               filters:
                 - *general-rate-limit
             - id: donation-service
               uri: ${DONATION_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/donations/**, /api/payouts/**, /api/reconciliation/**, /api/v1/webhooks/**
+                - Path=/api/v1/donations/**, /api/v1/payouts/**, /api/v1/reconciliation/**, /api/v1/webhooks/**
               filters:
                 - *general-rate-limit
             - id: media-service
               uri: ${MEDIA_SERVICE_URL:http://localhost:8084}
               predicates:
-                - Path=/api/media/**
+                - Path=/api/v1/media/**
               filters:
                 - *general-rate-limit
 

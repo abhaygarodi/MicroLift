@@ -21,18 +21,18 @@ public class SecurityConfig {
         return security.build(http, auth -> auth
                 // Browsing is public: the lists of open and funded campaigns, the platform's figures
                 // and a single campaign.
-                .requestMatchers(HttpMethod.GET, "/api/campaigns/active", "/api/campaigns/completed",
-                        "/api/campaigns/summary", "/api/campaigns/{id:\\d+}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/campaigns/active", "/api/v1/campaigns/completed",
+                        "/api/v1/campaigns/summary", "/api/v1/campaigns/{id:\\d+}").permitAll()
 
                 // Asked by the donation service's nightly reconciliation, which acts for no user.
                 // Not routed by the gateway; the answer is totals the public pages already show.
                 .requestMatchers(HttpMethod.GET, "/internal/campaigns/raised-totals").permitAll()
 
-                .requestMatchers(HttpMethod.GET, "/api/campaigns/pending", "/api/campaigns/payable")
+                .requestMatchers(HttpMethod.GET, "/api/v1/campaigns/pending", "/api/v1/campaigns/payable")
                         .hasRole(CurrentUser.ADMIN)
-                .requestMatchers(HttpMethod.POST, "/api/campaigns/*/verify").hasRole(CurrentUser.ADMIN)
-                .requestMatchers(HttpMethod.DELETE, "/api/campaigns/*").hasRole(CurrentUser.ADMIN)
-                .requestMatchers(HttpMethod.POST, "/api/campaigns")
+                .requestMatchers(HttpMethod.POST, "/api/v1/campaigns/*/verify").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/campaigns/*").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.POST, "/api/v1/campaigns")
                         .hasAnyRole(CurrentUser.BENEFICIARY, CurrentUser.ADMIN)
 
                 .anyRequest().authenticated());

@@ -1,25 +1,29 @@
 // Which API calls the browser may make through this site, and which headers pass.
 // Pure functions so the rules can be tested without a server.
 
-/** API areas the browser may reach, as the first segment after /api/. */
+/** The API version the browser's calls are passed to; other versions are not reachable. */
+const VERSION = "v1";
+
+/** API areas the browser may reach, as the segment after /api/v1/. */
 const ALLOWED_AREAS = new Set(["auth", "admin", "campaigns", "donations", "payouts", "media", "reconciliation"]);
 
 /**
  * Endpoints the browser must never call directly: their answers carry tokens, which only this
  * server may hold (it puts them in httpOnly cookies), or they are meant for other servers.
+ * Matched against the path after /api/v1/.
  */
-const BLOCKED = [/^auth\/login$/, /^auth\/register$/, /^auth\/refresh$/, /^auth\/logout$/, /^v1\/webhooks(\/|$)/];
+const BLOCKED = [/^auth\/login$/, /^auth\/register$/, /^auth\/refresh$/, /^auth\/logout$/, /^webhooks(\/|$)/];
 
-/** The path after /api/, e.g. "campaigns/12" or null if the browser may not call it. */
+/** The path after /api/, e.g. "v1/campaigns/12", or null if the browser may not call it. */
 export function allowedApiPath(segments: readonly string[]): string | null {
-  if (segments.length === 0) return null;
+  if (segments.length < 2 || segments[0] !== VERSION) return null;
   if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || segment.includes("\\"))) {
     return null;
   }
-  const path = segments.map((segment) => encodeURIComponent(segment)).join("/");
-  if (!ALLOWED_AREAS.has(segments[0])) return null;
-  if (BLOCKED.some((rule) => rule.test(segments.join("/")))) return null;
-  return path;
+  const [, area, ...rest] = segments;
+  if (!ALLOWED_AREAS.has(area)) return null;
+  if (BLOCKED.some((rule) => rule.test([area, ...rest].join("/")))) return null;
+  return segments.map((segment) => encodeURIComponent(segment)).join("/");
 }
 
 /** Request headers copied from the browser to the API. Cookies and Authorization never are. */

@@ -112,16 +112,16 @@ public abstract class IntegrationTestBase {
     // ---- the donation flow, step by step ----
 
     protected ResponseEntity<Map<String, Object>> startDonation(long campaignId, long amountMinor, String token) {
-        return post("/api/donations/orders", Map.of("campaignId", campaignId, "amountMinor", amountMinor), token);
+        return post("/api/v1/donations/orders", Map.of("campaignId", campaignId, "amountMinor", amountMinor), token);
     }
 
     /** Plays the donor paying on the provider's checkout: returns orderId, paymentId and signature. */
     protected Map<String, Object> pay(Object orderId, String token) {
-        return post("/api/donations/fake-checkout", Map.of("orderId", orderId), token).getBody();
+        return post("/api/v1/donations/fake-checkout", Map.of("orderId", orderId), token).getBody();
     }
 
     protected ResponseEntity<Map<String, Object>> confirm(Map<String, Object> checkoutResult, String token) {
-        return post("/api/donations/confirm", checkoutResult, token);
+        return post("/api/v1/donations/confirm", checkoutResult, token);
     }
 
     /** Starts, pays and confirms a donation; returns the captured donation. */

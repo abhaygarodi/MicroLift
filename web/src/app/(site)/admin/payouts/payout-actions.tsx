@@ -42,7 +42,7 @@ export function PreparePayout({ campaigns }: { campaigns: PayableCampaign[] }) {
       data,
       error: failure,
       response,
-    } = await browserApi.GET("/api/payouts/campaign/{campaignId}/funds", {
+    } = await browserApi.GET("/api/v1/payouts/campaign/{campaignId}/funds", {
       params: { path: { campaignId: id } },
     });
     if (data) setFunds(data);
@@ -59,7 +59,7 @@ export function PreparePayout({ campaigns }: { campaigns: PayableCampaign[] }) {
     const amountMinor = parsed.data.amount;
     const title = campaigns.find((campaign) => campaign.id === campaignId)?.title ?? `campaign #${campaignId}`;
     const prepared = await run(
-      () => browserApi.POST("/api/payouts", { body: { campaignId, amountMinor } }),
+      () => browserApi.POST("/api/v1/payouts", { body: { campaignId, amountMinor } }),
       `${formatPaise(amountMinor)} set aside for “${title}”. Another administrator must now approve it.`,
       "The payout could not be prepared.",
     );
@@ -148,7 +148,7 @@ export function PendingPayoutActions({ payoutId, preparedByMe }: { payoutId: num
           aria-describedby={preparedByMe ? `own-payout-${payoutId}` : undefined}
           onClick={() =>
             run(
-              () => browserApi.PUT("/api/payouts/{id}/approve", { params: { path: { id: payoutId } } }),
+              () => browserApi.PUT("/api/v1/payouts/{id}/approve", { params: { path: { id: payoutId } } }),
               "Approved. Make the bank transfer, then record its reference.",
               "The payout could not be approved.",
             )
@@ -188,7 +188,7 @@ export function ApprovedPayoutActions({ payoutId }: { payoutId: number }) {
           void handleSubmit((values) =>
             run(
               () =>
-                browserApi.PUT("/api/payouts/{id}/paid", {
+                browserApi.PUT("/api/v1/payouts/{id}/paid", {
                   params: { path: { id: payoutId } },
                   body: { bankReference: values.bankReference },
                 }),
@@ -251,7 +251,7 @@ function RejectPayout({ payoutId, busy, run }: { payoutId: number; busy: boolean
         void handleSubmit(async (values) => {
           const rejected = await run(
             () =>
-              browserApi.PUT("/api/payouts/{id}/reject", {
+              browserApi.PUT("/api/v1/payouts/{id}/reject", {
                 params: { path: { id: payoutId } },
                 body: { reason: values.reason },
               }),

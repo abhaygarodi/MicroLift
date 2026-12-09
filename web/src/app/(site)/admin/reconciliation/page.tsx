@@ -23,8 +23,8 @@ export default function ReconciliationPage({ searchParams }: PageProps<"/admin/r
 async function Reconciliation({ searchParams }: { searchParams: PageProps<"/admin/reconciliation">["searchParams"] }) {
   const [{ api }, query] = await Promise.all([adminApi("/admin/reconciliation"), searchParams]);
   const [runs, administrators] = await Promise.all([
-    api.GET("/api/reconciliation/runs"),
-    api.GET("/api/admin/administrators"),
+    api.GET("/api/v1/reconciliation/runs"),
+    api.GET("/api/v1/admin/administrators"),
   ]);
   if (!runs.data) throw new ApiUnavailable("Reconciliation runs", runs.response.status);
   const names = new Map((administrators.data ?? []).map((admin) => [admin.id, admin.fullName]));
@@ -105,7 +105,7 @@ async function Reconciliation({ searchParams }: { searchParams: PageProps<"/admi
 }
 
 async function Findings({ api, runId }: { api: AdminApi; runId: number }) {
-  const { data, response } = await api.GET("/api/reconciliation/runs/{id}", { params: { path: { id: runId } } });
+  const { data, response } = await api.GET("/api/v1/reconciliation/runs/{id}", { params: { path: { id: runId } } });
   if (!data?.run) {
     if (response.status === 404 || response.status === 400) {
       return <Notice tone="warn">Check #{runId} was not found.</Notice>;

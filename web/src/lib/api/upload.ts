@@ -19,7 +19,7 @@ export async function uploadFile(file: File, purpose: UploadPurpose): Promise<Up
     data: ticket,
     error,
     response,
-  } = await browserApi.POST("/api/media/uploads", {
+  } = await browserApi.POST("/api/v1/media/uploads", {
     body: { purpose, contentType: file.type, sizeBytes: file.size },
   });
   if (!ticket?.fileId || !ticket.uploadUrl) {
@@ -43,7 +43,7 @@ export async function uploadFile(file: File, purpose: UploadPurpose): Promise<Up
     data: done,
     error: checkError,
     response: checkResponse,
-  } = await browserApi.POST("/api/media/uploads/{fileId}/complete", {
+  } = await browserApi.POST("/api/v1/media/uploads/{fileId}/complete", {
     params: { path: { fileId: ticket.fileId } },
   });
   if (!done?.url) {

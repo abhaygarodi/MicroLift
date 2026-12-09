@@ -136,7 +136,7 @@ class PaymentNotificationIT extends IntegrationTestBase {
                 .containsExactly(EventTopics.DONATION_CAPTURED, EventTopics.DONATION_REFUNDED);
         assertThat(outboxRowsFor(partly.get("id"))).isEqualTo(1);
         // Money that went back is no longer a donation to the campaign.
-        assertThat(getList("/api/donations/campaign/" + campaignId, ADMIN).getBody()).singleElement()
+        assertThat(getList("/api/v1/donations/campaign/" + campaignId, ADMIN).getBody()).singleElement()
                 .satisfies(donation -> assertThat(donation).containsEntry("id", partly.get("id")));
     }
 

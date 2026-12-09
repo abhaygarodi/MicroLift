@@ -258,6 +258,6 @@ public class FileService {
 
     /** The address other records keep for a file: where it is shown, or where a link to it is asked for. */
     private String addressOf(StoredFile file) {
-        return apiBaseUrl + (file.getPurpose().isPublic() ? "/api/media/files/" : "/api/media/documents/") + file.getId();
+        return apiBaseUrl + (file.getPurpose().isPublic() ? "/api/v1/media/files/" : "/api/v1/media/documents/") + file.getId();
     }
 }

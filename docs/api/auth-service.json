@@ -341,7 +341,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/admin/administrators": {
+    "/api/v1/admin/administrators": {
       "get": {
         "operationId": "getAdministrators",
         "responses": {
@@ -395,7 +395,7 @@
         ]
       }
     },
-    "/api/admin/audit": {
+    "/api/v1/admin/audit": {
       "get": {
         "operationId": "getAuditTrail",
         "parameters": [
@@ -441,7 +441,7 @@
         ]
       }
     },
-    "/api/admin/beneficiaries": {
+    "/api/v1/admin/beneficiaries": {
       "get": {
         "operationId": "getBeneficiaries",
         "responses": {
@@ -465,7 +465,7 @@
         ]
       }
     },
-    "/api/admin/users/{userId}": {
+    "/api/v1/admin/users/{userId}": {
       "delete": {
         "operationId": "deleteUser",
         "parameters": [
@@ -490,7 +490,7 @@
         ]
       }
     },
-    "/api/auth/change-password": {
+    "/api/v1/auth/change-password": {
       "post": {
         "operationId": "changePassword",
         "requestBody": {
@@ -514,7 +514,7 @@
         ]
       }
     },
-    "/api/auth/forgot-password": {
+    "/api/v1/auth/forgot-password": {
       "post": {
         "operationId": "forgotPassword",
         "requestBody": {
@@ -539,7 +539,7 @@
         ]
       }
     },
-    "/api/auth/login": {
+    "/api/v1/auth/login": {
       "post": {
         "operationId": "authenticate",
         "requestBody": {
@@ -571,7 +571,7 @@
         ]
       }
     },
-    "/api/auth/logout": {
+    "/api/v1/auth/logout": {
       "post": {
         "operationId": "logout",
         "requestBody": {
@@ -594,7 +594,7 @@
         ]
       }
     },
-    "/api/auth/refresh": {
+    "/api/v1/auth/refresh": {
       "post": {
         "operationId": "refresh",
         "requestBody": {
@@ -626,7 +626,7 @@
         ]
       }
     },
-    "/api/auth/register": {
+    "/api/v1/auth/register": {
       "post": {
         "operationId": "register",
         "requestBody": {
@@ -658,7 +658,7 @@
         ]
       }
     },
-    "/api/auth/resend-verification": {
+    "/api/v1/auth/resend-verification": {
       "post": {
         "operationId": "resendVerification",
         "responses": {
@@ -672,7 +672,7 @@
         ]
       }
     },
-    "/api/auth/reset-password": {
+    "/api/v1/auth/reset-password": {
       "post": {
         "operationId": "resetPassword",
         "requestBody": {
@@ -697,7 +697,7 @@
         ]
       }
     },
-    "/api/auth/update-kyc": {
+    "/api/v1/auth/update-kyc": {
       "post": {
         "description": "kycUrl names a file uploaded to the media service as KYC_DOCUMENT by the account's owner. The account goes back to PENDING until an administrator has reviewed the document.",
         "operationId": "updateKyc",
@@ -722,7 +722,7 @@
         ]
       }
     },
-    "/api/auth/users/{userId}": {
+    "/api/v1/auth/users/{userId}": {
       "get": {
         "operationId": "getUser",
         "parameters": [
@@ -754,7 +754,7 @@
         ]
       }
     },
-    "/api/auth/verify-email": {
+    "/api/v1/auth/verify-email": {
       "post": {
         "operationId": "verifyEmail",
         "requestBody": {
@@ -779,7 +779,7 @@
         ]
       }
     },
-    "/api/auth/verify-user/{userId}": {
+    "/api/v1/auth/verify-user/{userId}": {
       "post": {
         "description": "VERIFIED is refused with 409 for an account that has not submitted a document.",
         "operationId": "verifyUser",

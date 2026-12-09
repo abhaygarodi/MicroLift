@@ -43,7 +43,7 @@ class MediaFilesIT extends IntegrationTestBase {
         assertThat(Instant.parse((String) ticket.get("expiresAt"))).isAfter(Instant.now().plusSeconds(60));
         Object fileId = ticket.get("fileId");
         // Until the bytes are there and checked, the file does not exist for anyone.
-        assertThat(fetch(address("/api/media/files/" + fileId)).statusCode()).isEqualTo(404);
+        assertThat(fetch(address("/api/v1/media/files/" + fileId)).statusCode()).isEqualTo(404);
 
         assertThat(send(ticket, image, PNG)).isEqualTo(200);
         ResponseEntity<Map<String, Object>> completed = complete(fileId, owner);
@@ -51,11 +51,11 @@ class MediaFilesIT extends IntegrationTestBase {
         assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(completed.getBody()).containsEntry("id", fileId).containsEntry("purpose", "CAMPAIGN_IMAGE")
                 .containsEntry("contentType", PNG).containsEntry("sizeBytes", 2_000)
-                .containsEntry("url", "https://api.microlift.example/api/media/files/" + fileId);
+                .containsEntry("url", "https://api.microlift.example/api/v1/media/files/" + fileId);
         // Completing again changes nothing.
         assertThat(complete(fileId, owner).getBody()).isEqualTo(completed.getBody());
 
-        HttpResponse<byte[]> redirect = fetch(address("/api/media/files/" + fileId));
+        HttpResponse<byte[]> redirect = fetch(address("/api/v1/media/files/" + fileId));
         assertThat(redirect.statusCode()).isEqualTo(302);
         assertThat(redirect.headers().firstValue("Cache-Control")).get().asString().contains("max-age=3300");
         HttpResponse<byte[]> picture = fetch(redirect.headers().firstValue("Location").orElseThrow());
@@ -63,7 +63,7 @@ class MediaFilesIT extends IntegrationTestBase {
         assertThat(picture.body()).isEqualTo(image);
         assertThat(picture.headers().firstValue("Content-Type")).contains(PNG);
         // The address also works with an extension, as older records have it.
-        assertThat(fetch(address("/api/media/files/" + fileId + ".png")).statusCode()).isEqualTo(302);
+        assertThat(fetch(address("/api/v1/media/files/" + fileId + ".png")).statusCode()).isEqualTo(302);
     }
 
     @Test
@@ -93,7 +93,7 @@ class MediaFilesIT extends IntegrationTestBase {
         assertThat((String) completed.getBody().get("detail")).contains("not the kind of file");
         assertThat(store.sizeOf(true, key)).isEmpty();
         assertThat(complete(fileId, owner).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(fetch(address("/api/media/files/" + fileId)).statusCode()).isEqualTo(404);
+        assertThat(fetch(address("/api/v1/media/files/" + fileId)).statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -113,7 +113,7 @@ class MediaFilesIT extends IntegrationTestBase {
         assertThat(announce("KYC_DOCUMENT", PDF, 10 * 1024 * 1024 + 1, owner).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(announce("SOMETHING_ELSE", PNG, 1_000, owner).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        ResponseEntity<Map<String, Object>> empty = post("/api/media/uploads", Map.of(), owner);
+        ResponseEntity<Map<String, Object>> empty = post("/api/v1/media/uploads", Map.of(), owner);
         assertThat(empty.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(empty.getBody().get("errors")).asString().contains("purpose").contains("contentType")
                 .contains("sizeBytes");
@@ -157,16 +157,16 @@ class MediaFilesIT extends IntegrationTestBase {
         byte[] document = pdf(4_000);
         Map<String, Object> file = uploaded("KYC_DOCUMENT", PDF, document, owner);
         Object fileId = file.get("id");
-        assertThat(file).containsEntry("url", "https://api.microlift.example/api/media/documents/" + fileId);
+        assertThat(file).containsEntry("url", "https://api.microlift.example/api/v1/media/documents/" + fileId);
 
         // It is not a public file, and to another user it does not exist.
-        assertThat(fetch(address("/api/media/files/" + fileId)).statusCode()).isEqualTo(404);
-        assertThat(get("/api/media/documents/" + fileId, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(get("/api/media/documents/" + fileId, user(newUserId())).getStatusCode())
+        assertThat(fetch(address("/api/v1/media/files/" + fileId)).statusCode()).isEqualTo(404);
+        assertThat(get("/api/v1/media/documents/" + fileId, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(get("/api/v1/media/documents/" + fileId, user(newUserId())).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
 
-        ResponseEntity<Map<String, Object>> forOwner = get("/api/media/documents/" + fileId, owner);
-        ResponseEntity<Map<String, Object>> forAdmin = get("/api/media/documents/" + fileId, ADMIN);
+        ResponseEntity<Map<String, Object>> forOwner = get("/api/v1/media/documents/" + fileId, owner);
+        ResponseEntity<Map<String, Object>> forAdmin = get("/api/v1/media/documents/" + fileId, ADMIN);
 
         assertThat(forOwner.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(forOwner.getHeaders().getCacheControl()).isEqualTo("no-store");
@@ -190,7 +190,7 @@ class MediaFilesIT extends IntegrationTestBase {
     void aLinkToAPrivateDocumentStopsWorking() {
         String owner = user(newUserId());
         Object fileId = uploaded("CAMPAIGN_DOCUMENT", PDF, pdf(1_200), owner).get("id");
-        Map<String, Object> answer = get("/api/media/documents/" + fileId, owner).getBody();
+        Map<String, Object> answer = get("/api/v1/media/documents/" + fileId, owner).getBody();
         String link = (String) answer.get("url");
         assertThat(Instant.parse((String) answer.get("expiresAt"))).isBefore(Instant.now().plusSeconds(4));
         assertThat(fetch(link).statusCode()).isEqualTo(200);
@@ -199,7 +199,7 @@ class MediaFilesIT extends IntegrationTestBase {
 
         assertThat(fetch(link).statusCode()).isEqualTo(403);
         // A new link is one request away for those entitled to it.
-        assertThat(fetch((String) get("/api/media/documents/" + fileId, owner).getBody().get("url")).statusCode())
+        assertThat(fetch((String) get("/api/v1/media/documents/" + fileId, owner).getBody().get("url")).statusCode())
                 .isEqualTo(200);
     }
 
@@ -207,12 +207,12 @@ class MediaFilesIT extends IntegrationTestBase {
     void everyLinkHandedOutIsWrittenDown() {
         long ownerId = newUserId();
         Object fileId = uploaded("KYC_DOCUMENT", PNG, png(800), user(ownerId)).get("id");
-        get("/api/media/documents/" + fileId, user(ownerId));
-        get("/api/media/documents/" + fileId, ADMIN);
+        get("/api/v1/media/documents/" + fileId, user(ownerId));
+        get("/api/v1/media/documents/" + fileId, ADMIN);
         // Someone who is refused gets no link, so nothing is recorded for them.
-        get("/api/media/documents/" + fileId, user(newUserId()));
+        get("/api/v1/media/documents/" + fileId, user(newUserId()));
 
-        ResponseEntity<List<Map<String, Object>>> log = getList("/api/media/documents/" + fileId + "/access-log", ADMIN);
+        ResponseEntity<List<Map<String, Object>>> log = getList("/api/v1/media/documents/" + fileId + "/access-log", ADMIN);
 
         assertThat(log.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(log.getBody()).hasSize(2);
@@ -220,7 +220,7 @@ class MediaFilesIT extends IntegrationTestBase {
         assertThat(log.getBody().get(1)).containsEntry("actorId", (int) ownerId);
         assertThat(Instant.parse((String) log.getBody().get(0).get("accessedAt")))
                 .isBetween(Instant.now().minusSeconds(60), Instant.now().plusSeconds(5));
-        assertThat(getList("/api/media/documents/" + fileId + "/access-log", user(ownerId)).getStatusCode())
+        assertThat(getList("/api/v1/media/documents/" + fileId + "/access-log", user(ownerId)).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -245,9 +245,9 @@ class MediaFilesIT extends IntegrationTestBase {
     @Test
     void anAddressThatIsNotAFileIsNotFound() {
         for (String name : List.of("nothing-here.png", "00000000-0000-0000-0000-000000000000", "..%2F..%2Fetc%2Fpasswd")) {
-            assertThat(fetch(address("/api/media/files/" + name)).statusCode()).isIn(400, 404);
+            assertThat(fetch(address("/api/v1/media/files/" + name)).statusCode()).isIn(400, 404);
         }
-        ResponseEntity<Map<String, Object>> missing = get("/api/media/documents/00000000-0000-0000-0000-000000000000", ADMIN);
+        ResponseEntity<Map<String, Object>> missing = get("/api/v1/media/documents/00000000-0000-0000-0000-000000000000", ADMIN);
         assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missing.getBody()).containsEntry("detail", "File not found");
     }

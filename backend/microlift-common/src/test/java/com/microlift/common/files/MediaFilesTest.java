@@ -71,7 +71,7 @@ class MediaFilesTest {
     @Test
     void anAddressThatIsNotAFileOfOursIsRefusedWithoutAsking() {
         for (String address : new String[] {null, "", "http://localhost/files/id.pdf", "../../etc/passwd",
-            "https://api.microlift.example/api/media/documents/not-an-id"}) {
+            "https://api.microlift.example/api/v1/media/documents/not-an-id"}) {
             assertThatThrownBy(() -> files.require(address, MediaFiles.KYC_DOCUMENT, WHAT, OWNER))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("The KYC document must be a file uploaded to MicroLift.");

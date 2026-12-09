@@ -24,9 +24,9 @@ async function Audit({ searchParams }: { searchParams: PageProps<"/admin/audit">
   const [{ api }, query] = await Promise.all([adminApi("/admin/audit"), searchParams]);
   const page = pageParam(firstParam(query.page));
   const [audit, administrators, beneficiaries] = await Promise.all([
-    api.GET("/api/admin/audit", { params: { query: { page, size: PAGE_SIZE } } }),
-    api.GET("/api/admin/administrators"),
-    api.GET("/api/admin/beneficiaries"),
+    api.GET("/api/v1/admin/audit", { params: { query: { page, size: PAGE_SIZE } } }),
+    api.GET("/api/v1/admin/administrators"),
+    api.GET("/api/v1/admin/beneficiaries"),
   ]);
   if (!audit.data) throw new ApiUnavailable("The audit log", audit.response.status);
   const { items, totalPages, totalItems } = parseAuditPage(audit.data);

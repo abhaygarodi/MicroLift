@@ -44,12 +44,12 @@ public class SecurityConfig {
                         .pathMatchers("/swagger-ui.html", "/swagger-ui/**", "/webjars/**", "/v3/api-docs/**",
                                 "/api-docs/**").permitAll()
 
-                        .pathMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/refresh",
-                                "/api/auth/verify-email", "/api/auth/forgot-password",
-                                "/api/auth/reset-password").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/api/campaigns/active", "/api/campaigns/completed",
-                                "/api/campaigns/summary", "/api/campaigns/{id:\\d+}").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/api/media/files/**").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh",
+                                "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password",
+                                "/api/v1/auth/reset-password").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/v1/campaigns/active", "/api/v1/campaigns/completed",
+                                "/api/v1/campaigns/summary", "/api/v1/campaigns/{id:\\d+}").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/v1/media/files/**").permitAll()
                         // The payment provider signs its notifications; the donation service checks that.
                         .pathMatchers(HttpMethod.POST, "/api/v1/webhooks/**").permitAll()
 

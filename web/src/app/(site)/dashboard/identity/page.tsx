@@ -22,7 +22,7 @@ async function Identity() {
   const { api, user } = await userApi();
   if (!user) redirect("/login?next=/dashboard/identity");
 
-  const { data: profile } = await api.GET("/api/auth/users/{userId}", { params: { path: { userId: user.id } } });
+  const { data: profile } = await api.GET("/api/v1/auth/users/{userId}", { params: { path: { userId: user.id } } });
   const status = profile?.kycStatus ?? user.kycStatus;
   const documentId = documentIdOf(profile?.kycDocumentUrl);
   const state = identityState(status, Boolean(profile?.kycDocumentUrl));

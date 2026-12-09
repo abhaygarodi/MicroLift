@@ -46,9 +46,10 @@ export function formatFileSize(bytes: number): string {
   return `${bytes} bytes`;
 }
 
-const PRIVATE_DOCUMENT = /\/api\/media\/documents\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const PRIVATE_DOCUMENT =
+  /\/api\/v1\/media\/documents\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
-/** The file ID of a private document's address (".../api/media/documents/<id>"), or null. */
+/** The file ID of a private document's address (".../api/v1/media/documents/<id>"), or null. */
 export function documentIdOf(url: string | undefined | null): string | null {
   if (!url) return null;
   let path: string;

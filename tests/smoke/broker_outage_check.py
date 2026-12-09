@@ -57,14 +57,14 @@ def compose(*arguments):
 
 def donate(rupees):
     """Order, pay at the stand-in provider and confirm, as the donate button does."""
-    status, order = call("POST", "/api/donations/orders", {"campaignId": campaign_id, "amountMinor": rupees * 100},
+    status, order = call("POST", "/api/v1/donations/orders", {"campaignId": campaign_id, "amountMinor": rupees * 100},
                          donor["token"])
     if status != 200:
         return False
-    status, paid = call("POST", "/api/donations/fake-checkout", {"orderId": order.get("orderId")}, donor["token"])
+    status, paid = call("POST", "/api/v1/donations/fake-checkout", {"orderId": order.get("orderId")}, donor["token"])
     if status != 200:
         return False
-    status, body = call("POST", "/api/donations/confirm", paid, donor["token"])
+    status, body = call("POST", "/api/v1/donations/confirm", paid, donor["token"])
     return status == 200 and body.get("status") == "CAPTURED"
 
 
@@ -72,7 +72,7 @@ def accept_identity(user, email):
     """The beneficiary uploads an identity document and an administrator accepts it, so their
     campaign may go live: announce the file, send it straight to storage, complete it, submit it."""
     document = b"%PDF-1.4\n" + b"outage drill identity document\n" * 10 + b"%%EOF\n"
-    status, ticket = call("POST", "/api/media/uploads",
+    status, ticket = call("POST", "/api/v1/media/uploads",
                           {"purpose": "KYC_DOCUMENT", "contentType": "application/pdf", "sizeBytes": len(document)},
                           user.get("token"))
     if status != 201:
@@ -82,19 +82,19 @@ def accept_identity(user, email):
     with urllib.request.urlopen(stored, timeout=20) as response:
         if response.status != 200:
             return False
-    status, file = call("POST", "/api/media/uploads/%s/complete" % ticket["fileId"], token=user.get("token"))
+    status, file = call("POST", "/api/v1/media/uploads/%s/complete" % ticket["fileId"], token=user.get("token"))
     if status != 200:
         return False
-    status, _ = call("POST", "/api/auth/update-kyc", {"email": email, "kycUrl": file.get("url")},
+    status, _ = call("POST", "/api/v1/auth/update-kyc", {"email": email, "kycUrl": file.get("url")},
                      user.get("token"))
     if status != 200:
         return False
-    status, _ = call("POST", "/api/auth/verify-user/%s?status=VERIFIED" % user.get("id"), token=admin.get("token"))
+    status, _ = call("POST", "/api/v1/auth/verify-user/%s?status=VERIFIED" % user.get("id"), token=admin.get("token"))
     return status == 200
 
 
 def total():
-    status, body = call("GET", "/api/campaigns/%s" % campaign_id)
+    status, body = call("GET", "/api/v1/campaigns/%s" % campaign_id)
     return body.get("raisedAmountMinor") if status == 200 else None
 
 
@@ -109,19 +109,19 @@ def total_becomes(expected, seconds):
 
 stamp = str(int(time.time()))
 password = "Dr1ll-test-" + stamp
-_, admin = call("POST", "/api/auth/login", {"email": env["MICROLIFT_BOOTSTRAP_ADMIN_EMAIL"],
+_, admin = call("POST", "/api/v1/auth/login", {"email": env["MICROLIFT_BOOTSTRAP_ADMIN_EMAIL"],
                                             "password": env["MICROLIFT_BOOTSTRAP_ADMIN_PASSWORD"]})
 owner_email = "drill-ben%s@example.com" % stamp
-_, owner = call("POST", "/api/auth/register", {"fullName": "Drill Beneficiary", "email": owner_email,
+_, owner = call("POST", "/api/v1/auth/register", {"fullName": "Drill Beneficiary", "email": owner_email,
                                                "password": password, "role": "BENEFICIARY", "phoneNumber": "9000000001"})
-_, donor = call("POST", "/api/auth/register", {"fullName": "Drill Donor", "email": "drill-donor%s@example.com" % stamp,
+_, donor = call("POST", "/api/v1/auth/register", {"fullName": "Drill Donor", "email": "drill-donor%s@example.com" % stamp,
                                                "password": password, "role": "DONOR"})
-_, campaign = call("POST", "/api/campaigns", {"title": "Broker drill " + stamp, "description": "Created by the outage drill.",
+_, campaign = call("POST", "/api/v1/campaigns", {"title": "Broker drill " + stamp, "description": "Created by the outage drill.",
                                               "category": "EDUCATION", "goalAmountMinor": 10000000, "location": "Pune",
                                               "endDate": "2099-12-31", "beneficiaryId": owner.get("id")}, owner.get("token"))
 campaign_id = campaign.get("id") if isinstance(campaign, dict) else None
 identity_accepted = accept_identity(owner, owner_email)
-status, _ = call("POST", "/api/campaigns/%s/verify?status=ACTIVE" % campaign_id, token=admin.get("token"))
+status, _ = call("POST", "/api/v1/campaigns/%s/verify?status=ACTIVE" % campaign_id, token=admin.get("token"))
 check("a campaign is ready for the drill", identity_accepted and status == 200 and campaign_id is not None
       and total() == 0, "identity accepted=%s, approval HTTP %s" % (identity_accepted, status))
 

@@ -19,8 +19,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ServiceSecurity security) throws Exception {
         return security.build(http, auth -> auth
-                .requestMatchers(HttpMethod.GET, "/api/media/files/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/media/documents/*/access-log").hasRole(CurrentUser.ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/v1/media/files/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/media/documents/*/access-log").hasRole(CurrentUser.ADMIN)
                 .anyRequest().authenticated());
     }
 }

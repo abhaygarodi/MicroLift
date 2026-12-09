@@ -30,13 +30,13 @@ export default async function globalSetup(): Promise<void> {
     const adminEmail = uniqueEmail(`admin-${which.toLowerCase()}`);
     const adminPassword = testPassword();
     const fullName = `E2E Admin ${which}`;
-    const invited = await call<{ id: number }>(bootstrap, "POST", "/api/admin/administrators", {
+    const invited = await call<{ id: number }>(bootstrap, "POST", "/api/v1/admin/administrators", {
       email: adminEmail,
       fullName,
     });
     const link = await linkFromEmail(adminEmail, "/reset-password");
     const token = new URL(link, settings.baseUrl).searchParams.get("token");
-    await call(site, "POST", "/api/auth/reset-password", { token, newPassword: adminPassword });
+    await call(site, "POST", "/api/v1/auth/reset-password", { token, newPassword: adminPassword });
 
     const client = await siteClient();
     await signIn(client, adminEmail, adminPassword);

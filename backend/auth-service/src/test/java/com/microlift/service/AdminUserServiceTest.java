@@ -59,7 +59,7 @@ class AdminUserServiceTest {
     void approvingKycMarksTheUserVerifiedAndIsRecorded() {
         User user = new User();
         user.setId(7L);
-        user.setKycDocumentUrl("https://api.microlift.example/api/media/documents/0b0e7a52-6f0c-4c53-9a4e-2f6f8f2f1a11");
+        user.setKycDocumentUrl("https://api.microlift.example/api/v1/media/documents/0b0e7a52-6f0c-4c53-9a4e-2f6f8f2f1a11");
         when(users.findById(7L)).thenReturn(Optional.of(user));
 
         service.reviewKyc(ADMIN, 7L, "verified");

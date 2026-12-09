@@ -82,12 +82,12 @@ export async function upload(client: APIRequestContext, purpose: Purpose, file: 
   const ticket = await call<{ fileId: string; uploadUrl: string; headers?: Record<string, string> }>(
     client,
     "POST",
-    "/api/media/uploads",
+    "/api/v1/media/uploads",
     { purpose, contentType, sizeBytes: bytes.length },
   );
   const stored = await fetch(ticket.uploadUrl, { method: "PUT", headers: ticket.headers, body: bytes });
   expect(stored.ok, `storage accepted the ${purpose} upload`).toBe(true);
-  const done = await call<{ url: string }>(client, "POST", `/api/media/uploads/${ticket.fileId}/complete`);
+  const done = await call<{ url: string }>(client, "POST", `/api/v1/media/uploads/${ticket.fileId}/complete`);
   return done.url;
 }
 
@@ -99,10 +99,10 @@ export async function liveCampaign(admin: APIRequestContext, who: string) {
   const client = await siteClient();
   const beneficiary = await register(client, "BENEFICIARY", who);
   const kycUrl = await upload(client, "KYC_DOCUMENT", "id-card.png");
-  await call(client, "POST", "/api/auth/update-kyc", { email: beneficiary.email, kycUrl });
-  await call(admin, "POST", `/api/auth/verify-user/${beneficiary.id}?status=VERIFIED`);
+  await call(client, "POST", "/api/v1/auth/update-kyc", { email: beneficiary.email, kycUrl });
+  await call(admin, "POST", `/api/v1/auth/verify-user/${beneficiary.id}?status=VERIFIED`);
   const title = `E2E campaign ${Date.now()}`;
-  const campaign = await call<{ id: number }>(client, "POST", "/api/campaigns", {
+  const campaign = await call<{ id: number }>(client, "POST", "/api/v1/campaigns", {
     beneficiaryId: beneficiary.id,
     title,
     category: "MEDICAL",
@@ -111,7 +111,7 @@ export async function liveCampaign(admin: APIRequestContext, who: string) {
     endDate: indiaDate(60),
     location: "Pune, Maharashtra",
   });
-  await call(admin, "POST", `/api/campaigns/${campaign.id}/verify?status=ACTIVE`);
+  await call(admin, "POST", `/api/v1/campaigns/${campaign.id}/verify?status=ACTIVE`);
   return { client, beneficiary, campaignId: campaign.id, title };
 }
 
@@ -124,7 +124,7 @@ export async function liveCampaign(admin: APIRequestContext, who: string) {
 export async function paymentGateway(client: APIRequestContext): Promise<"FAKE" | "RAZORPAY"> {
   const deadline = Date.now() + 90_000;
   for (;;) {
-    const probe = await client.fetch("/api/donations/fake-checkout", {
+    const probe = await client.fetch("/api/v1/donations/fake-checkout", {
       method: "POST",
       data: { orderId: "order_probe" },
       headers: ORIGIN,
@@ -145,14 +145,14 @@ export async function donate(client: APIRequestContext, campaignId: number, amou
   const order = await call<{ orderId: string }>(
     client,
     "POST",
-    "/api/donations/orders",
+    "/api/v1/donations/orders",
     { campaignId, amountMinor, anonymous: false },
     { "idempotency-key": randomUUID() },
   );
-  const paid = await call<{ paymentId: string; signature: string }>(client, "POST", "/api/donations/fake-checkout", {
+  const paid = await call<{ paymentId: string; signature: string }>(client, "POST", "/api/v1/donations/fake-checkout", {
     orderId: order.orderId,
   });
-  await call(client, "POST", "/api/donations/confirm", { orderId: order.orderId, ...paid });
+  await call(client, "POST", "/api/v1/donations/confirm", { orderId: order.orderId, ...paid });
 }
 
 /**
@@ -163,8 +163,8 @@ export async function untilRaised(client: APIRequestContext, campaignId: number,
   await expect
     .poll(
       async () =>
-        (await call<{ raisedAmountMinor?: number }>(client, "GET", `/api/campaigns/${campaignId}`)).raisedAmountMinor ??
-        0,
+        (await call<{ raisedAmountMinor?: number }>(client, "GET", `/api/v1/campaigns/${campaignId}`))
+          .raisedAmountMinor ?? 0,
       { message: `campaign ${campaignId} shows the donation`, timeout: 30_000 },
     )
     .toBeGreaterThanOrEqual(atLeastMinor);

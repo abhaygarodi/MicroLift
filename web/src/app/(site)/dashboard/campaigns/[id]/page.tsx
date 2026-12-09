@@ -39,7 +39,9 @@ async function ManageCampaign({
   if (!campaignId) notFound();
   if (!user) redirect(`/login?next=/dashboard/campaigns/${campaignId}`);
 
-  const { data: campaign, response } = await api.GET("/api/campaigns/{id}", { params: { path: { id: campaignId } } });
+  const { data: campaign, response } = await api.GET("/api/v1/campaigns/{id}", {
+    params: { path: { id: campaignId } },
+  });
   if (!campaign) {
     if ([400, 403, 404].includes(response.status)) notFound();
     throw new Error(`The campaign could not be loaded (status ${response.status}).`);
@@ -49,10 +51,10 @@ async function ManageCampaign({
   const beneficiaryId = campaign.beneficiaryId ?? user.id;
 
   const [{ data: funds }, { data: payouts }, { data: donations }, { data: owner }] = await Promise.all([
-    api.GET("/api/payouts/campaign/{campaignId}/funds", { params: { path: { campaignId } } }),
-    api.GET("/api/payouts/beneficiary/{beneficiaryId}", { params: { path: { beneficiaryId } } }),
-    api.GET("/api/donations/campaign/{campaignId}", { params: { path: { campaignId } } }),
-    api.GET("/api/auth/users/{userId}", { params: { path: { userId: beneficiaryId } } }),
+    api.GET("/api/v1/payouts/campaign/{campaignId}/funds", { params: { path: { campaignId } } }),
+    api.GET("/api/v1/payouts/beneficiary/{beneficiaryId}", { params: { path: { beneficiaryId } } }),
+    api.GET("/api/v1/donations/campaign/{campaignId}", { params: { path: { campaignId } } }),
+    api.GET("/api/v1/auth/users/{userId}", { params: { path: { userId: beneficiaryId } } }),
   ]);
   const campaignPayouts = (payouts ?? []).filter((payout) => payout.campaignId === campaignId);
   const received = (donations ?? []).filter((donation) => donation.status === "CAPTURED");
@@ -288,7 +290,7 @@ async function RecentDonations({ donations, api }: { donations: Donation[]; api:
   const names = new Map<number, string>();
   await Promise.all(
     donorIds.map(async (donorId) => {
-      const { data } = await api.GET("/api/auth/users/{userId}", { params: { path: { userId: donorId } } });
+      const { data } = await api.GET("/api/v1/auth/users/{userId}", { params: { path: { userId: donorId } } });
       if (data?.fullName) names.set(donorId, data.fullName);
     }),
   );

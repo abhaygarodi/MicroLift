@@ -155,7 +155,7 @@ class ReconciliationIT extends IntegrationTestBase {
         long campaignId = newId();
         donate(newId(), campaignId, 50_000);
         Map<String, Object> second = donate(newId(), campaignId, 50_000);
-        assertThat(post("/api/payouts", Map.of("campaignId", campaignId, "amountMinor", 80_000), REQUESTER).getStatusCode())
+        assertThat(post("/api/v1/payouts", Map.of("campaignId", campaignId, "amountMinor", 80_000), REQUESTER).getStatusCode())
                 .isEqualTo(HttpStatus.CREATED);
         deliver(refundNotification((String) second.get("transactionId"), 50_000), "evt_" + UUID.randomUUID());
 
@@ -224,7 +224,7 @@ class ReconciliationIT extends IntegrationTestBase {
         donate(newId(), campaignId, 6_000);
         CAMPAIGN_SERVICE.showsAsRaised(campaignId, 1_000);
 
-        ResponseEntity<Map<String, Object>> started = post("/api/reconciliation/runs", null, REQUESTER);
+        ResponseEntity<Map<String, Object>> started = post("/api/v1/reconciliation/runs", null, REQUESTER);
 
         assertThat(started.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(started.getBody()).containsEntry("status", "RUNNING").containsEntry("trigger", "MANUAL")
@@ -232,7 +232,7 @@ class ReconciliationIT extends IntegrationTestBase {
         Object id = started.getBody().get("id");
         await(() -> !"RUNNING".equals(runOf(id).get("status")), Duration.ofSeconds(60));
 
-        Map<String, Object> answer = get("/api/reconciliation/runs/" + id, REQUESTER).getBody();
+        Map<String, Object> answer = get("/api/v1/reconciliation/runs/" + id, REQUESTER).getBody();
         assertThat(runOf(id)).containsEntry("status", "DISCREPANCIES");
         assertThat(runOf(id).get("finishedAt")).isNotNull();
         @SuppressWarnings("unchecked")
@@ -240,7 +240,7 @@ class ReconciliationIT extends IntegrationTestBase {
         assertThat(findings).anySatisfy(finding -> assertThat(finding)
                 .containsEntry("kind", "TOTAL_MISMATCH").containsEntry("campaignId", (int) campaignId)
                 .containsEntry("expectedMinor", 6_000).containsEntry("actualMinor", 1_000));
-        assertThat(getList("/api/reconciliation/runs", REQUESTER).getBody()).first()
+        assertThat(getList("/api/v1/reconciliation/runs", REQUESTER).getBody()).first()
                 .satisfies(latest -> assertThat(latest).containsEntry("id", id));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reconciliation_runs WHERE id = ? AND started_by = 21",
                 Integer.class, id)).isEqualTo(1);
@@ -250,7 +250,7 @@ class ReconciliationIT extends IntegrationTestBase {
     void aSecondRunIsRefusedWhileOneIsGoing() {
         jdbc.update("INSERT INTO reconciliation_runs (trigger_kind, started_at, status) VALUES ('MANUAL', NOW(6), 'RUNNING')");
         try {
-            ResponseEntity<Map<String, Object>> second = post("/api/reconciliation/runs", null, REQUESTER);
+            ResponseEntity<Map<String, Object>> second = post("/api/v1/reconciliation/runs", null, REQUESTER);
 
             assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
             assertThat((String) second.getBody().get("detail")).contains("already running");
@@ -289,7 +289,7 @@ class ReconciliationIT extends IntegrationTestBase {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> runOf(Object id) {
-        return (Map<String, Object>) get("/api/reconciliation/runs/" + id, REQUESTER).getBody().get("run");
+        return (Map<String, Object>) get("/api/v1/reconciliation/runs/" + id, REQUESTER).getBody().get("run");
     }
 
     private int runsInProgress() {

@@ -77,13 +77,13 @@ class GatewaySecurityIT {
 
     @Test
     void publicPathsNeedNoToken() throws Exception {
-        assertThat(send("POST", "/api/auth/login", null).statusCode()).isEqualTo(200);
-        assertThat(send("POST", "/api/auth/register", null).statusCode()).isEqualTo(200);
-        assertThat(send("GET", "/api/campaigns/active", null).statusCode()).isEqualTo(200);
-        assertThat(send("GET", "/api/campaigns/completed", null).statusCode()).isEqualTo(200);
-        assertThat(send("GET", "/api/campaigns/summary", null).statusCode()).isEqualTo(200);
-        assertThat(send("GET", "/api/campaigns/42", null).statusCode()).isEqualTo(200);
-        assertThat(send("GET", "/api/media/files/picture.png", null).statusCode()).isEqualTo(200);
+        assertThat(send("POST", "/api/v1/auth/login", null).statusCode()).isEqualTo(200);
+        assertThat(send("POST", "/api/v1/auth/register", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/campaigns/active", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/campaigns/completed", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/campaigns/summary", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/campaigns/42", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/media/files/picture.png", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/readyz", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/livez", null).statusCode()).isEqualTo(200);
     }
@@ -104,11 +104,11 @@ class GatewaySecurityIT {
 
     @Test
     void everythingElseIsStoppedAtTheGatewayWithoutAToken() throws Exception {
-        for (String request : List.of("GET /api/campaigns/pending", "GET /api/campaigns/payable", "POST /api/campaigns",
-                "DELETE /api/campaigns/42",
-                "GET /api/campaigns/beneficiary/7", "POST /api/donations/orders", "GET /api/donations/donor/7",
-                "PUT /api/payouts/3/approve", "GET /api/payouts", "POST /api/media/uploads",
-                "GET /api/admin/beneficiaries", "GET /api/auth/users/7", "POST /api/auth/update-kyc")) {
+        for (String request : List.of("GET /api/v1/campaigns/pending", "GET /api/v1/campaigns/payable", "POST /api/v1/campaigns",
+                "DELETE /api/v1/campaigns/42",
+                "GET /api/v1/campaigns/beneficiary/7", "POST /api/v1/donations/orders", "GET /api/v1/donations/donor/7",
+                "PUT /api/v1/payouts/3/approve", "GET /api/v1/payouts", "POST /api/v1/media/uploads",
+                "GET /api/v1/admin/beneficiaries", "GET /api/v1/auth/users/7", "POST /api/v1/auth/update-kyc")) {
             String[] parts = request.split(" ");
             assertThat(send(parts[0], parts[1], null).statusCode()).as(request).isEqualTo(401);
         }
@@ -119,17 +119,17 @@ class GatewaySecurityIT {
     void aValidTokenIsLetThroughAndPassedOnToTheService() throws Exception {
         String token = TestTokens.token(7, "DONOR");
 
-        assertThat(send("GET", "/api/donations/donor/7", token).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/donations/donor/7", token).statusCode()).isEqualTo(200);
 
-        assertThat(BACKEND.calls).containsExactly("GET /api/donations/donor/7 [Bearer " + token + "]");
+        assertThat(BACKEND.calls).containsExactly("GET /api/v1/donations/donor/7 [Bearer " + token + "]");
     }
 
     @Test
     void expiredForgedAndForeignTokensAreRefusedEvenOnPublicPaths() throws Exception {
         for (String bad : List.of(TestTokens.expiredToken(1, "ADMIN"), TestTokens.forgedToken(1, "ADMIN"),
                 TestTokens.tokenFromAnotherIssuer(1, "ADMIN"), "not-a-token")) {
-            assertThat(send("GET", "/api/payouts", bad).statusCode()).isEqualTo(401);
-            assertThat(send("GET", "/api/campaigns/active", bad).statusCode()).isEqualTo(401);
+            assertThat(send("GET", "/api/v1/payouts", bad).statusCode()).isEqualTo(401);
+            assertThat(send("GET", "/api/v1/campaigns/active", bad).statusCode()).isEqualTo(401);
         }
         assertThat(BACKEND.calls).isEmpty();
     }
@@ -141,8 +141,21 @@ class GatewaySecurityIT {
         assertThat(send("PUT", "/internal/campaigns/42/funds?amount=100000", admin).statusCode()).isEqualTo(404);
         assertThat(send("GET", "/internal/users/42/identity", admin).statusCode()).isEqualTo(404);
         assertThat(send("GET", "/.well-known/jwks.json", admin).statusCode()).isEqualTo(404);
-        assertThat(send("GET", "/campaign-service/api/campaigns/pending", admin).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/campaign-service/api/v1/campaigns/pending", admin).statusCode()).isEqualTo(404);
         assertThat(send("GET", "/actuator/env", admin).statusCode()).isEqualTo(404);
+        assertThat(BACKEND.calls).isEmpty();
+    }
+
+    @Test
+    void theApiAnswersOnlyUnderItsVersion() throws Exception {
+        String admin = TestTokens.token(1, "ADMIN");
+
+        for (String request : List.of("GET /api/campaigns/active", "GET /api/auth/users/1", "GET /api/admin/audit",
+                "GET /api/donations/donor/1", "GET /api/payouts", "GET /api/media/files/picture.png",
+                "GET /api/reconciliation/runs", "POST /api/webhooks/razorpay", "GET /api/v2/campaigns/active")) {
+            String[] parts = request.split(" ");
+            assertThat(send(parts[0], parts[1], admin).statusCode()).as(request).isEqualTo(404);
+        }
         assertThat(BACKEND.calls).isEmpty();
     }
 
@@ -163,12 +176,12 @@ class GatewaySecurityIT {
         String untouched = TestTokens.token(21, "DONOR");
         redis.opsForValue().set("microlift:denylist:jti:" + TestTokens.idOf(cancelled), "1", Duration.ofMinutes(5)).block();
 
-        HttpResponse<String> refused = send("GET", "/api/donations/donor/21", cancelled);
+        HttpResponse<String> refused = send("GET", "/api/v1/donations/donor/21", cancelled);
 
         assertThat(refused.statusCode()).isEqualTo(401);
         assertThat(refused.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(
                 header -> assertThat(header).contains("revoked"));
-        assertThat(send("GET", "/api/donations/donor/21", untouched).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/donations/donor/21", untouched).statusCode()).isEqualTo(200);
         assertThat(BACKEND.calls).hasSize(1);
     }
 
@@ -181,8 +194,8 @@ class GatewaySecurityIT {
         // A cut-off far in the past cancels nothing issued since.
         redis.opsForValue().set("microlift:denylist:user:23", String.valueOf(now - 3600), Duration.ofMinutes(5)).block();
 
-        assertThat(send("GET", "/api/campaigns/beneficiary/22", ofDeletedUser).statusCode()).isEqualTo(401);
-        assertThat(send("GET", "/api/campaigns/beneficiary/23", ofAnotherUser).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/campaigns/beneficiary/22", ofDeletedUser).statusCode()).isEqualTo(401);
+        assertThat(send("GET", "/api/v1/campaigns/beneficiary/23", ofAnotherUser).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -195,15 +208,15 @@ class GatewaySecurityIT {
         Thread.sleep(5);
         String after = TestTokens.token(24, "DONOR");
 
-        assertThat(send("GET", "/api/donations/donor/24", before).statusCode()).isEqualTo(401);
-        assertThat(send("GET", "/api/donations/donor/24", after).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/v1/donations/donor/24", before).statusCode()).isEqualTo(401);
+        assertThat(send("GET", "/api/v1/donations/donor/24", after).statusCode()).isEqualTo(200);
     }
 
     @Test
     void signInAttemptsFromOneAddressAreLimited() throws Exception {
         List<Integer> statuses = new ArrayList<>();
         for (int attempt = 0; attempt < 25; attempt++) {
-            statuses.add(sendFrom("203.0.113.9", "POST", "/api/auth/login").statusCode());
+            statuses.add(sendFrom("203.0.113.9", "POST", "/api/v1/auth/login").statusCode());
         }
 
         // The budget is ten at once, refilled at one per second.
@@ -211,14 +224,14 @@ class GatewaySecurityIT {
         assertThat(statuses).contains(429);
         assertThat(statuses.stream().filter(status -> status == 200).count()).isLessThan(20);
         // A different visitor is not affected, and the general limit is far higher.
-        assertThat(sendFrom("203.0.113.10", "POST", "/api/auth/login").statusCode()).isEqualTo(200);
-        assertThat(sendFrom("203.0.113.9", "GET", "/api/campaigns/active").statusCode()).isEqualTo(200);
+        assertThat(sendFrom("203.0.113.10", "POST", "/api/v1/auth/login").statusCode()).isEqualTo(200);
+        assertThat(sendFrom("203.0.113.9", "GET", "/api/v1/campaigns/active").statusCode()).isEqualTo(200);
     }
 
     @Test
     void theRefreshEndpointIsPublicButCountedWithSignIn() throws Exception {
-        assertThat(sendFrom("203.0.113.20", "POST", "/api/auth/refresh").statusCode()).isEqualTo(200);
-        assertThat(BACKEND.calls).containsExactly("POST /api/auth/refresh [null]");
+        assertThat(sendFrom("203.0.113.20", "POST", "/api/v1/auth/refresh").statusCode()).isEqualTo(200);
+        assertThat(BACKEND.calls).containsExactly("POST /api/v1/auth/refresh [null]");
     }
 
     @Test
@@ -251,7 +264,7 @@ class GatewaySecurityIT {
     }
 
     private HttpResponse<String> preflight(String origin) throws IOException, InterruptedException {
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/donations/orders"))
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/donations/orders"))
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
                 .header("Origin", origin)
                 .header("Access-Control-Request-Method", "POST")

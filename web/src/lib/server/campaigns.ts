@@ -14,7 +14,7 @@ export const CAUSES_PAGE_SIZE = 12;
  * to the goal. The campaign service orders them; the page starts at 0.
  */
 export const activeCampaigns = cache(async (page: number, size: number, category?: Category): Promise<CampaignPage> => {
-  const { data, response } = await publicApi().GET("/api/campaigns/active", {
+  const { data, response } = await publicApi().GET("/api/v1/campaigns/active", {
     params: { query: { page, size, category } },
   });
   if (!data) throw new ApiUnavailable("Campaigns", response.status);
@@ -23,14 +23,14 @@ export const activeCampaigns = cache(async (page: number, size: number, category
 
 /** Figures for the whole platform, and which categories have open campaigns. */
 export const campaignSummary = cache(async (): Promise<CampaignSummary> => {
-  const { data, response } = await publicApi().GET("/api/campaigns/summary");
+  const { data, response } = await publicApi().GET("/api/v1/campaigns/summary");
   if (!data) throw new ApiUnavailable("Campaigns", response.status);
   return data;
 });
 
 /** A public campaign, or null if there is none with this ID that anyone may see. */
 export const publicCampaign = cache(async (id: number): Promise<Campaign | null> => {
-  const { data, response } = await publicApi().GET("/api/campaigns/{id}", { params: { path: { id } } });
+  const { data, response } = await publicApi().GET("/api/v1/campaigns/{id}", { params: { path: { id } } });
   if (response.status === 404 || response.status === 403 || response.status === 400) return null;
   if (!data) throw new ApiUnavailable("The campaign", response.status);
   return data;

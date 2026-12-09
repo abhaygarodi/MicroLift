@@ -11,12 +11,12 @@ payouts and the provider's payments with the donation ledger. It changes no mone
 | ReconciliationOverdue | warning | No run has finished for more than 26 hours |
 
 The alerts describe the **last finished run**, so they stay until a later run comes out
-clean. An administrator can start one at any time: `POST /api/reconciliation/runs`.
+clean. An administrator can start one at any time: `POST /api/v1/reconciliation/runs`.
 
 ## Check
 
-Read the run's findings: `GET /api/reconciliation/runs` (the list) and
-`GET /api/reconciliation/runs/<id>` as an administrator. Each finding has a kind:
+Read the run's findings: `GET /api/v1/reconciliation/runs` (the list) and
+`GET /api/v1/reconciliation/runs/<id>` as an administrator. Each finding has a kind:
 
 | Kind | What to do |
 |---|---|
