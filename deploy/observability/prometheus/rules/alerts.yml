@@ -1,0 +1,191 @@
+# Alerts. Each one says what is wrong and links to the runbook that says what to do
+# (docs/runbooks). Severity "critical": act now (money or the site is affected).
+# "warning": look today.
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: up{job="microlift"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} is not answering"
+          description: "Prometheus has not been able to read {{ $labels.service }} for a minute."
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/service-down.md
+
+      - alert: MessageBrokerDown
+        expr: up{job="rabbitmq"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: RabbitMQ is not answering
+          description: >-
+            Donation events wait in the outbox meanwhile: campaign totals and donation emails
+            are late until the broker is back. No donation is lost.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/message-broker-down.md
+
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum by (application) (rate(http_server_requests_seconds_count{status=~"5..", uri!~"/actuator.*|/livez|/readyz"}[5m]))
+            / sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*|/livez|/readyz"}[5m]))
+          ) > 0.05
+          and sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*|/livez|/readyz"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }}: {{ $value | humanizePercentage }} of requests fail"
+          description: More than 5% of the requests to {{ $labels.application }} ended in a server error for 5 minutes.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/high-error-rate.md
+
+      - alert: SlowResponses
+        expr: |
+          histogram_quantile(0.95,
+            sum by (application, le) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*|/livez|/readyz"}[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }}: 1 request in 20 takes over {{ $value | humanizeDuration }}"
+          description: The 95th percentile of response times has been above 1 second for 10 minutes.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/slow-responses.md
+
+      - alert: MonitoringComponentDown
+        expr: up{job="monitoring"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Monitoring: {{ $labels.component }} is down"
+          description: >-
+            Prometheus has not reached {{ $labels.component }} for 5 minutes. Depending on which it
+            is, logs, traces, dashboards or alert notifications are missing until it is back.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/monitoring-component-down.md
+
+      - alert: MemoryNearlyFull
+        expr: |
+          # Parts of the heap without their own limit report a maximum of -1 and are left out.
+          sum by (application) (jvm_memory_used_bytes{area="heap"})
+          / sum by (application) (jvm_memory_max_bytes{area="heap"} > 0) > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }} uses {{ $value | humanizePercentage }} of its memory"
+          description: The heap has been over 90% full for 10 minutes; the service may soon stop with OutOfMemoryError.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/memory-nearly-full.md
+
+  - name: payments
+    rules:
+      - alert: PaymentFailureRateHigh
+        expr: |
+          (
+            sum(increase(microlift_donations_total{event="failed"}[30m]))
+            / sum(increase(microlift_donations_total{event=~"captured|failed"}[30m]))
+          ) > 0.25
+          and sum(increase(microlift_donations_total{event=~"captured|failed"}[30m])) >= 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of payments failed in the last 30 minutes"
+          description: >-
+            Many refused payments can mean stolen cards being tried on the donation form, or a
+            problem at the payment provider.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/payment-failure-rate-high.md
+
+      - alert: PaymentWebhooksFailing
+        expr: sum by (outcome) (increase(microlift_payment_webhooks_total{outcome=~"rejected|invalid|error"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Payment notifications {{ $labels.outcome }} in the last 15 minutes"
+          description: >-
+            "rejected": wrong signature (a forgery, or the webhook secret differs from Razorpay's).
+            "invalid" or "error": Razorpay will send them again; donations still settle through
+            the pending-donation job, only later.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/payment-webhooks-failing.md
+
+      - alert: PaymentDoesNotMatchDonation
+        expr: increase(microlift_payment_mismatches_total[1h]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A payment does not match its donation
+          description: >-
+            Razorpay reported a payment for one of our orders with a different amount or
+            currency. The donation was left as it was; a person has to look.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/payment-does-not-match-donation.md
+
+      - alert: DonationsStuckPending
+        expr: microlift_donations_pending_stale > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} donations are still pending long after they started"
+          description: The job that settles pending donations should have captured or closed them.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/donations-stuck-pending.md
+
+  - name: events
+    rules:
+      - alert: EventsNotDelivered
+        expr: microlift_outbox_oldest_age_seconds > 120
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Donation events have waited {{ $value | humanizeDuration }} to be sent"
+          description: >-
+            Campaign totals and donation emails are behind. The events are safe in the outbox
+            and go out once the broker takes them.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/events-not-delivered.md
+
+      - alert: DeadLetters
+        expr: sum by (queue) (rabbitmq_detailed_queue_messages{queue=~".*\\.dlq"}) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} messages in {{ $labels.queue }}"
+          description: A service gave up on these events after several tries. They wait for a person.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/dead-letters.md
+
+  - name: reconciliation
+    rules:
+      - alert: ReconciliationFoundDiscrepancies
+        expr: microlift_reconciliation_last_discrepancies > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "The last reconciliation found {{ $value }} discrepancies"
+          description: The books do not add up somewhere. The run's findings say where.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/reconciliation.md
+
+      - alert: ReconciliationIncomplete
+        expr: microlift_reconciliation_last_checks_failed > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The last reconciliation could not make {{ $value }} comparisons"
+          description: Part of the books was not checked, usually because a service or Razorpay was unreachable.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/reconciliation.md
+
+      - alert: ReconciliationOverdue
+        expr: |
+          microlift_reconciliation_last_age_seconds > 26 * 3600
+          # No run has ever finished (the gauge is NaN) although the service has been up long enough.
+          or on (application)
+            (
+              process_uptime_seconds{application="donation-service"} > 26 * 3600
+              and on (application)
+                (microlift_reconciliation_last_age_seconds != microlift_reconciliation_last_age_seconds)
+            )
+        labels:
+          severity: warning
+        annotations:
+          summary: "No reconciliation has finished for {{ $value | humanizeDuration }}"
+          description: The nightly run (02:30 India time) did not finish, or none has finished since the service started.
+          runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/reconciliation.md

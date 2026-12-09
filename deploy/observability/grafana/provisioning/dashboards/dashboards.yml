@@ -1,0 +1,14 @@
+# Loads the dashboards in /etc/grafana/dashboards (../../dashboards in the repo) into the
+# "MicroLift" folder. Change them in the repo; changes made in Grafana are not kept.
+apiVersion: 1
+
+providers:
+  - name: microlift
+    folder: MicroLift
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

@@ -1,0 +1,240 @@
+# Unit tests for the alert rules: made-up readings in, the alerts that should fire out.
+# Run by ci/scripts/check-observability.sh (promtool test rules). A firing alert is compared
+# with all its labels and annotations, so a changed message has to be changed here too.
+rule_files:
+  - ../rules/alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a service that stops answering raises ServiceDown after a minute, not before
+    interval: 15s
+    input_series:
+      - series: 'up{job="microlift", service="media-service", instance="media-service:9464"}'
+        values: '1 1 1 1 0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: microlift
+              service: media-service
+              instance: media-service:9464
+            exp_annotations:
+              summary: media-service is not answering
+              description: Prometheus has not been able to read media-service for a minute.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/service-down.md
+
+  - name: two in three payments failing out of six raises PaymentFailureRateHigh
+    interval: 1m
+    input_series:
+      - series: 'microlift_donations_total{application="donation-service", event="failed"}'
+        values: '0x14 4x30'
+      - series: 'microlift_donations_total{application="donation-service", event="captured"}'
+        values: '0x14 2x30'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PaymentFailureRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: 66.67% of payments failed in the last 30 minutes
+              description: >-
+                Many refused payments can mean stolen cards being tried on the donation form, or a
+                problem at the payment provider.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/payment-failure-rate-high.md
+
+  - name: fewer than five payments never raise PaymentFailureRateHigh, even if all failed
+    interval: 1m
+    input_series:
+      - series: 'microlift_donations_total{application="donation-service", event="failed"}'
+        values: '0x14 4x30'
+      - series: 'microlift_donations_total{application="donation-service", event="captured"}'
+        values: '0x44'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PaymentFailureRateHigh
+        exp_alerts: []
+
+  - name: one failure in ten payments is normal
+    interval: 1m
+    input_series:
+      - series: 'microlift_donations_total{application="donation-service", event="failed"}'
+        values: '0x14 1x30'
+      - series: 'microlift_donations_total{application="donation-service", event="captured"}'
+        values: '0x14 9x30'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PaymentFailureRateHigh
+        exp_alerts: []
+
+  - name: refused notifications raise PaymentWebhooksFailing; ignored ones do not
+    interval: 1m
+    input_series:
+      - series: 'microlift_payment_webhooks_total{application="donation-service", outcome="ignored"}'
+        values: '0+3x20'
+      - series: 'microlift_payment_webhooks_total{application="donation-service", outcome="rejected"}'
+        values: '0x9 2x11'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: PaymentWebhooksFailing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: PaymentWebhooksFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              outcome: rejected
+            exp_annotations:
+              summary: Payment notifications rejected in the last 15 minutes
+              description: >-
+                "rejected": wrong signature (a forgery, or the webhook secret differs from Razorpay's).
+                "invalid" or "error": Razorpay will send them again; donations still settle through
+                the pending-donation job, only later.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/payment-webhooks-failing.md
+
+  - name: an event waiting over two minutes for three minutes raises EventsNotDelivered
+    interval: 1m
+    input_series:
+      - series: 'microlift_outbox_oldest_age_seconds{application="donation-service"}'
+        values: '0 0 150 210 270 330 390 450'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: EventsNotDelivered
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: EventsNotDelivered
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              application: donation-service
+            exp_annotations:
+              summary: Donation events have waited 5m 30s to be sent
+              description: >-
+                Campaign totals and donation emails are behind. The events are safe in the outbox
+                and go out once the broker takes them.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/events-not-delivered.md
+
+  - name: heap parts without a limit (-1) are not counted in the heap's size
+    interval: 1m
+    input_series:
+      - series: 'jvm_memory_used_bytes{application="auth-service", area="heap", id="G1 Eden Space"}'
+        values: '40x20'
+      - series: 'jvm_memory_used_bytes{application="auth-service", area="heap", id="G1 Survivor Space"}'
+        values: '4x20'
+      - series: 'jvm_memory_used_bytes{application="auth-service", area="heap", id="G1 Old Gen"}'
+        values: '45x20'
+      - series: 'jvm_memory_max_bytes{application="auth-service", area="heap", id="G1 Eden Space"}'
+        values: '-1x20'
+      - series: 'jvm_memory_max_bytes{application="auth-service", area="heap", id="G1 Survivor Space"}'
+        values: '-1x20'
+      - series: 'jvm_memory_max_bytes{application="auth-service", area="heap", id="G1 Old Gen"}'
+        values: '100x20'
+    alert_rule_test:
+      # 89 of 100 used: not over 90%. Counting the two -1 limits would make it 89 of 98.
+      - eval_time: 15m
+        alertname: MemoryNearlyFull
+        exp_alerts: []
+
+  - name: a heap over 90% full for ten minutes raises MemoryNearlyFull
+    interval: 1m
+    input_series:
+      - series: 'jvm_memory_used_bytes{application="auth-service", area="heap", id="G1 Old Gen"}'
+        values: '95x20'
+      - series: 'jvm_memory_max_bytes{application="auth-service", area="heap", id="G1 Eden Space"}'
+        values: '-1x20'
+      - series: 'jvm_memory_max_bytes{application="auth-service", area="heap", id="G1 Old Gen"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: MemoryNearlyFull
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: MemoryNearlyFull
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              application: auth-service
+            exp_annotations:
+              summary: auth-service uses 95% of its memory
+              description: The heap has been over 90% full for 10 minutes; the service may soon stop with OutOfMemoryError.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/memory-nearly-full.md
+
+  - name: only dead-letter queues raise DeadLetters
+    interval: 1m
+    input_series:
+      - series: 'rabbitmq_detailed_queue_messages{queue="campaign.donation-events", vhost="/"}'
+        values: '7x5'
+      - series: 'rabbitmq_detailed_queue_messages{queue="campaign.donation-events.dlq", vhost="/"}'
+        values: '0 0 2 2 2 2'
+      - series: 'rabbitmq_detailed_queue_messages{queue="auth.donation-mailxdlq", vhost="/"}'
+        values: '3x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: DeadLetters
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: DeadLetters
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              queue: campaign.donation-events.dlq
+            exp_annotations:
+              summary: 2 messages in campaign.donation-events.dlq
+              description: A service gave up on these events after several tries. They wait for a person.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/dead-letters.md
+
+  - name: a reconciliation last finished 27 hours ago raises ReconciliationOverdue
+    interval: 1m
+    input_series:
+      - series: 'microlift_reconciliation_last_age_seconds{application="donation-service"}'
+        values: '97200x3'
+      - series: 'process_uptime_seconds{application="donation-service"}'
+        values: '200000x3'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ReconciliationOverdue
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              application: donation-service
+            exp_annotations:
+              summary: No reconciliation has finished for 1d 3h 0m 0s
+              description: The nightly run (02:30 India time) did not finish, or none has finished since the service started.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/reconciliation.md
+
+  - name: no run ever finished, with the service up for 27 hours, raises ReconciliationOverdue
+    interval: 1m
+    input_series:
+      - series: 'microlift_reconciliation_last_age_seconds{application="donation-service"}'
+        values: 'NaN NaN NaN'
+      - series: 'process_uptime_seconds{application="donation-service"}'
+        values: '97200 97260 97320'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ReconciliationOverdue
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              application: donation-service
+            exp_annotations:
+              summary: No reconciliation has finished for 1d 3h 2m 0s
+              description: The nightly run (02:30 India time) did not finish, or none has finished since the service started.
+              runbook_url: https://github.com/abhaygarodi/MicroLift/blob/main/docs/runbooks/reconciliation.md
+
+  - name: no run finished yet, an hour after the service started, is not overdue
+    interval: 1m
+    input_series:
+      - series: 'microlift_reconciliation_last_age_seconds{application="donation-service"}'
+        values: 'NaN NaN NaN'
+      - series: 'process_uptime_seconds{application="donation-service"}'
+        values: '3600 3660 3720'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ReconciliationOverdue
+        exp_alerts: []

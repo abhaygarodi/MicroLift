@@ -1,0 +1,58 @@
+# Prometheus for the local stack (compose.yaml). Reads every service's metrics from its
+# management port, RabbitMQ's from its Prometheus plugin, and sends alerts to Alertmanager.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: local
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
+scrape_configs:
+  # The five backend services. Each metric already names its service (label "application");
+  # "service" is added from the address so "up" says which one is down.
+  - job_name: microlift
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - api-gateway:9464
+          - auth-service:9464
+          - campaign-service:9464
+          - donation-service:9464
+          - media-service:9464
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: "([^:]+):\\d+"
+        target_label: service
+
+  # The broker: totals, and each queue's depth (the dead-letter queues among them).
+  - job_name: rabbitmq
+    static_configs:
+      - targets: [rabbitmq:15692]
+  - job_name: rabbitmq-queues
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics]
+    static_configs:
+      - targets: [rabbitmq:15692]
+
+  # The monitoring stack itself, so a broken log or trace pipeline does not go unnoticed.
+  - job_name: monitoring
+    static_configs:
+      - targets:
+          - localhost:9090
+          - alertmanager:9093
+          - loki:3100
+          - alloy:12345
+          - jaeger:8888
+          - grafana:3000
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: "([^:]+):\\d+"
+        target_label: component

@@ -1,0 +1,62 @@
+// Collects the logs of this compose project's containers and sends them to Loki.
+// Each line is labelled with the compose service it came from. The backend services write
+// JSON (Elastic Common Schema); from those lines the level becomes a label and the trace ID
+// is kept beside the line, so Grafana can open the trace in Jaeger.
+//
+// Locally Alloy reads the logs through the Docker socket. In Kubernetes it reads them
+// through the Kubernetes API instead (Phase 8).
+
+discovery.docker "containers" {
+	host = "unix:///var/run/docker.sock"
+
+	filter {
+		name   = "label"
+		values = ["com.docker.compose.project=microlift"]
+	}
+}
+
+discovery.relabel "containers" {
+	targets = []
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+}
+
+loki.source.docker "containers" {
+	host          = "unix:///var/run/docker.sock"
+	targets       = discovery.docker.containers.targets
+	labels        = {environment = "local"}
+	relabel_rules = discovery.relabel.containers.rules
+	forward_to    = [loki.process.backend.receiver]
+}
+
+loki.process "backend" {
+	stage.match {
+		selector = "{service=~\"api-gateway|.+-service\"}"
+
+		stage.json {
+			expressions = {
+				level    = "log.level",
+				trace_id = "traceId",
+			}
+		}
+
+		stage.labels {
+			values = {level = ""}
+		}
+
+		stage.structured_metadata {
+			values = {trace_id = ""}
+		}
+	}
+
+	forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

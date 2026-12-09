@@ -22,6 +22,25 @@ x-service-defaults: &service-defaults
     retries: 18
     start_period: 30s
 
+# Added to each backend service's environment: JSON log lines, which Alloy passes to Loki,
+# and traces sent to Jaeger. Metrics are read by Prometheus from port 9464.
+x-telemetry-env: &telemetry-env
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+  TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+
+# The monitoring services (deploy/observability/). Hardened like the backend services; each
+# keeps its data on a named volume and reads its configuration from the repo, read-only.
+x-observability-defaults: &observability-defaults
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
 services:
   mysql:
     image: mysql:8.4
@@ -143,6 +162,7 @@ services:
       mailpit:
         condition: service_started
     environment:
+      <<: *telemetry-env
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microlift_auth?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: microlift_auth
       SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
@@ -179,6 +199,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      <<: *telemetry-env
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microlift_campaign?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: microlift_campaign
       SPRING_DATASOURCE_PASSWORD: ${CAMPAIGN_DB_PASSWORD:?set CAMPAIGN_DB_PASSWORD in .env}
@@ -203,6 +224,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      <<: *telemetry-env
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microlift_donation?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: microlift_donation
       SPRING_DATASOURCE_PASSWORD: ${DONATION_DB_PASSWORD:?set DONATION_DB_PASSWORD in .env}
@@ -230,6 +252,7 @@ services:
       storage:
         condition: service_healthy
     environment:
+      <<: *telemetry-env
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microlift_media?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: microlift_media
       SPRING_DATASOURCE_PASSWORD: ${MEDIA_DB_PASSWORD:?set MEDIA_DB_PASSWORD in .env}
@@ -264,6 +287,7 @@ services:
       media-service:
         condition: service_healthy
     environment:
+      <<: *telemetry-env
       AUTH_SERVICE_URL: http://auth-service:8081
       CAMPAIGN_SERVICE_URL: http://campaign-service:8082
       DONATION_SERVICE_URL: http://donation-service:8083
@@ -310,7 +334,141 @@ services:
       # the storage address browsers are given, as for the media service.
       STORAGE_ORIGINS: http://localhost:${STORAGE_PORT:-9000}
 
+  # ---- Monitoring. Pages: Grafana http://localhost:3001 (user admin), Prometheus :9090,
+  # Alertmanager :9093, Jaeger :16686. Alert emails arrive in Mailpit. See docs/observability.md.
+
+  prometheus:
+    <<: *observability-defaults
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      # Latency histograms carry the trace ID of an example request (shown in Grafana).
+      - --enable-feature=exemplar-storage
+      - --web.external-url=http://localhost:${PROMETHEUS_PORT:-9090}
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./deploy/observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  alertmanager:
+    <<: *observability-defaults
+    # Sends the alerts Prometheus raises; locally as email to Mailpit.
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://localhost:${ALERTMANAGER_PORT:-9093}
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    depends_on:
+      mailpit:
+        condition: service_started
+    volumes:
+      - ./deploy/observability/alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9093/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  loki:
+    <<: *observability-defaults
+    # Stores the logs. No published port: Grafana reads from it, Alloy writes to it.
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./deploy/observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  alloy:
+    <<: *observability-defaults
+    # Reads every container's log through the Docker socket and sends it to Loki. The socket
+    # gives full control of Docker, which is acceptable on a developer machine only; in
+    # Kubernetes, Alloy reads the logs through the Kubernetes API instead.
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    # Not root: the image's own "alloy" user, which owns its data folder. Group 0 lets it
+    # open the socket (owned by root:root, mode 660).
+    user: "473:473"
+    group_add:
+      - "0"
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --disable-reporting
+    depends_on:
+      loki:
+        condition: service_started
+    volumes:
+      - ./deploy/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+
+  jaeger:
+    <<: *observability-defaults
+    # Receives traces over OTLP (port 4318, inside the compose network) and shows them.
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    command: ["--config=file:/etc/jaeger/config.yml"]
+    ports:
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
+    volumes:
+      - ./deploy/observability/jaeger/config.yml:/etc/jaeger/config.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:13133/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  grafana:
+    <<: *observability-defaults
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_started
+      jaeger:
+        condition: service_started
+    environment:
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3001}
+      GF_SECURITY_ADMIN_USER: admin
+      # "admin" if unset; Grafana then asks for a new one at the first sign-in.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/services.json
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
 volumes:
   mysql84-data:
   rabbitmq-data:
   storage-data:
+  prometheus-data:
+  alertmanager-data:
+  loki-data:
+  alloy-data:
+  grafana-data:

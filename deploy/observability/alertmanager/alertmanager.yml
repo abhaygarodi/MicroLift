@@ -1,0 +1,36 @@
+# Alertmanager for the local stack: every alert goes by email to Mailpit
+# (http://localhost:8025), so nothing leaves the machine. In AWS the same routes send to
+# Slack (#microlift-alerts) instead, with the webhook address read from a secret file:
+#
+#   receivers:
+#     - name: team
+#       slack_configs:
+#         - api_url_file: /etc/alertmanager/secrets/slack-webhook-url
+#           channel: "#microlift-alerts"
+#           send_resolved: true
+route:
+  receiver: team
+  group_by: [alertname, service, application, component, queue, outcome]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Money and outages: sooner, and again every hour until fixed.
+    - matchers: [severity="critical"]
+      receiver: team
+      group_wait: 10s
+      repeat_interval: 1h
+
+receivers:
+  - name: team
+    email_configs:
+      - to: alerts@microlift.local
+        from: alertmanager@microlift.local
+        smarthost: mailpit:1025
+        require_tls: false
+        send_resolved: true
+
+inhibit_rules:
+  # While the broker is down, the waiting events are its consequence, not a second problem.
+  - source_matchers: [alertname="MessageBrokerDown"]
+    target_matchers: [alertname="EventsNotDelivered"]
