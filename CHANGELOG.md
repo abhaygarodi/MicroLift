@@ -7,6 +7,17 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Security
+- The AWS account gets its safety settings before anything else is built in it:
+  - S3 public access blocked for the whole account;
+  - new disks encrypted;
+  - new EC2 instances must use IMDSv2;
+  - a password policy;
+  - the external-access analyzer;
+  - an audit trail of every action in every region, encrypted, signed and kept for a year;
+  - budget emails at 50%, 80% and 100% of the monthly limit.
+
+  Signing in uses `aws login` (credentials that last 15 minutes and renew for up to 12
+  hours), so nobody keeps an access key on disk. See ADR 0013.
 - Every image runs as user 10001 (given by number, so Kubernetes can enforce `runAsNonRoot`),
   cannot change its own code, and installs the operating system's security fixes when it is
   built. The local stack now runs every service with a read-only file system (only `/tmp`
@@ -103,6 +114,14 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Terraform for AWS in `infra/terraform`:
+  - `bootstrap` creates the state bucket: one state per module, S3 locking, its own KMS key,
+    versions kept for recovery;
+  - `stacks/global` holds the account baseline and one ECR repository per service, with tags
+    that cannot be overwritten, a scan on each push and KMS encryption;
+  - `tf.sh` runs Terraform from pinned images and applies only a plan saved with `plan`;
+  - `ci/scripts/check-terraform.sh` checks formatting, validity and Trivy misconfigurations,
+    and runs as a new pipeline stage.
 - One Helm chart for every service (`deploy/helm`): values per service, a schema that refuses
   unknown keys and unsafe settings, startup/liveness/readiness probes, rolling releases that
   keep capacity, PodDisruptionBudgets, autoscaling, NetworkPolicies that admit only each

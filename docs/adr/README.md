@@ -17,3 +17,4 @@ Records are never rewritten; a later record supersedes an earlier one.
 | [0010](0010-campaign-go-live-and-delete-rules.md) | Campaign go-live and delete rules kept by the campaign service | Accepted |
 | [0011](0011-content-security-policy-with-prerendered-pages.md) | Content Security Policy with partially prerendered pages | Accepted |
 | [0012](0012-container-images-and-helm-chart.md) | Container images, one Helm chart and the checks before an image is published | Accepted |
+| [0013](0013-terraform-state-sign-in-and-account-baseline.md) | Terraform state, signing in to AWS, and the account baseline | Accepted |

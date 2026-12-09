@@ -184,11 +184,14 @@ graph TB
   **oasdiff** for breaking API changes, **Trivy** for dependencies, Dockerfiles, the chart and
   every image, **kubeconform** for the Kubernetes objects, and an SBOM (CycloneDX) for each
   image. See [docs/ci/pipeline.md](docs/ci/pipeline.md).
+- **Terraform** (`infra/terraform`): the state bucket and the account baseline (audit trail,
+  budget emails, image repositories, account-wide security settings), checked with
+  `terraform validate` and Trivy. See [infra/terraform/README.md](infra/terraform/README.md).
 - **Checkstyle**, **ESLint**: code rules.
 - **Live checks** in Python (`tests/smoke`): about 150 checks against the running stack,
   plus a drill that stops the message broker in the middle of donations.
 - Planned (see [Roadmap](#-roadmap)): Jenkins, SonarQube and Nexus servers, OWASP
-  Dependency-Check, ECR, EKS with Argo CD, Terraform, Prometheus, Grafana, Loki,
+  Dependency-Check, EKS with Argo CD, Prometheus, Grafana, Loki,
   OpenTelemetry and Jaeger, k6.
 
 ---
@@ -467,6 +470,7 @@ microlift/
 ├── deploy/docker/                # Files used by the local stack
 ├── deploy/helm/                  # One Helm chart for every service, values per service
 ├── ci/scripts/                   # The pipeline's checks, also run by hand
+├── infra/terraform/              # AWS: state bucket, account baseline, later the environments
 ├── docs/                         # ADRs, API specs, pipeline, security, payments, files
 ├── tests/e2e/                    # Browser journeys (Playwright)
 ├── tests/smoke/                  # Live checks and the broker outage drill
@@ -590,13 +594,13 @@ Version 2 is built in phases; each ends with its checks passing and a written re
 |---|---|---|
 | 0 | Clean start: new branch, backdoors and committed secrets removed | Done; history clean-up and key rotation are waiting on the owner |
 | 1 | Backend foundation: Spring Boot 4.1, Flyway, validation, error format, tests | Done |
-| 2 | CI: Jenkins, SonarQube, Nexus on AWS | Waiting for an AWS account |
+| 2 | CI: Jenkins, SonarQube, Nexus on AWS | Next, after the account baseline |
 | 3 | Identity and access: tokens, sessions, email flows, rate limits, audit | Done |
 | 4 | Money path: Razorpay, ledger, outbox, payouts, reconciliation | Done in test mode; webhook needs a public address, settlement comparison and refund/payout emails to come |
 | 5 | Files and identity documents on object storage | Done |
 | 6 | New web app (Next.js) and browser tests | Done |
 | 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Done on this machine; running in Jenkins and pushing to ECR wait for the AWS account |
-| 8 | AWS with Terraform, EKS, Argo CD | Waiting for an AWS account |
+| 8 | AWS with Terraform, EKS, Argo CD | Started: the state bucket and account baseline are written and checked, waiting to be applied to the account |
 | 9 | Monitoring, logs, tracing, alerts to Slack | Planned |
 | 10 | Production launch: load test, restore drill, security review, live keys | Planned |
 
