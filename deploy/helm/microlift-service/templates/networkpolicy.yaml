@@ -15,8 +15,10 @@ spec:
   # limited here; the AWS security groups limit what they can reach (Phase 8).
   policyTypes:
     - Ingress
-  {{- if or $policy.allowFromServices $policy.allowFromNamespaces $policy.allowFromCidrs }}
+  {{- $metrics := and .Values.metrics.port .Values.metrics.allowFromNamespaces }}
+  {{- if or $policy.allowFromServices $policy.allowFromNamespaces $policy.allowFromCidrs $metrics }}
   ingress:
+    {{- if or $policy.allowFromServices $policy.allowFromNamespaces $policy.allowFromCidrs }}
     - from:
         {{- range $policy.allowFromServices }}
         - podSelector:
@@ -36,6 +38,19 @@ spec:
       ports:
         - port: http
           protocol: TCP
+    {{- end }}
+    {{- if $metrics }}
+    # Prometheus, on the management port only.
+    - from:
+        {{- range .Values.metrics.allowFromNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+      ports:
+        - port: management
+          protocol: TCP
+    {{- end }}
   {{- else }}
   # Nobody may connect.
   ingress: []

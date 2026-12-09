@@ -5,6 +5,8 @@
 component: backend
 port: 8081
 env:
+  # JSON log lines (Elastic Common Schema), which the log collector reads into Loki.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   SPRING_DATASOURCE_USERNAME: microlift_auth
   # Asked about a KYC document before it is recorded for an account.
   MEDIA_SERVICE_URL: http://media-service:8084

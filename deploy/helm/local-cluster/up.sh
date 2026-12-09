@@ -81,7 +81,7 @@ step "forward http://localhost:3000 (web) and :8080 (gateway) to the cluster"
 in_cluster sh -c "ps -o pid,args | grep '[p]ort-forward' | awk '{print \$1}' | xargs -r kill" || true
 docker exec -d "$cluster" kubectl -n microlift port-forward --address 0.0.0.0 svc/web 3000:3000
 docker exec -d "$cluster" kubectl -n microlift port-forward --address 0.0.0.0 svc/api-gateway 8080:8080
-until curl -fsS http://localhost:8080/actuator/health/readiness >/dev/null 2>&1 \
+until curl -fsS http://localhost:8080/readyz >/dev/null 2>&1 \
   && curl -fsS http://localhost:3000/healthz >/dev/null 2>&1; do sleep 1; done
 
 in_cluster kubectl -n microlift get pods

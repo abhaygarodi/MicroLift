@@ -59,15 +59,22 @@ A pod does not start while a key it needs is missing; keys marked `optional` may
 - A read-only file system, except empty folders for `/tmp` (and `/app/.next/cache` for the
   web app), each with a size limit.
 - No Kubernetes API token and no service-link variables.
-- Startup, liveness and readiness probes: Spring Boot's `/actuator/health/liveness` and
-  `/readiness`, the web app's `/healthz`. A pod gets requests only when ready, and is
+- Startup, liveness and readiness probes: Spring Boot's `/livez` and `/readyz` on the
+  service's own port, the web app's `/healthz`. A pod gets requests only when ready, and is
   restarted only when its own process is stuck.
+- A management port (`management`, 9464) on each backend service, for Actuator's full
+  health report and the metrics Prometheus reads (`/actuator/prometheus`). No Service or load
+  balancer leads to it.
+  - Only the namespaces in `metrics.allowFromNamespaces` may connect to it.
+  - They reach that port alone, not the service's own port.
 - Rolling releases that start a new pod before stopping an old one; when stopped, a pod keeps
   serving for 10 seconds while the load balancer lets go of it, then finishes its requests.
 - A PodDisruptionBudget (one pod at a time during node maintenance) and spreading over zones
   and nodes.
-- A NetworkPolicy that refuses every incoming connection except from the callers listed in
-  the service file (and, per environment, the load balancer's address range).
+- A NetworkPolicy that refuses every incoming connection except:
+  - from the callers listed in the service file;
+  - per environment, from the load balancer's address range;
+  - Prometheus, on the management port.
 
 | Service | Accepts connections from |
 |---|---|

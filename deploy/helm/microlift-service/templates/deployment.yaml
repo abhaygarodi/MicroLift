@@ -61,6 +61,11 @@ spec:
             - name: http
               containerPort: {{ .Values.port }}
               protocol: TCP
+            {{- if .Values.metrics.port }}
+            - name: management
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+            {{- end }}
           {{- if or .Values.env .Values.secretEnv.keys }}
           env:
             {{- range $name, $value := .Values.env }}

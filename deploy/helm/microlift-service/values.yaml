@@ -44,22 +44,23 @@ secretEnv:
   #     optional: true
   keys: []
 
-# Spring Boot's health endpoints. The web app sets all three paths to /healthz.
+# Spring Boot's liveness and readiness, on the service's own port. The web app sets all
+# three paths to /healthz.
 probes:
   timeoutSeconds: 3
   # Until it answers, the other two probes wait. 36 x 5 s = 3 minutes to start.
   startup:
-    path: /actuator/health/liveness
+    path: /livez
     periodSeconds: 5
     failureThreshold: 36
   # Fails only when the process is stuck; Kubernetes then restarts it.
   liveness:
-    path: /actuator/health/liveness
+    path: /livez
     periodSeconds: 10
     failureThreshold: 3
   # Fails while the service cannot take requests; it then gets none.
   readiness:
-    path: /actuator/health/readiness
+    path: /readyz
     periodSeconds: 5
     failureThreshold: 3
 
@@ -121,11 +122,20 @@ serviceAccount:
   annotations: {}
 
 # Only listed callers may open a connection to the pods; everything else is refused.
+# The management port of a backend service: Actuator's full health report and the metrics
+# Prometheus reads (path). No Service or load balancer leads to it; only the namespaces listed
+# here may connect, on that port alone. 0 means the container has none (the web app).
+metrics:
+  port: 9464
+  path: /actuator/prometheus
+  allowFromNamespaces: []
+
 networkPolicy:
   enabled: true
   # Other MicroLift services, by name, in the same namespace.
   allowFromServices: []
-  # Whole namespaces, by name, such as the monitoring namespace (Phase 9).
+  # Whole namespaces, by name. They reach the service's own port; for metrics use
+  # metrics.allowFromNamespaces, which opens only the management port.
   allowFromNamespaces: []
   # Address ranges, such as the VPC, so the AWS load balancer can reach pods directly.
   allowFromCidrs: []

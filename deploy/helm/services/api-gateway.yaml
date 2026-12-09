@@ -4,6 +4,8 @@
 component: backend
 port: 8080
 env:
+  # JSON log lines (Elastic Common Schema), which the log collector reads into Loki.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   AUTH_SERVICE_URL: http://auth-service:8081
   CAMPAIGN_SERVICE_URL: http://campaign-service:8082
   DONATION_SERVICE_URL: http://donation-service:8083

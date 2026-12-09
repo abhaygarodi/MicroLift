@@ -3,6 +3,10 @@
 # Environments add: STORAGE_ORIGINS, the load balancer (ingress, allowFromCidrs).
 component: web
 port: 3000
+# No management port: the web app's health check is /healthz on its own port.
+metrics:
+  port: 0
+  path: /metrics
 env:
   API_URL: http://api-gateway:8080
   COOKIE_SECURE: "true"

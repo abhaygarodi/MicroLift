@@ -35,6 +35,19 @@
     },
     "replicaCount": { "type": "integer", "minimum": 0 },
     "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port", "path"],
+      "properties": {
+        "port": {
+          "type": "integer",
+          "anyOf": [{ "const": 0 }, { "minimum": 1024, "maximum": 65535 }]
+        },
+        "path": { "type": "string", "pattern": "^/" },
+        "allowFromNamespaces": { "$ref": "#/definitions/stringList" }
+      }
+    },
     "env": {
       "type": "object",
       "propertyNames": { "pattern": "^[A-Z_][A-Z0-9_]*$" },

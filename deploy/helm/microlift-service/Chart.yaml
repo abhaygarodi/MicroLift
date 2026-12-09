@@ -6,7 +6,7 @@ description: >-
   its addresses, sizes and the image tag.
 type: application
 # The chart's own version. Raise it when a template or a default changes.
-version: 0.1.0
+version: 0.2.0
 # Images are tagged by commit, so the app version is given per release by image.tag.
 appVersion: "2.0.0"
 # Needs the built-in preStop "sleep" action (Kubernetes 1.30 and later).

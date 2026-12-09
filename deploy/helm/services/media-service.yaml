@@ -6,6 +6,8 @@
 component: backend
 port: 8084
 env:
+  # JSON log lines (Elastic Common Schema), which the log collector reads into Loki.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   SPRING_DATASOURCE_USERNAME: microlift_media
   JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
   STORAGE_REGION: ap-south-1

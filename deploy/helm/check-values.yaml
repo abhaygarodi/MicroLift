@@ -4,3 +4,7 @@
 image:
   repository: 000000000000.dkr.ecr.ap-south-1.amazonaws.com/microlift/check
   tag: 0123456789abcdef0123456789abcdef01234567
+# Prometheus's namespace, so the checks also cover the NetworkPolicy rule for metrics.
+metrics:
+  allowFromNamespaces:
+    - monitoring
