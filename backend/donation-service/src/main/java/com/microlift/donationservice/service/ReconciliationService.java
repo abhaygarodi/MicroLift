@@ -76,6 +76,14 @@ public class ReconciliationService {
     private static final int MAX_STORED_FINDINGS = 500;
     /** After this many answers in a row that did not come, the provider is taken to be down. */
     private static final int PROVIDER_GIVE_UP_AFTER = 5;
+    /** A page of the provider's list that does not come is asked for this many times in all. */
+    private static final int PROVIDER_PAGE_TRIES = 3;
+    /**
+     * At most this many donations are asked about one at a time in a run. With the provider's
+     * whole list read, only the few it lacks are; when the list stops short, this keeps the run
+     * from asking about every donation and running into the provider's rate limit.
+     */
+    private static final int MAX_SINGLE_LOOKUPS = 2_000;
     /** A run still marked as running after this long was cut off by a restart. */
     private static final Duration ABANDONED_AFTER = Duration.ofHours(6);
     /** How many donations of the ledger are compared with the provider at a time. */
@@ -103,6 +111,7 @@ public class ReconciliationService {
     private final Duration outboxStaleAfter;
     private final Duration providerWindow;
     private final int providerPage;
+    private final Duration providerRetryPause;
     /** One run at a time, away from the threads that publish events and answer requests. */
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "reconciliation");
@@ -116,7 +125,8 @@ public class ReconciliationService {
             @Value("${microlift.reconciliation.confirm-after:30s}") Duration confirmAfter,
             @Value("${microlift.reconciliation.outbox-stale-after:15m}") Duration outboxStaleAfter,
             @Value("${microlift.reconciliation.provider-window:48h}") Duration providerWindow,
-            @Value("${microlift.reconciliation.provider-page-size:100}") int providerPage) {
+            @Value("${microlift.reconciliation.provider-page-size:100}") int providerPage,
+            @Value("${microlift.reconciliation.provider-retry-pause:2s}") Duration providerRetryPause) {
         this.runs = runs;
         this.findings = findings;
         this.donations = donations;
@@ -130,6 +140,7 @@ public class ReconciliationService {
         this.outboxStaleAfter = outboxStaleAfter;
         this.providerWindow = providerWindow;
         this.providerPage = Math.clamp(providerPage, 1, PaymentGateway.MAX_PAGE);
+        this.providerRetryPause = providerRetryPause;
     }
 
     @PreDestroy
@@ -376,18 +387,14 @@ public class ReconciliationService {
     private void compareWithProvider(Report report) {
         Instant until = Instant.now();
         Instant since = until.minus(providerWindow);
-        Map<String, GatewayPayment> atProvider;
-        try {
-            atProvider = providerPayments(since.minus(CREATED_BEFORE_CAPTURE), until);
-        } catch (RuntimeException e) {
-            report.failed(null, "The payment provider's list of payments could not be read, so no donation was compared"
-                    + " with it: " + reason(e));
-            return;
-        }
+        ProviderList list = providerPayments(since.minus(CREATED_BEFORE_CAPTURE), until);
+        Map<String, GatewayPayment> atProvider = list.payments();
         // Each donation the ledger counts as captured in the window, a page at a time. One that
         // is not in the provider's list is asked about on its own: it may have been created
-        // before the list begins, or the provider may not have it at all.
+        // before the list begins, the list may have stopped short, or the provider may not have
+        // it at all.
         int unanswered = 0;
+        int asked = 0;
         int inARow = 0;
         String lastReason = "";
         long afterId = 0;
@@ -404,10 +411,11 @@ public class ReconciliationService {
                 }
                 Optional<GatewayPayment> payment = Optional.ofNullable(atProvider.get(donation.getGatewayPaymentId()));
                 if (payment.isEmpty()) {
-                    if (inARow >= PROVIDER_GIVE_UP_AFTER) {
+                    if (inARow >= PROVIDER_GIVE_UP_AFTER || asked >= MAX_SINGLE_LOOKUPS) {
                         unanswered++;
                         continue;
                     }
+                    asked++;
                     try {
                         payment = gateway.findPayment(donation.getGatewayPaymentId());
                         inARow = 0;
@@ -426,21 +434,63 @@ public class ReconciliationService {
             }
         }
         if (unanswered > 0) {
-            report.failed(null, "The payment provider could not be asked about " + unanswered
-                    + " payments that were not in its list: " + lastReason);
+            List<String> why = new ArrayList<>();
+            if (list.failure() != null) {
+                why.add("its list of payments could be read only in part (" + atProvider.size() + " payments): "
+                        + list.failure());
+            }
+            if (asked >= MAX_SINGLE_LOOKUPS) {
+                why.add("a run asks about at most " + MAX_SINGLE_LOOKUPS + " payments one at a time");
+            }
+            if (!lastReason.isEmpty()) {
+                why.add("asking about a payment on its own failed: " + lastReason);
+            }
+            report.failed(null, unanswered + " captured donations could not be compared with the payment provider. "
+                    + String.join("; ", why) + ".");
         }
     }
 
-    /** Every payment the provider created in the time range, by ID, read a page at a time. */
-    private Map<String, GatewayPayment> providerPayments(Instant from, Instant to) {
+    /**
+     * Every payment the provider created in the time range, by ID, read a page at a time. A
+     * page that still does not come after a few tries ends the list there: what was read is
+     * kept, and the donations it lacks are asked about one at a time.
+     */
+    private ProviderList providerPayments(Instant from, Instant to) {
         Map<String, GatewayPayment> payments = new HashMap<>();
         for (int skip = 0; ; skip += providerPage) {
-            List<GatewayPayment> page = gateway.paymentsCreated(from, to, skip, providerPage);
+            List<GatewayPayment> page;
+            try {
+                page = providerPage(from, to, skip);
+            } catch (RuntimeException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw e; // the service is stopping, not the provider failing
+                }
+                log.warn("The payment provider's list of payments stops after {} payments: {}", payments.size(), reason(e));
+                return new ProviderList(payments, reason(e));
+            }
             page.forEach(payment -> payments.put(payment.id(), payment));
             if (page.size() < providerPage) {
-                return payments;
+                return new ProviderList(payments, null);
             }
         }
+    }
+
+    /** One page of the provider's list, asked for again after a growing pause if it does not come. */
+    private List<GatewayPayment> providerPage(Instant from, Instant to, int skip) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return gateway.paymentsCreated(from, to, skip, providerPage);
+            } catch (RuntimeException e) {
+                if (attempt >= PROVIDER_PAGE_TRIES) {
+                    throw e;
+                }
+                pause(providerRetryPause.multipliedBy(attempt));
+            }
+        }
+    }
+
+    /** The provider's payments by ID, and why the list stops short, if it does. */
+    private record ProviderList(Map<String, GatewayPayment> payments, String failure) {
     }
 
     /** Why the provider's view of a payment contradicts a captured donation; empty if it does not. */

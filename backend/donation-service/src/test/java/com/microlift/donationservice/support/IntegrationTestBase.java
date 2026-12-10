@@ -46,7 +46,8 @@ import tools.jackson.databind.ObjectMapper;
     "microlift.reconciliation.cron=-",
     "microlift.reconciliation.confirm-after=300ms",
     // The provider's list of payments comes two to a page, so a few donations take several pages.
-    "microlift.reconciliation.provider-page-size=2"})
+    "microlift.reconciliation.provider-page-size=2",
+    "microlift.reconciliation.provider-retry-pause=10ms"})
 @Import({ContainersConfig.class, TestJwtDecoderConfig.class})
 public abstract class IntegrationTestBase {
 

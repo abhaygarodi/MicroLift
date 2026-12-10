@@ -54,8 +54,9 @@ class ReconciliationIT extends IntegrationTestBase {
     }
 
     @AfterEach
-    void campaignServiceBackToNormal() {
+    void campaignServiceAndProviderBackToNormal() {
         CAMPAIGN_SERVICE.resetTotals();
+        provider().failListPages(0, 0);
     }
 
     @Test
@@ -216,6 +217,70 @@ class ReconciliationIT extends IntegrationTestBase {
     }
 
     @Test
+    void aPageOfTheProvidersListThatDoesNotComeIsAskedForAgain() {
+        long campaignId = newId();
+        for (int i = 0; i < 5; i++) {
+            donate(newId(), campaignId, 2_000 + i);
+        }
+        FakePaymentGateway provider = provider();
+        int lookupsBefore = provider.lookups();
+        // The second page fails twice; the third try brings it.
+        provider.failListPages(2, 2);
+
+        ReconciliationRun run = run();
+
+        List<String> captured = capturedPaymentIds();
+        long unknown = captured.stream().filter(paymentId -> !provider.knows(paymentId)).count();
+        assertThat(run.getPaymentsChecked()).isEqualTo(captured.size());
+        assertThat(provider.lookups() - lookupsBefore).isEqualTo(unknown);
+        assertThat(findingsAbout(campaignId, run)).isEmpty();
+        assertThat(providerCheckFailures(run)).isEmpty();
+    }
+
+    @Test
+    void whenTheProvidersListStopsShortTheDonationsMissingFromItAreAskedAboutOneAtATime() {
+        long campaignId = newId();
+        for (int i = 0; i < 5; i++) {
+            donate(newId(), campaignId, 3_000 + i);
+        }
+        FakePaymentGateway provider = provider();
+        int lookupsBefore = provider.lookups();
+        // Only the first page of two payments comes; every later page fails however often it is asked for.
+        provider.failListPages(2, Integer.MAX_VALUE);
+
+        ReconciliationRun run = run();
+
+        // Every captured donation is still compared: the ones not on that first page one at a time.
+        List<String> captured = capturedPaymentIds();
+        assertThat(run.getPaymentsChecked()).isEqualTo(captured.size());
+        assertThat(provider.lookups() - lookupsBefore).isBetween(captured.size() - 2, captured.size());
+        assertThat(findingsAbout(campaignId, run)).isEmpty();
+        assertThat(providerCheckFailures(run)).isEmpty();
+    }
+
+    @Test
+    void whenTheProviderCannotBeAskedAtAllTheRunSaysSoInsteadOfSayingAllIsWell() {
+        long campaignId = newId();
+        donate(newId(), campaignId, 4_000);
+        // Every page fails, and so does every question about a single payment.
+        provider().failListPages(0, Integer.MAX_VALUE);
+        provider().failLookups(true);
+
+        ReconciliationRun run;
+        try {
+            run = run();
+        } finally {
+            provider().failLookups(false);
+        }
+
+        assertThat(run.getChecksFailed()).isPositive();
+        assertThat(providerCheckFailures(run)).singleElement().satisfies(detail -> assertThat(detail)
+                .contains("could not be compared with the payment provider")
+                .contains("read only in part (0 payments)")
+                .contains("asking about a payment on its own failed"));
+    }
+
+    @Test
     void eventsThatHaveWaitedTooLongToBeSentAreReported() {
         // The publisher sends anything it can see within a moment. This row is written and read
         // inside one transaction that is never committed, so only this run ever sees it.
@@ -312,6 +377,24 @@ class ReconciliationIT extends IntegrationTestBase {
     private List<ReconciliationFinding> findingsAbout(long campaignId, ReconciliationRun run) {
         return reconciliation.findingsOf(run.getId()).stream()
                 .filter(finding -> Long.valueOf(campaignId).equals(finding.getCampaignId())).toList();
+    }
+
+    /** What the run says about comparisons with the payment provider it could not make. */
+    private List<String> providerCheckFailures(ReconciliationRun run) {
+        return reconciliation.findingsOf(run.getId()).stream()
+                .filter(finding -> finding.getKind() == Kind.CHECK_FAILED)
+                .map(ReconciliationFinding::getDetail)
+                .filter(detail -> detail.contains("payment provider")).toList();
+    }
+
+    /** The provider's payment IDs of every donation the ledger counts as captured, other tests' too. */
+    private List<String> capturedPaymentIds() {
+        return jdbc.queryForList("SELECT gateway_payment_id FROM donations"
+                + " WHERE status = 'CAPTURED' AND gateway = 'FAKE' AND gateway_payment_id IS NOT NULL", String.class);
+    }
+
+    private FakePaymentGateway provider() {
+        return (FakePaymentGateway) gateway;
     }
 
     @SuppressWarnings("unchecked")

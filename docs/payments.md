@@ -149,8 +149,15 @@ changes no money and repairs nothing; it compares, and writes down what it finds
 The provider's payments are read as a list, 100 to a call, from a day before the 48 hours
 (a payment is created a moment before it is captured), and each captured donation is
 compared with its entry. A donation whose payment is not in the list is asked about on its
-own. So 5,000 donations cost about 50 calls to Razorpay rather than 5,000, and every one is
-compared, however busy the two days were.
+own. The list holds every payment created at Razorpay in those three days, failed and
+abandoned ones too, so the run makes one call per 100 of them: 5,000 payments cost about 50
+calls rather than one per donation, and every donation is compared, however busy the days
+were.
+
+A page of the list that does not come is asked for twice more, after 2 and then 4 seconds
+(`microlift.reconciliation.provider-retry-pause`). If it still does not come, the list ends
+there and the donations missing from it are asked about one at a time, up to 2,000 in a
+run. Only the donations that could not be asked about at all count as "could not check".
 
 Two rules keep the result honest:
 

@@ -26,6 +26,9 @@ public class FakePaymentGateway implements PaymentGateway {
     private final Map<String, GatewayPayment> payments = new ConcurrentHashMap<>();
     private final Map<String, Instant> created = new ConcurrentHashMap<>();
     private final AtomicInteger lookups = new AtomicInteger();
+    private final AtomicInteger listFailures = new AtomicInteger();
+    private volatile int listFailuresFrom;
+    private volatile boolean lookupsFail;
 
     public FakePaymentGateway(String signingSecret) {
         this.signingSecret = signingSecret;
@@ -82,6 +85,9 @@ public class FakePaymentGateway implements PaymentGateway {
     @Override
     public Optional<GatewayPayment> findPayment(String paymentId) {
         lookups.incrementAndGet();
+        if (lookupsFail) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The payment provider is not available");
+        }
         return Optional.ofNullable(payments.get(paymentId));
     }
 
@@ -90,13 +96,30 @@ public class FakePaymentGateway implements PaymentGateway {
         return payments.containsKey(paymentId);
     }
 
+    /** Makes every {@link #findPayment} fail until called with false. For tests of a provider that does not answer. */
+    public void failLookups(boolean fail) {
+        lookupsFail = fail;
+    }
+
     /** How many payments have been looked up one at a time ({@link #findPayment}), for tests. */
     public int lookups() {
         return lookups.get();
     }
 
+    /**
+     * Makes the next {@code times} requests for a page of the payment list fail, for pages from
+     * {@code fromSkip} on. For tests of a provider that does not answer; 0 times ends it.
+     */
+    public void failListPages(int fromSkip, int times) {
+        listFailuresFrom = fromSkip;
+        listFailures.set(times);
+    }
+
     @Override
     public List<GatewayPayment> paymentsCreated(Instant from, Instant to, int skip, int count) {
+        if (skip >= listFailuresFrom && listFailures.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The payment provider is not available");
+        }
         // To the second, as the real provider does.
         long first = from.getEpochSecond();
         long last = to.getEpochSecond();
