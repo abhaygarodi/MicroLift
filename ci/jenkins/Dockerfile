@@ -1,7 +1,8 @@
-# syntax=docker/dockerfile:1
 # The Jenkins controller: the pinned LTS release with the plugins in plugins.lock.txt, set up at
 # start from casc.yaml (Configuration as Code), so there is no setup wizard and nothing to click.
 # It runs no builds itself: they go to the agent (agent.Dockerfile). Used by ci/local.
+# No "# syntax=" line: the Docker engine's own Dockerfile support is enough here, and a
+# syntax image is looked up on Docker Hub at every build, which fails on a poor connection.
 FROM jenkins/jenkins:2.580.3-lts-jdk21@sha256:161ec15b027ea80911256552191034bf2aaede1aa39dd06ca1fef60d9b585be5
 
 COPY --chown=jenkins:jenkins plugins.lock.txt /usr/share/jenkins/ref/plugins.txt

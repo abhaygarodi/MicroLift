@@ -1,10 +1,11 @@
-# syntax=docker/dockerfile:1
 # The build agent (label "linux-docker"): what the Jenkinsfile's stages need and nothing more.
 #   - JDK 21 (the base image), git, bash, curl and the usual text tools;
 #   - the Docker CLI with buildx, which runs every other tool from a pinned image
 #     (ci/scripts/tools.sh) on the Docker engine of the machine, through its socket;
 #   - Node.js 24 for the web app.
 # The controller starts it over SSH. Used by ci/local; see docs/ci/local.md.
+# No "# syntax=" line: the Docker engine's own Dockerfile support is enough here, and a
+# syntax image is looked up on Docker Hub at every build, which fails on a poor connection.
 FROM docker:29.10.1-cli@sha256:f65e9c50deb9606383e317aabf6ea5336a5e81721ff038de7ec988b998a6336c AS docker-cli
 FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS node
 
