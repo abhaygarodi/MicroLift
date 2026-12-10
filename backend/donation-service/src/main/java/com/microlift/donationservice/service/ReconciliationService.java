@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +53,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <li><b>Payouts.</b> What was paid out or is set aside for a campaign must not exceed what
  * it received after the provider's fees.</li>
  * <li><b>The payment provider.</b> Every donation captured in the last days must be a
- * captured, unrefunded payment of the same amount at the provider.</li>
+ * captured, unrefunded payment of the same amount at the provider. The provider's payments
+ * are read as a list, a page at a time, so a busy day costs a few calls, not one per
+ * donation.</li>
  * </ol>
  *
  * <p>Money is in motion while this runs, so a total that differs is looked at again after a
@@ -75,6 +78,14 @@ public class ReconciliationService {
     private static final int PROVIDER_GIVE_UP_AFTER = 5;
     /** A run still marked as running after this long was cut off by a restart. */
     private static final Duration ABANDONED_AFTER = Duration.ofHours(6);
+    /** How many donations of the ledger are compared with the provider at a time. */
+    private static final int LEDGER_PAGE = 500;
+    /**
+     * A payment is created at the provider before it is captured, usually moments before. The
+     * provider's list is read from this much earlier than the window, so a payment captured
+     * inside the window but created just before it is in the list too.
+     */
+    private static final Duration CREATED_BEFORE_CAPTURE = Duration.ofDays(1);
 
     private static final String LEDGER_SUM =
             "COALESCE(SUM(CASE WHEN status = 'CAPTURED' THEN amount_minor ELSE 0 END), 0)";
@@ -91,7 +102,7 @@ public class ReconciliationService {
     private final Duration confirmAfter;
     private final Duration outboxStaleAfter;
     private final Duration providerWindow;
-    private final int maxPayments;
+    private final int providerPage;
     /** One run at a time, away from the threads that publish events and answer requests. */
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "reconciliation");
@@ -105,7 +116,7 @@ public class ReconciliationService {
             @Value("${microlift.reconciliation.confirm-after:30s}") Duration confirmAfter,
             @Value("${microlift.reconciliation.outbox-stale-after:15m}") Duration outboxStaleAfter,
             @Value("${microlift.reconciliation.provider-window:48h}") Duration providerWindow,
-            @Value("${microlift.reconciliation.max-payments:2000}") int maxPayments) {
+            @Value("${microlift.reconciliation.provider-page-size:100}") int providerPage) {
         this.runs = runs;
         this.findings = findings;
         this.donations = donations;
@@ -118,7 +129,7 @@ public class ReconciliationService {
         this.confirmAfter = confirmAfter;
         this.outboxStaleAfter = outboxStaleAfter;
         this.providerWindow = providerWindow;
-        this.maxPayments = maxPayments;
+        this.providerPage = Math.clamp(providerPage, 1, PaymentGateway.MAX_PAGE);
     }
 
     @PreDestroy
@@ -363,42 +374,72 @@ public class ReconciliationService {
     // ---- 4. what the payment provider says ----
 
     private void compareWithProvider(Report report) {
-        List<Donation> recent = donations.findByStatusAndGatewayAndCapturedAtAfterOrderByIdAsc(Donation.Status.CAPTURED,
-                gateway.name(), Instant.now().minus(providerWindow), Limit.of(maxPayments + 1));
-        if (recent.size() > maxPayments) {
-            recent = recent.subList(0, maxPayments);
-            report.failed(null, "More than " + maxPayments + " donations were captured in the last "
-                    + providerWindow.toHours() + " hours; only the first " + maxPayments
-                    + " were compared with the payment provider.");
+        Instant until = Instant.now();
+        Instant since = until.minus(providerWindow);
+        Map<String, GatewayPayment> atProvider;
+        try {
+            atProvider = providerPayments(since.minus(CREATED_BEFORE_CAPTURE), until);
+        } catch (RuntimeException e) {
+            report.failed(null, "The payment provider's list of payments could not be read, so no donation was compared"
+                    + " with it: " + reason(e));
+            return;
         }
+        // Each donation the ledger counts as captured in the window, a page at a time. One that
+        // is not in the provider's list is asked about on its own: it may have been created
+        // before the list begins, or the provider may not have it at all.
         int unanswered = 0;
         int inARow = 0;
         String lastReason = "";
-        for (Donation donation : recent) {
-            if (donation.getGatewayPaymentId() == null) {
-                continue;
+        long afterId = 0;
+        while (true) {
+            List<Donation> page = donations.findByStatusAndGatewayAndCapturedAtBetweenAndIdGreaterThanOrderByIdAsc(
+                    Donation.Status.CAPTURED, gateway.name(), since, until, afterId, Limit.of(LEDGER_PAGE));
+            if (page.isEmpty()) {
+                break;
             }
-            Optional<GatewayPayment> payment;
-            try {
-                payment = gateway.findPayment(donation.getGatewayPaymentId());
-                inARow = 0;
-            } catch (RuntimeException e) {
-                unanswered++;
-                lastReason = reason(e);
-                if (++inARow >= PROVIDER_GIVE_UP_AFTER) {
-                    unanswered = recent.size() - report.paymentsChecked;
-                    break;
+            afterId = page.getLast().getId();
+            for (Donation donation : page) {
+                if (donation.getGatewayPaymentId() == null) {
+                    continue;
                 }
-                continue;
+                Optional<GatewayPayment> payment = Optional.ofNullable(atProvider.get(donation.getGatewayPaymentId()));
+                if (payment.isEmpty()) {
+                    if (inARow >= PROVIDER_GIVE_UP_AFTER) {
+                        unanswered++;
+                        continue;
+                    }
+                    try {
+                        payment = gateway.findPayment(donation.getGatewayPaymentId());
+                        inARow = 0;
+                    } catch (RuntimeException e) {
+                        unanswered++;
+                        inARow++;
+                        lastReason = reason(e);
+                        continue;
+                    }
+                }
+                report.paymentsChecked++;
+                Optional<GatewayPayment> found = payment;
+                disagreement(donation, found).ifPresent(why -> report.add(new ReconciliationFinding(
+                        Kind.PROVIDER_MISMATCH, donation.getCampaignId(), donation.getId(), donation.getAmountMinor(),
+                        found.map(GatewayPayment::amountMinor).orElse(null), why)));
             }
-            report.paymentsChecked++;
-            disagreement(donation, payment).ifPresent(why -> report.add(new ReconciliationFinding(Kind.PROVIDER_MISMATCH,
-                    donation.getCampaignId(), donation.getId(), donation.getAmountMinor(),
-                    payment.map(GatewayPayment::amountMinor).orElse(null), why)));
         }
         if (unanswered > 0) {
-            report.failed(null, "The payment provider could not be asked about " + unanswered + " of " + recent.size()
-                    + " payments: " + lastReason);
+            report.failed(null, "The payment provider could not be asked about " + unanswered
+                    + " payments that were not in its list: " + lastReason);
+        }
+    }
+
+    /** Every payment the provider created in the time range, by ID, read a page at a time. */
+    private Map<String, GatewayPayment> providerPayments(Instant from, Instant to) {
+        Map<String, GatewayPayment> payments = new HashMap<>();
+        for (int skip = 0; ; skip += providerPage) {
+            List<GatewayPayment> page = gateway.paymentsCreated(from, to, skip, providerPage);
+            page.forEach(payment -> payments.put(payment.id(), payment));
+            if (page.size() < providerPage) {
+                return payments;
+            }
         }
     }
 

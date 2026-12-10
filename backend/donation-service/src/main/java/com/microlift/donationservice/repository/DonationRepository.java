@@ -42,9 +42,12 @@ public interface DonationRepository extends JpaRepository<Donation, Long> {
     /** The oldest donations still in a state since before the given moment. */
     List<Donation> findByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(Donation.Status status, Instant before, Limit limit);
 
-    /** Donations a provider took the money for since the given moment, oldest first. */
-    List<Donation> findByStatusAndGatewayAndCapturedAtAfterOrderByIdAsc(Donation.Status status, String gateway,
-            Instant after, Limit limit);
+    /**
+     * Donations in a state, taken by one provider in a time range (both ends included), with an
+     * ID above {@code afterId}, in ID order: one page at a time, for the reconciliation.
+     */
+    List<Donation> findByStatusAndGatewayAndCapturedAtBetweenAndIdGreaterThanOrderByIdAsc(Donation.Status status,
+            String gateway, Instant from, Instant to, Long afterId, Limit limit);
 
     @Query("select coalesce(sum(d.amountMinor), 0) from Donation d where d.campaignId = :campaignId and d.status = :status")
     long sumByCampaignAndStatus(@Param("campaignId") Long campaignId, @Param("status") Donation.Status status);

@@ -3,6 +3,7 @@ package com.microlift.donationservice.payments;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -108,11 +109,29 @@ public class RazorpayPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public List<GatewayPayment> paymentsOfOrder(String orderId) {
-        Map<String, Object> answer = call(() -> api.get().uri("/v1/orders/{id}/payments", orderId).retrieve().body(JSON));
+        return items(call(() -> api.get().uri("/v1/orders/{id}/payments", orderId).retrieve().body(JSON)));
+    }
+
+    /** Razorpay's list of payments: {@code from} and {@code to} in Unix seconds, newest first. */
+    @Override
+    public List<GatewayPayment> paymentsCreated(Instant from, Instant to, int skip, int count) {
+        if (count < 1 || count > MAX_PAGE || skip < 0) {
+            throw new IllegalArgumentException("count must be 1 to " + MAX_PAGE + " and skip not negative");
+        }
+        return items(call(() -> api.get().uri(uri -> uri.path("/v1/payments")
+                .queryParam("from", from.getEpochSecond())
+                .queryParam("to", to.getEpochSecond())
+                .queryParam("skip", skip)
+                .queryParam("count", count)
+                .build()).retrieve().body(JSON)));
+    }
+
+    /** The payments in one of Razorpay's collections ({@code {"entity":"collection","items":[...]}}). */
+    @SuppressWarnings("unchecked")
+    private static List<GatewayPayment> items(Map<String, Object> collection) {
         List<GatewayPayment> payments = new ArrayList<>();
-        if (answer.get("items") instanceof List<?> items) {
+        if (collection.get("items") instanceof List<?> items) {
             for (Object item : items) {
                 if (item instanceof Map<?, ?> entity) {
                     payments.add(payment((Map<String, Object>) entity));

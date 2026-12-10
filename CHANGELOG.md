@@ -311,6 +311,12 @@ All notable changes are recorded here. The format follows
   `username` in user responses. Every amount in the API is now in paise.
 
 ### Fixed
+- The nightly reconciliation compared at most 2,000 payments with Razorpay, one call each, and
+  ended as `INCOMPLETE` whenever more donations were captured in 48 hours (as after the load
+  tests; in production, from about 1,000 donations a day). It now reads Razorpay's list of
+  payments, 100 to a call, and compares every captured donation against it. Only a payment
+  missing from the list is asked about on its own. The setting `max-payments` is replaced by
+  `provider-page-size` (default 100, Razorpay's limit).
 - A request could wait 50 to 60 seconds in the gateway without ever reaching a service (seen
   a few times in load tests, until the caller gave up). The gateway waited forever for a
   service's answer and kept idle connections to the services forever. Now a service has 15

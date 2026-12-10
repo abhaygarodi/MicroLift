@@ -146,6 +146,12 @@ changes no money and repairs nothing; it compares, and writes down what it finds
 | Payouts paid or waiting against what each campaign received after fees | `PAYOUTS_EXCEED_FUNDS`: a donation was refunded after a payout was requested or paid |
 | Every donation captured in the last 48 hours against the payment at the provider | `PROVIDER_MISMATCH`: the provider has no such payment, reports it as refunded or not captured, took a different amount, or has refunded part of it |
 
+The provider's payments are read as a list, 100 to a call, from a day before the 48 hours
+(a payment is created a moment before it is captured), and each captured donation is
+compared with its entry. A donation whose payment is not in the list is asked about on its
+own. So 5,000 donations cost about 50 calls to Razorpay rather than 5,000, and every one is
+compared, however busy the two days were.
+
 Two rules keep the result honest:
 
 - **Money in motion is not a discrepancy.** A total that differs is read again after 30

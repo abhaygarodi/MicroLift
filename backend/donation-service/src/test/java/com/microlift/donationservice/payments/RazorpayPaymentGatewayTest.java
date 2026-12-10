@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -41,8 +42,9 @@ class RazorpayPaymentGatewayTest {
         razorpay = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         razorpay.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
+            String query = exchange.getRequestURI().getRawQuery();
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            requests.add(exchange.getRequestMethod() + " " + path + " " + body + " ["
+            requests.add(exchange.getRequestMethod() + " " + path + (query == null ? "" : "?" + query) + " " + body + " ["
                     + exchange.getRequestHeaders().getFirst("Authorization") + "]");
             String answer;
             int status = 200;
@@ -55,6 +57,9 @@ class RazorpayPaymentGatewayTest {
             } else if (path.equals("/v1/orders/order_ABC/payments")) {
                 answer = "{\"entity\":\"collection\",\"count\":2,\"items\":[" + payment("pay_failed", "failed", "null", "null")
                         + "," + payment("pay_captured", "captured", "591", "90") + "]}";
+            } else if (path.equals("/v1/payments")) {
+                answer = "{\"entity\":\"collection\",\"count\":2,\"items\":[" + payment("pay_captured", "captured", "591", "90")
+                        + "," + payment("pay_failed", "failed", "null", "null") + "]}";
             } else if (path.equals("/v1/orders/order_untouched/payments")) {
                 answer = "{\"entity\":\"collection\",\"count\":0,\"items\":[]}";
             } else if (path.equals("/v1/payments/pay_partly_refunded")) {
@@ -136,6 +141,22 @@ class RazorpayPaymentGatewayTest {
                         org.assertj.core.groups.Tuple.tuple("pay_captured", PaymentState.CAPTURED, 591L));
         assertThat(gateway.paymentsOfOrder("order_untouched")).isEmpty();
         assertThat(requests.get(0)).startsWith("GET /v1/orders/order_ABC/payments ");
+    }
+
+    @Test
+    void thePaymentsCreatedInATimeRangeAreReadAPageAtATime() {
+        Instant from = Instant.parse("2026-12-08T00:00:00Z");
+        Instant to = Instant.parse("2026-12-10T00:00:00Z");
+
+        List<GatewayPayment> page = gateway.paymentsCreated(from, to, 100, 100);
+
+        assertThat(page).extracting(GatewayPayment::id, GatewayPayment::state).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("pay_captured", PaymentState.CAPTURED),
+                org.assertj.core.groups.Tuple.tuple("pay_failed", PaymentState.FAILED));
+        assertThat(requests).singleElement().satisfies(request -> assertThat(request).startsWith("GET /v1/payments?from="
+                + from.getEpochSecond() + "&to=" + to.getEpochSecond() + "&skip=100&count=100 "));
+        // Razorpay gives at most 100 to a page.
+        assertThatThrownBy(() -> gateway.paymentsCreated(from, to, 0, 101)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

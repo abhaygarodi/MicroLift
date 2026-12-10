@@ -6,6 +6,8 @@ import com.microlift.common.security.TestTokens;
 import com.microlift.donationservice.entity.ReconciliationFinding;
 import com.microlift.donationservice.entity.ReconciliationFinding.Kind;
 import com.microlift.donationservice.entity.ReconciliationRun;
+import com.microlift.donationservice.payments.FakePaymentGateway;
+import com.microlift.donationservice.payments.PaymentGateway;
 import com.microlift.donationservice.service.ReconciliationService;
 import com.microlift.donationservice.support.IntegrationTestBase;
 import java.time.Duration;
@@ -41,6 +43,9 @@ class ReconciliationIT extends IntegrationTestBase {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Autowired
+    private PaymentGateway gateway;
 
     @BeforeEach
     void noRunInProgress() {
@@ -186,6 +191,28 @@ class ReconciliationIT extends IntegrationTestBase {
             assertThat(finding.getDetail()).contains(invented);
         });
         assertThat(findings).noneMatch(finding -> finding.getDonationId().equals(((Number) known.get("id")).longValue()));
+    }
+
+    @Test
+    void everyCapturedDonationIsComparedThroughTheProvidersListAPageAtATime() {
+        long campaignId = newId();
+        for (int i = 0; i < 5; i++) {
+            donate(newId(), campaignId, 1_000 + i);
+        }
+        FakePaymentGateway provider = (FakePaymentGateway) gateway;
+        int lookupsBefore = provider.lookups();
+
+        ReconciliationRun run = run();
+
+        // Every captured donation is compared, however many there are. A payment in the
+        // provider's list is not asked about on its own; only the ones the provider does not
+        // have are (other tests record notifications for payments they made up).
+        List<String> captured = jdbc.queryForList("SELECT gateway_payment_id FROM donations"
+                + " WHERE status = 'CAPTURED' AND gateway = 'FAKE' AND gateway_payment_id IS NOT NULL", String.class);
+        long unknown = captured.stream().filter(paymentId -> !provider.knows(paymentId)).count();
+        assertThat(run.getPaymentsChecked()).isEqualTo(captured.size());
+        assertThat(provider.lookups() - lookupsBefore).isEqualTo(unknown);
+        assertThat(findingsAbout(campaignId, run)).isEmpty();
     }
 
     @Test

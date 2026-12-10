@@ -44,7 +44,9 @@ import tools.jackson.databind.ObjectMapper;
     "microlift.payments.reconcile.interval-ms=86400000",
     // Nor does the nightly reconciliation start by itself. A differing total is looked at again quickly.
     "microlift.reconciliation.cron=-",
-    "microlift.reconciliation.confirm-after=300ms"})
+    "microlift.reconciliation.confirm-after=300ms",
+    // The provider's list of payments comes two to a page, so a few donations take several pages.
+    "microlift.reconciliation.provider-page-size=2"})
 @Import({ContainersConfig.class, TestJwtDecoderConfig.class})
 public abstract class IntegrationTestBase {
 

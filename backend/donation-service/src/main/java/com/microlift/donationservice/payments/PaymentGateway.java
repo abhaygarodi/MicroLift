@@ -1,5 +1,6 @@
 package com.microlift.donationservice.payments;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,6 +11,9 @@ import java.util.Optional;
  * the provider speaking.
  */
 public interface PaymentGateway {
+
+    /** The most payments {@link #paymentsCreated} returns in one call (Razorpay's own limit). */
+    int MAX_PAGE = 100;
 
     /** A short upper-case name stored with each donation, for example {@code RAZORPAY}. */
     String name();
@@ -34,6 +38,14 @@ public interface PaymentGateway {
 
     /** Every payment attempt the provider has for an order; empty if nobody tried to pay it. */
     List<GatewayPayment> paymentsOfOrder(String orderId);
+
+    /**
+     * One page of the payments the provider created from {@code from} to {@code to}
+     * (both included, to the second), newest first: the first {@code skip} are passed over
+     * and at most {@code count} (up to {@link #MAX_PAGE}) are returned. A page shorter than
+     * {@code count} is the last. Fails if the provider cannot be asked.
+     */
+    List<GatewayPayment> paymentsCreated(Instant from, Instant to, int skip, int count);
 
     /** Takes the money of an authorised payment. Returns the payment as it is afterwards. */
     GatewayPayment capture(String paymentId, long amountMinor, String currency);

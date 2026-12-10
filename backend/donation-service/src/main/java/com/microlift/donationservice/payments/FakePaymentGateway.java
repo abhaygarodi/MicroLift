@@ -1,11 +1,13 @@
 package com.microlift.donationservice.payments;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,6 +24,8 @@ public class FakePaymentGateway implements PaymentGateway {
     private final String signingSecret;
     private final Map<String, GatewayOrder> orders = new ConcurrentHashMap<>();
     private final Map<String, GatewayPayment> payments = new ConcurrentHashMap<>();
+    private final Map<String, Instant> created = new ConcurrentHashMap<>();
+    private final AtomicInteger lookups = new AtomicInteger();
 
     public FakePaymentGateway(String signingSecret) {
         this.signingSecret = signingSecret;
@@ -57,6 +61,7 @@ public class FakePaymentGateway implements PaymentGateway {
         String paymentId = "pay_fake_" + UUID.randomUUID().toString().replace("-", "");
         payments.put(paymentId, new GatewayPayment(paymentId, orderId, order.amountMinor(), order.currency(),
                 PaymentState.CAPTURED, "fake", 0, 0, 0));
+        created.put(paymentId, Instant.now());
         return new CheckoutResult(orderId, paymentId, HmacSignatures.sign(orderId + "|" + paymentId, signingSecret));
     }
 
@@ -76,7 +81,32 @@ public class FakePaymentGateway implements PaymentGateway {
 
     @Override
     public Optional<GatewayPayment> findPayment(String paymentId) {
+        lookups.incrementAndGet();
         return Optional.ofNullable(payments.get(paymentId));
+    }
+
+    /** Whether this stand-in has the payment, without counting as a lookup. For tests. */
+    public boolean knows(String paymentId) {
+        return payments.containsKey(paymentId);
+    }
+
+    /** How many payments have been looked up one at a time ({@link #findPayment}), for tests. */
+    public int lookups() {
+        return lookups.get();
+    }
+
+    @Override
+    public List<GatewayPayment> paymentsCreated(Instant from, Instant to, int skip, int count) {
+        // To the second, as the real provider does.
+        long first = from.getEpochSecond();
+        long last = to.getEpochSecond();
+        return created.entrySet().stream()
+                .filter(entry -> entry.getValue().getEpochSecond() >= first && entry.getValue().getEpochSecond() <= last)
+                .sorted(Map.Entry.<String, Instant>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .skip(skip)
+                .limit(count)
+                .map(entry -> payments.get(entry.getKey()))
+                .toList();
     }
 
     @Override
