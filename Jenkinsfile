@@ -75,6 +75,9 @@ pipeline {
                     // Packages already in the agent's cache are not fetched again; each is still
                     // checked against the lock file's hash.
                     sh 'npm ci --prefer-offline --no-audit --no-fund'
+                    // npm skips a package built for this system (Next.js' compiler) without an
+                    // error if its download fails; this stops the build there instead.
+                    sh 'npm run check:install'
                     sh 'npm run verify'
                     sh 'npm run build'
                 }

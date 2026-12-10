@@ -84,6 +84,13 @@ jenkins:
                   value: -Xmx768m
                 - key: npm_config_cache
                   value: /var/lib/docker/volumes/microlift-ci-cache/_data/npm
+                # On a slow connection a large package (Next.js' compiler, ~40 MB) takes longer
+                # than npm's default 5 minutes, and npm then skips it: allow 30 minutes and more
+                # tries. Downloaded once, it stays in the cache above.
+                - key: npm_config_fetch_timeout
+                  value: "1800000"
+                - key: npm_config_fetch_retries
+                  value: "5"
                 # Testcontainers reaches the containers it starts at the ports published for
                 # them. Docker Desktop opens those ports on the computer itself, not inside its
                 # Linux VM, so the bridge gateway Testcontainers would use refuses them;

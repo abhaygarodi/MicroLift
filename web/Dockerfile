@@ -7,8 +7,10 @@ FROM node:24-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
-# The npm cache is kept in a build cache, so packages download once.
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY scripts/check-platform-packages.mjs scripts/
+# The npm cache is kept in a build cache, so packages download once. npm skips a package
+# built for this system (Next.js' compiler) if its download fails: the check stops the build.
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund && npm run check:install
 COPY . .
 RUN npm run build
 
