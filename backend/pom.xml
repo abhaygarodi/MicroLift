@@ -143,7 +143,34 @@
             <!-- Test coverage. The agent is added to the unit and the integration test runs (both
                  read the argLine property), which record into one file, target/jacoco.exec; the
                  report in target/site/jacoco (jacoco.xml) is what SonarQube reads. The check
-                 fails the build below the minimums above. -->
+                 fails the build below the minimums above.
+                 The agent adds to target/jacoco.exec, so a build without "clean" would still count
+                 the hits of earlier builds' tests, and deleting tests would not lower coverage:
+                 each build starts by removing that file. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>forget-earlier-coverage</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset>
+                                    <directory>${project.build.directory}</directory>
+                                    <includes>
+                                        <include>jacoco.exec</include>
+                                    </includes>
+                                </fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
@@ -192,4 +219,34 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- With -DskipITs (no Docker) only the unit tests run, and coverage is far below the
+             minimum: the report is still written, the check is skipped. -->
+        <profile>
+            <id>without-integration-tests</id>
+            <activation>
+                <property>
+                    <name>skipITs</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>check</id>
+                                <configuration>
+                                    <skip>true</skip>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

@@ -54,9 +54,11 @@ pipeline {
         stage('Backend') {
             steps {
                 // Checkstyle, unit tests, and integration tests against real MySQL, RabbitMQ,
-                // Redis and object storage in containers (Testcontainers).
+                // Redis and object storage in containers (Testcontainers), and the coverage
+                // minimum. "clean" because the work folder is kept between builds: coverage must
+                // count only this build's tests.
                 dir('backend') {
-                    sh './mvnw -B -ntp verify'
+                    sh './mvnw -B -ntp clean verify'
                 }
             }
             post {
@@ -143,8 +145,12 @@ pipeline {
         stage('SonarQube') {
             when { expression { isReleaseBranch() } }
             steps {
-                withSonarQubeEnv('sonarqube') {
-                    dir('backend') {
+                // Each analysis runs in its own folder: when withSonarQubeEnv ends, the plugin
+                // links the build to the first report-task.txt below the folder it was called
+                // in, and waitForQualityGate waits on that one. From the workspace root it could
+                // pick the other project's report (or an earlier build's) and skip a gate.
+                dir('backend') {
+                    withSonarQubeEnv('sonarqube') {
                         // The classes and coverage reports of the Backend stage are analysed.
                         sh './mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar'
                     }
@@ -152,8 +158,10 @@ pipeline {
                 timeout(time: 10, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
                 }
-                withSonarQubeEnv('sonarqube') {
-                    sh 'ci/scripts/sonar-web.sh'
+                dir('web') {
+                    withSonarQubeEnv('sonarqube') {
+                        sh '../ci/scripts/sonar-web.sh'
+                    }
                 }
                 timeout(time: 10, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
