@@ -24,10 +24,13 @@ spring:
         webflux:
           # Calls to the services. Without limits a request lost on its way to a service,
           # or a service that never answers, holds the caller until the caller gives up
-          # (seen in load tests: 50-60 s). The answer limit is longer than anything a service
-          # may legitimately take (a Razorpay call: 3 s to connect + 10 s to answer); past
-          # it the caller gets 504. Idle connections are closed well before a service would
-          # close them (Tomcat: 60 s), and none is kept for long, so a connection to a
+          # (seen in load tests: 50-60 s). Past the answer limit the caller gets 504. It is
+          # longer than one Razorpay call may take (3 s to connect + 10 s to answer), but
+          # confirming a donation can make two in the worst case (read the payment, then
+          # capture it). A 504 there does not mean the donation failed: the service carries
+          # on, confirming again is safe, and Razorpay's notification or the job that settles
+          # pending donations records it otherwise. Idle connections are closed well before
+          # a service would close them (Tomcat: 60 s), and none is kept for long, so a connection to a
           # service that was restarted or moved is not reused.
           httpclient:
             connect-timeout: 2000

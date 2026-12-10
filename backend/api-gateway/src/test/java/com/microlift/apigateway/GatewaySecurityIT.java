@@ -244,15 +244,22 @@ class GatewaySecurityIT {
     void paymentNotificationsHaveABudgetOfTheirOwnAboveTheOneForVisitors() throws Exception {
         // More notifications at once than a visitor may send requests (a burst of 40)
         int notifications = 60;
-        List<Integer> statuses = new ArrayList<>();
+        List<HttpResponse<String>> answers = new ArrayList<>();
         for (int notification = 0; notification < notifications; notification++) {
-            statuses.add(sendFrom("203.0.113.30", "POST", "/api/v1/webhooks/razorpay").statusCode());
+            answers.add(sendFrom("203.0.113.30", "POST", "/api/v1/webhooks/razorpay"));
         }
 
-        assertThat(statuses).containsOnly(200);
+        assertThat(answers).allSatisfy(answer -> {
+            assertThat(answer.statusCode()).isEqualTo(200);
+            // Counted against the notifications' budget, not a visitor's: the requests come
+            // quickly enough that a visitor's budget could keep up, so only the header tells.
+            assertThat(answer.headers().firstValue("X-RateLimit-Burst-Capacity")).contains("300");
+        });
         assertThat(BACKEND.calls).hasSize(notifications).allMatch(call -> call.equals("POST /api/v1/webhooks/razorpay [null]"));
-        // The visitor budget of the same address is a different one and still full.
-        assertThat(sendFrom("203.0.113.30", "GET", "/api/v1/campaigns/active").statusCode()).isEqualTo(200);
+        // A visitor's request from the same address is counted against a visitor's budget.
+        HttpResponse<String> visitor = sendFrom("203.0.113.30", "GET", "/api/v1/campaigns/active");
+        assertThat(visitor.statusCode()).isEqualTo(200);
+        assertThat(visitor.headers().firstValue("X-RateLimit-Burst-Capacity")).contains("40");
         // Only Razorpay's POST is public; nothing else is served under that path.
         assertThat(sendFrom("203.0.113.30", "GET", "/api/v1/webhooks/razorpay").statusCode()).isEqualTo(401);
     }
