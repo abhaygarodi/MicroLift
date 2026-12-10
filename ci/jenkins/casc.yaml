@@ -1,0 +1,163 @@
+# The whole Jenkins setup for local CI (ci/local), read at every start by the Configuration as
+# Code plugin. A change made in the web pages is lost at the next start: change this file and
+# restart Jenkins (docker compose -f ci/local/compose.yaml restart jenkins).
+#
+# ${name} values are secrets: Jenkins reads each from the file /run/secrets/<name>, which
+# ci/local/compose.yaml fills from ci/local/.env (git-ignored, written by ci/local/up.sh).
+# ${readFile:...} reads a key from the keys volume that up.sh fills.
+
+jenkins:
+  systemMessage: >-
+    MicroLift local CI. Set up from ci/jenkins/casc.yaml; changes made here are lost at restart.
+  # Builds never run on the controller.
+  numExecutors: 0
+  mode: EXCLUSIVE
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          name: Administrator
+          password: ${jenkins-admin-password}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  # Protection against cross-site requests (crumbs) is on by default.
+  markupFormatter: plainText
+  # Settings the Jenkinsfile reads (see its header).
+  globalNodeProperties:
+    - envVars:
+        env:
+          # The branch that is analysed by SonarQube and published.
+          - key: MICROLIFT_RELEASE_BRANCH
+            value: v2
+          # Images go to Nexus' Docker registry, as the Docker engine of this machine sees it.
+          - key: MICROLIFT_IMAGE_REGISTRY
+            value: localhost:8182
+          # JARs go to Nexus' Maven repositories (maven-releases, maven-snapshots).
+          - key: MICROLIFT_MAVEN_REPOSITORIES
+            value: http://nexus:8081/repository
+          # Tools started on the Docker engine that must reach SonarQube or Nexus by name.
+          - key: SONAR_DOCKER_NETWORK
+            value: microlift-ci
+          # The SBOM upload (oras, in push-image.sh) talks to the registry from inside Nexus'
+          # own network, where localhost:8182 is the registry; it serves plain HTTP.
+          - key: ORAS_DOCKER_ARGS
+            value: --network container:microlift-ci-nexus
+          - key: ORAS_FLAGS
+            value: --plain-http
+  nodes:
+    - permanent:
+        name: agent-1
+        labelString: linux-docker
+        numExecutors: 1
+        mode: EXCLUSIVE
+        # The same path on the agent and on the Docker engine (a volume mounted at its own
+        # path), so tools started on the engine can mount the build's folder.
+        remoteFS: /var/lib/docker/volumes/microlift-ci-workspace/_data
+        retentionStrategy: always
+        launcher:
+          ssh:
+            host: jenkins-agent
+            port: 22
+            credentialsId: agent-ssh
+            javaPath: /opt/java/openjdk/bin/java
+            launchTimeoutSeconds: 120
+            maxNumRetries: 20
+            retryWaitTime: 15
+            sshHostKeyVerificationStrategy:
+              manuallyProvidedKeyVerificationStrategy:
+                key: ${readFile:/etc/microlift-keys/host_ed25519_key.pub}
+        nodeProperties:
+          - envVars:
+              env:
+                - key: JAVA_HOME
+                  value: /opt/java/openjdk
+                # Trivy reads the POMs the build downloaded from here (ci/scripts/tools.sh).
+                - key: MAVEN_REPOSITORY
+                  value: /var/lib/docker/volumes/microlift-ci-cache/_data/m2/repository
+                - key: MAVEN_OPTS
+                  value: -Xmx768m
+                - key: npm_config_cache
+                  value: /var/lib/docker/volumes/microlift-ci-cache/_data/npm
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - basicSSHUserPrivateKey:
+              scope: SYSTEM
+              id: agent-ssh
+              username: jenkins
+              description: The key the controller signs in to the agent with
+              privateKeySource:
+                directEntry:
+                  privateKey: ${readFile:/etc/microlift-keys/agent_ed25519}
+          - usernamePassword:
+              scope: GLOBAL
+              id: image-registry
+              username: ci
+              password: ${nexus-ci-password}
+              description: Nexus user "ci", for the Docker registry
+          - usernamePassword:
+              scope: GLOBAL
+              id: maven-repository
+              username: ci
+              password: ${nexus-ci-password}
+              description: Nexus user "ci", for the Maven repositories
+          - string:
+              scope: GLOBAL
+              id: sonarqube-token
+              secret: ${sonarqube-token}
+              description: SonarQube analysis token of the user "jenkins"
+          - string:
+              scope: GLOBAL
+              id: sonarqube-webhook-secret
+              secret: ${sonarqube-webhook-secret}
+              description: Signs SonarQube's quality gate messages to Jenkins
+
+unclassified:
+  location:
+    url: http://localhost:8180/
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: false
+    installations:
+      - name: sonarqube
+        serverUrl: http://sonarqube:9000
+        credentialsId: sonarqube-token
+        webhookSecretId: sonarqube-webhook-secret
+
+jobs:
+  - script: |
+      multibranchPipelineJob('microlift') {
+        displayName('MicroLift')
+        description('Every branch of this repository that has a Jenkinsfile. Builds start from ci/local/build.sh or the Build button, not by themselves.')
+        branchSources {
+          branchSource {
+            source {
+              git {
+                id('microlift-repository')
+                // The repository folder on this machine, mounted read-only.
+                remote('file:///repo')
+                traits {
+                  gitBranchDiscovery()
+                }
+              }
+            }
+            // This machine cannot run the app and a build at once, so nothing starts a build
+            // by itself: not finding a branch, nor a new commit.
+            strategy {
+              allBranchesSame {
+                props {
+                  suppressAutomaticTriggering()
+                }
+              }
+            }
+          }
+        }
+        orphanedItemStrategy {
+          discardOldItems {
+            numToKeep(5)
+          }
+        }
+      }

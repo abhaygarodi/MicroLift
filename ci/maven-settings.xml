@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Maven settings for publishing from the pipeline (the Jenkinsfile's Publish stage): the
+     sign-in for the repositories named "microlift", read from environment variables that the
+     pipeline fills from its "maven-repository" credentials. No secret is written here. -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+    <servers>
+        <server>
+            <id>microlift</id>
+            <username>${env.MAVEN_DEPLOY_USER}</username>
+            <password>${env.MAVEN_DEPLOY_PASSWORD}</password>
+        </server>
+    </servers>
+</settings>

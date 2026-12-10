@@ -1,10 +1,27 @@
-# Jenkins plugins the Jenkinsfile needs. Phase 2 builds the controller image from this list
-# (jenkins-plugin-cli --plugin-file) and pins the versions; ci/jenkins/lint.sh uses it to
-# check the Jenkinsfile with Jenkins' own validator.
+# The Jenkins plugins MicroLift uses, by name. plugins.lock.txt holds the exact version of each
+# of these and of everything they need; the controller image (ci/jenkins/Dockerfile) and the
+# Jenkinsfile check (ci/jenkins/lint.sh) install from it. After changing this list, or to take
+# plugin updates, run ci/jenkins/lock-plugins.sh and commit both files.
+
+# The pipeline itself
 workflow-aggregator
 workflow-multibranch
-github-branch-source
-git
+pipeline-model-definition
 timestamper
 junit
+credentials-binding
+
+# Where the code comes from: a git repository (on this machine, the repository folder); GitHub
+# once the code is pushed there.
+git
+github-branch-source
+
+# SonarQube analysis and quality gate
 sonar
+
+# Agents started over SSH
+ssh-slaves
+
+# Jenkins set up from files: ci/jenkins/casc.yaml, and the job in it (Job DSL)
+configuration-as-code
+job-dsl

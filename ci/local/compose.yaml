@@ -1,0 +1,198 @@
+# Local CI: Jenkins (a controller and one build agent), SonarQube with its PostgreSQL, and Nexus,
+# all on this machine. Start and set up with ci/local/up.sh, which writes the secrets this file
+# reads into ci/local/.env (git-ignored). See docs/ci/local.md.
+#
+# Pages, on this machine only:
+#   Jenkins    http://localhost:8180
+#   SonarQube  http://localhost:9100
+#   Nexus      http://localhost:8181 (its Docker registry: localhost:8182)
+#
+# Memory: together about 4-5 GB while a build runs, on top of what the build starts. With
+# Docker Desktop's default memory, stop the app stack first (docker compose stop).
+name: microlift-ci
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  jenkins:
+    build:
+      context: ../jenkins
+    image: microlift/jenkins:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8180:8080"
+    environment:
+      # ALLOW_LOCAL_CHECKOUT: the code comes from a folder (file:///repo), which Jenkins refuses
+      # by default because on a shared server a folder could be another job's.
+      JAVA_OPTS: >-
+        -Xms256m -Xmx768m
+        -Djenkins.install.runSetupWizard=false
+        -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true
+    secrets:
+      - jenkins-admin-password
+      - nexus-ci-password
+      - sonarqube-token
+      - sonarqube-webhook-secret
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - ../jenkins/casc.yaml:/usr/share/jenkins/casc.yaml:ro
+      # The repository, read-only: Jenkins reads its branches and the agent clones it.
+      - ../..:/repo:ro
+      - keys:/etc/microlift-keys:ro
+    depends_on:
+      jenkins-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5m
+      start_interval: 5s
+    mem_limit: 1200m
+    logging: *logging
+
+  jenkins-agent:
+    build:
+      context: ../jenkins
+      dockerfile: agent.Dockerfile
+    image: microlift/jenkins-agent:local
+    restart: unless-stopped
+    environment:
+      MICROLIFT_WORKSPACE: /var/lib/docker/volumes/microlift-ci-workspace/_data
+      MICROLIFT_CACHE: /var/lib/docker/volumes/microlift-ci-cache/_data
+    volumes:
+      # The agent runs tools and builds images on this machine's Docker engine. Whoever controls
+      # the agent controls that engine: it is for this machine's own code only.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Each volume is mounted at its own path on the Docker engine, so a tool the agent starts
+      # there can mount a folder of the build by the same path.
+      - workspace:/var/lib/docker/volumes/microlift-ci-workspace/_data
+      - cache:/var/lib/docker/volumes/microlift-ci-cache/_data
+      - ../..:/repo:ro
+      - keys:/etc/microlift-keys:ro
+    healthcheck:
+      test: ["CMD", "pgrep", "-x", "sshd"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 1m
+      start_interval: 2s
+    # The build's own processes (Maven, the tests, the web build). Containers the build starts
+    # (tests' databases, tools) are counted separately.
+    mem_limit: 3g
+    logging: *logging
+
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community@sha256:94ee8e7807f7eabc591eb00000a71d6d4e13327e631a3af0cd9b8abe2d3d6be6
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9100:9000"
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonarqube-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONARQUBE_DB_PASSWORD:?run ci/local/up.sh}
+      # Its search engine (Elasticsearch) without memory-mapped files, so it does not need
+      # vm.max_map_count raised on Docker's virtual machine.
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+      SONAR_SEARCH_JAVAADDITIONALOPTS: -Dnode.store.allow_mmap=false
+      SONAR_WEB_JAVAOPTS: -Xms128m -Xmx384m
+      SONAR_CE_JAVAOPTS: -Xms128m -Xmx640m
+      SONAR_SEARCH_JAVAOPTS: -Xms384m -Xmx384m
+      SONAR_TELEMETRY_ENABLE: "false"
+    volumes:
+      - sonarqube-data:/opt/sonarqube/data
+      - sonarqube-extensions:/opt/sonarqube/extensions
+      - sonarqube-logs:/opt/sonarqube/logs
+    depends_on:
+      sonarqube-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5m
+      start_interval: 5s
+    mem_limit: 2g
+    logging: *logging
+
+  sonarqube-db:
+    image: postgres:17.12-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONARQUBE_DB_PASSWORD:?run ci/local/up.sh}
+      POSTGRES_DB: sonar
+    volumes:
+      - sonarqube-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sonar", "-d", "sonar"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 1m
+      start_interval: 2s
+    mem_limit: 256m
+    logging: *logging
+
+  nexus:
+    image: sonatype/nexus3:3.98.5@sha256:038e2a77e16e43585708ae4b0ea2ad7aa3d17f19b5325cb21cc1b04ff86e03db
+    # A fixed name: the SBOM upload joins this container's network (casc.yaml, ORAS_DOCKER_ARGS).
+    container_name: microlift-ci-nexus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8181:8081"
+      # The Docker registry (repository microlift-images), on the same port inside and out, so
+      # "localhost:8182" names it both for this machine and from inside the container.
+      - "127.0.0.1:8182:8182"
+    environment:
+      INSTALL4J_ADD_VM_PARAMS: >-
+        -Xms512m -Xmx768m -XX:MaxDirectMemorySize=512m
+        -Djava.util.prefs.userRoot=/nexus-data/javaprefs
+    volumes:
+      - nexus-data:/nexus-data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8081/service/rest/v1/status/writable"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5m
+      start_interval: 5s
+    mem_limit: 1536m
+    logging: *logging
+
+# Read from ci/local/.env by name, and given to Jenkins as files in /run/secrets.
+secrets:
+  jenkins-admin-password:
+    environment: JENKINS_ADMIN_PASSWORD
+  nexus-ci-password:
+    environment: NEXUS_CI_PASSWORD
+  sonarqube-token:
+    environment: SONARQUBE_TOKEN
+  sonarqube-webhook-secret:
+    environment: SONARQUBE_WEBHOOK_SECRET
+
+volumes:
+  jenkins-home:
+  # Named without the project prefix: their paths are written in casc.yaml.
+  workspace:
+    name: microlift-ci-workspace
+  cache:
+    name: microlift-ci-cache
+  keys:
+    name: microlift-ci-keys
+  sonarqube-data:
+  sonarqube-extensions:
+  sonarqube-logs:
+  sonarqube-db:
+  nexus-data:
+
+networks:
+  default:
+    # Named: tools the pipeline starts join it to reach SonarQube (casc.yaml, SONAR_DOCKER_NETWORK).
+    name: microlift-ci

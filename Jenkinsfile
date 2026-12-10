@@ -1,12 +1,22 @@
-// The MicroLift pipeline. It checks every branch and pull request, and publishes the images
-// from main. Each stage runs the project's own build commands or a script in ci/scripts, so
-// every check can be repeated on a developer's machine: see docs/ci/pipeline.md.
+// The MicroLift pipeline. It checks every branch and pull request, and analyses and publishes
+// the release branch. Each stage runs the project's own build commands or a script in
+// ci/scripts, so every check can be repeated on a developer's machine: see docs/ci/pipeline.md.
 //
-// Set up with Jenkins itself (Phase 2):
-//   - agents labelled "linux-docker" with Docker, git, bash, JDK 21, Node.js 24 and the AWS CLI;
+// What Jenkins provides (ci/local sets all of it up on one machine: docs/ci/local.md):
+//   - agents labelled "linux-docker" with Docker (with buildx), git, bash, JDK 21 and Node.js 24
+//     (and the AWS CLI when the registry is ECR);
 //   - the plugins in ci/jenkins/plugins.txt, and a SonarQube server named "sonarqube";
-//   - the controller setting MICROLIFT_ECR_REGISTRY (<account>.dkr.ecr.ap-south-1.amazonaws.com).
-// The agents reach ECR with their EC2 instance role: Jenkins stores no AWS key.
+//   - these settings (environment variables):
+//       MICROLIFT_RELEASE_BRANCH      the branch that is analysed and published (default main)
+//       MICROLIFT_IMAGE_REGISTRY      where images go: ECR (<account>.dkr.ecr.<region>.amazonaws.com)
+//                                     or another registry, such as Nexus (localhost:8182)
+//       MICROLIFT_MAVEN_REPOSITORIES  Nexus' repository address; the shared library goes to its
+//                                     maven-snapshots or maven-releases (unset: not published)
+//       SONAR_DOCKER_NETWORK          the Docker network to reach SonarQube from a tool's
+//                                     container, when SonarQube runs in Docker
+//   - credentials: "image-registry" (user name and password) for a registry that is not ECR,
+//     and "maven-repository" for the Maven repositories. ECR is reached with the agents' EC2
+//     instance role: Jenkins stores no AWS key.
 
 def services = ['api-gateway', 'auth-service', 'campaign-service', 'donation-service', 'media-service', 'web']
 
@@ -57,7 +67,8 @@ pipeline {
 
         stage('Web') {
             steps {
-                // Type check, ESLint, Prettier and Jest, then the production build.
+                // Type check, ESLint, Prettier and Jest (with coverage, for SonarQube), then the
+                // production build.
                 dir('web') {
                     sh 'npm ci --no-audit --no-fund'
                     sh 'npm run verify'
@@ -120,14 +131,22 @@ pipeline {
             }
         }
 
-        // Pull requests stop here. SonarQube Community Build analyses one branch, main.
+        // Pull requests and other branches stop here. SonarQube Community Build analyses one
+        // branch: the release branch. Each analysis has its own quality gate, and each blocks.
         stage('SonarQube') {
-            when { branch 'main' }
+            when { expression { isReleaseBranch() } }
             steps {
                 withSonarQubeEnv('sonarqube') {
                     dir('backend') {
-                        sh './mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=microlift-backend'
+                        // The classes and coverage reports of the Backend stage are analysed.
+                        sh './mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar'
                     }
+                }
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+                withSonarQubeEnv('sonarqube') {
+                    sh 'ci/scripts/sonar-web.sh'
                 }
                 timeout(time: 10, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
@@ -135,19 +154,45 @@ pipeline {
             }
         }
 
-        stage('Publish images') {
-            when { branch 'main' }
+        stage('Publish') {
+            when { expression { isReleaseBranch() } }
+            environment {
+                // Registry sign-in is kept in the build's own temporary folder, not the agent's.
+                DOCKER_CONFIG = "${env.WORKSPACE}@tmp/docker"
+            }
             steps {
-                sh 'aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$MICROLIFT_ECR_REGISTRY"'
                 script {
+                    if (env.MICROLIFT_IMAGE_REGISTRY.contains('.dkr.ecr.')) {
+                        sh 'aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$MICROLIFT_IMAGE_REGISTRY"'
+                    } else {
+                        withCredentials([usernamePassword(credentialsId: 'image-registry',
+                                usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_PASSWORD')]) {
+                            sh 'printf %s "$REGISTRY_PASSWORD" | docker login --username "$REGISTRY_USER" --password-stdin "$MICROLIFT_IMAGE_REGISTRY"'
+                        }
+                    }
                     for (service in services) {
-                        sh "ci/scripts/push-image.sh ${service} ${env.IMAGE_TAG} \"\$MICROLIFT_ECR_REGISTRY\""
+                        sh "ci/scripts/push-image.sh ${service} ${env.IMAGE_TAG} \"\$MICROLIFT_IMAGE_REGISTRY\""
+                    }
+                    if (env.MICROLIFT_MAVEN_REPOSITORIES) {
+                        // The parent POM and the shared library (microlift-common), which other
+                        // builds can depend on. The services themselves ship as images.
+                        withCredentials([usernamePassword(credentialsId: 'maven-repository',
+                                usernameVariable: 'MAVEN_DEPLOY_USER', passwordVariable: 'MAVEN_DEPLOY_PASSWORD')]) {
+                            dir('backend') {
+                                sh '''./mvnw -B -ntp -s ../ci/maven-settings.xml deploy \
+                                    --projects microlift-common --also-make \
+                                    -DskipTests -Dcheckstyle.skip -Djacoco.skip \
+                                    -DaltSnapshotDeploymentRepository="microlift::$MICROLIFT_MAVEN_REPOSITORIES/maven-snapshots/" \
+                                    -DaltReleaseDeploymentRepository="microlift::$MICROLIFT_MAVEN_REPOSITORIES/maven-releases/"'''
+                            }
+                        }
                     }
                 }
             }
             post {
                 always {
-                    sh 'docker logout "$MICROLIFT_ECR_REGISTRY" || true'
+                    sh 'docker logout "$MICROLIFT_IMAGE_REGISTRY" || true'
+                    sh 'rm -rf "$DOCKER_CONFIG"'
                     // The digest of each pushed image, for the deployment (Phase 8).
                     archiveArtifacts allowEmptyArchive: true, artifacts: 'build/ci/images/*.digest'
                 }
@@ -161,6 +206,11 @@ pipeline {
             sh 'docker image prune --all --force --filter "label=org.opencontainers.image.source=https://github.com/abhaygarodi/MicroLift" --filter "until=24h" || true'
         }
     }
+}
+
+// The branch that is analysed by SonarQube and published (MICROLIFT_RELEASE_BRANCH, default main).
+boolean isReleaseBranch() {
+    return env.BRANCH_NAME == (env.MICROLIFT_RELEASE_BRANCH ?: 'main')
 }
 
 // The commits the secret scan reads: a pull request's own commits; on a branch, those since the

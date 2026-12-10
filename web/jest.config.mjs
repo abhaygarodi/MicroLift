@@ -14,6 +14,8 @@ const config = {
   testPathIgnorePatterns: ["/node_modules/", "/.next/", "/e2e/"],
   coverageProvider: "v8",
   collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/lib/api/generated/**", "!src/**/*.d.ts", "!src/test/**"],
+  // coverage/lcov.info is what SonarQube reads (ci/scripts/sonar-web.sh).
+  coverageReporters: ["lcov", "text-summary"],
 };
 
 export default createJestConfig(config);

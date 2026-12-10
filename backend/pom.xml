@@ -35,6 +35,11 @@
         <aws-sdk.version>2.60.0</aws-sdk.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.4.0</checkstyle.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
+        <!-- SonarQube project; the server and token come from the pipeline (withSonarQubeEnv). -->
+        <sonar.projectKey>microlift-backend</sonar.projectKey>
+        <sonar.projectName>MicroLift backend</sonar.projectName>
     </properties>
 
     <dependencyManagement>
@@ -86,6 +91,12 @@
                         </excludes>
                     </configuration>
                 </plugin>
+                <!-- Run as: ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar (after verify). -->
+                <plugin>
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>${sonar-maven-plugin.version}</version>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -122,6 +133,29 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
+            </plugin>
+            <!-- Test coverage. The agent is added to the unit and the integration test runs (both
+                 read the argLine property), which record into one file, target/jacoco.exec; the
+                 report in target/site/jacoco (jacoco.xml) is what SonarQube reads. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

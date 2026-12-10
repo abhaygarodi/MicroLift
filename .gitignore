@@ -63,3 +63,6 @@ Thumbs.db
 # Python (smoke checks)
 __pycache__/
 *.pyc
+
+# SonarQube scanner work folder
+.scannerwork/

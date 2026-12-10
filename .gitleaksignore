@@ -14,3 +14,14 @@ a59b2f02392462425223d24fb79657e3065de268:backend/auth-service/src/main/java/com/
 
 # this file's own comment on the Javadoc finding above, which quoted the Javadoc text
 437f80d14733db7db33c93e0fdb8071a177f74b2:.gitleaksignore:generic-api-key:12
+
+# Found in the original project's history, before v2: a Stripe key, the old JWT signing secret,
+# and a token in the old README's API examples (both copies of that README). v2 uses none of them
+# (no Stripe; RS256 keys made per environment). Treat the first two as leaked: revoke the Stripe
+# key and never reuse the JWT secret. The Phase 0 history clean-up removes these commits; it
+# waits for the owner's go-ahead. Listed here so a full-history scan (a branch's first Jenkins
+# build) blocks only new findings until then.
+e9e3ac695d00820391792d394e8d1ec39ac02baf:README.md:generic-api-key:366
+61db60f17ddabf327288aef643adbb641e216e70:microlift-microservices-crowdfunding-main/backend/auth-service/src/main/resources/application.properties:generic-api-key:10
+61db60f17ddabf327288aef643adbb641e216e70:microlift-microservices-crowdfunding-main/README.md:generic-api-key:366
+61db60f17ddabf327288aef643adbb641e216e70:microlift-microservices-crowdfunding-main/backend/donation-service/src/main/resources/stripe.properties:stripe-access-token:1
