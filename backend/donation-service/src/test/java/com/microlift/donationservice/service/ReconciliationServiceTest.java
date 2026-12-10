@@ -3,13 +3,42 @@ package com.microlift.donationservice.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.microlift.donationservice.entity.Donation;
+import com.microlift.donationservice.entity.ReconciliationFinding;
+import com.microlift.donationservice.entity.ReconciliationFinding.Kind;
 import com.microlift.donationservice.payments.PaymentGateway.GatewayPayment;
 import com.microlift.donationservice.payments.PaymentGateway.PaymentState;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** When the payment provider's view of a payment contradicts a donation the ledger counts. */
+/**
+ * When the payment provider's view of a payment contradicts a donation the ledger counts, and
+ * what a run keeps of its findings.
+ */
 class ReconciliationServiceTest {
+
+    @Test
+    void aFloodOfDiscrepanciesDoesNotHideAComparisonThatCouldNotBeMade() {
+        ReconciliationService.Report report = new ReconciliationService.Report();
+        for (long id = 1; id <= ReconciliationService.MAX_STORED_FINDINGS + 100; id++) {
+            report.add(new ReconciliationFinding(Kind.PROVIDER_MISMATCH, 1L, id, 100L, null, "not at the provider"));
+        }
+
+        report.failed(null, "the provider did not answer");
+
+        assertThat(report.stored).hasSize(ReconciliationService.MAX_STORED_FINDINGS + 1);
+        assertThat(report.stored.getLast().getKind()).isEqualTo(Kind.CHECK_FAILED);
+        assertThat(report.stored.getLast().getDetail()).isEqualTo("the provider did not answer");
+    }
+
+    @Test
+    void comparisonsThatCouldNotBeMadeAreStoredUpToTheirOwnLimit() {
+        ReconciliationService.Report report = new ReconciliationService.Report();
+        for (long id = 1; id <= ReconciliationService.MAX_STORED_CHECK_FAILURES + 50; id++) {
+            report.failed(id, "the campaign service did not answer");
+        }
+
+        assertThat(report.stored).hasSize(ReconciliationService.MAX_STORED_CHECK_FAILURES);
+    }
 
     private final Donation donation = Donation.builder().id(7L).amountMinor(25_000).currency("INR")
             .status(Donation.Status.CAPTURED).gatewayOrderId("order_1").gatewayPaymentId("pay_1").build();

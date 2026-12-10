@@ -358,6 +358,9 @@ All notable changes are recorded here. The format follows
   payments, 100 to a call, and compares every captured donation against it. Only a payment
   missing from the list is asked about on its own. The setting `max-payments` is replaced by
   `provider-page-size` (default 100, Razorpay's limit).
+- A reconciliation run with more than 500 discrepancies counted a comparison that could not
+  be made but did not keep it, so nobody could see which one or why. Comparisons that could
+  not be made are now kept apart from discrepancies, up to 100 per run.
 - One page of Razorpay's payment list that did not come left every donation of the night
   uncompared. A page is now asked for twice more after a growing pause
   (`provider-retry-pause`, default 2 s). If it still does not come, the donations missing

@@ -72,8 +72,13 @@ public class ReconciliationService {
     private static final int PAGE = 200;
     /** A campaign that differs is looked at again up to this many times before the run gives up on it. */
     private static final int CONFIRM_ROUNDS = 3;
-    /** A run stores this many findings at most. It keeps counting beyond that. */
-    private static final int MAX_STORED_FINDINGS = 500;
+    /** A run stores this many discrepancies at most. It keeps counting beyond that. */
+    static final int MAX_STORED_FINDINGS = 500;
+    /**
+     * And this many comparisons that could not be made, counted apart, so that a flood of
+     * discrepancies never hides why a comparison could not be made.
+     */
+    static final int MAX_STORED_CHECK_FAILURES = 100;
     /** After this many answers in a row that did not come, the provider is taken to be down. */
     private static final int PROVIDER_GIVE_UP_AFTER = 5;
     /** A page of the provider's list that does not come is asked for this many times in all. */
@@ -539,8 +544,8 @@ public class ReconciliationService {
     }
 
     /** What one run has found so far. */
-    private static final class Report {
-        private final List<ReconciliationFinding> stored = new ArrayList<>();
+    static final class Report {
+        final List<ReconciliationFinding> stored = new ArrayList<>();
         private int campaignsChecked;
         private int paymentsChecked;
         private int discrepancies;
@@ -548,11 +553,10 @@ public class ReconciliationService {
 
         void add(ReconciliationFinding finding) {
             if (finding.getKind().isDiscrepancy()) {
-                discrepancies++;
-            } else {
-                checksFailed++;
-            }
-            if (stored.size() < MAX_STORED_FINDINGS) {
+                if (discrepancies++ < MAX_STORED_FINDINGS) {
+                    stored.add(finding);
+                }
+            } else if (checksFailed++ < MAX_STORED_CHECK_FAILURES) {
                 stored.add(finding);
             }
         }
