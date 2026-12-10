@@ -241,6 +241,23 @@ class GatewaySecurityIT {
     }
 
     @Test
+    void paymentNotificationsHaveABudgetOfTheirOwnAboveTheOneForVisitors() throws Exception {
+        // More notifications at once than a visitor may send requests (a burst of 40)
+        int notifications = 60;
+        List<Integer> statuses = new ArrayList<>();
+        for (int notification = 0; notification < notifications; notification++) {
+            statuses.add(sendFrom("203.0.113.30", "POST", "/api/v1/webhooks/razorpay").statusCode());
+        }
+
+        assertThat(statuses).containsOnly(200);
+        assertThat(BACKEND.calls).hasSize(notifications).allMatch(call -> call.equals("POST /api/v1/webhooks/razorpay [null]"));
+        // The visitor budget of the same address is a different one and still full.
+        assertThat(sendFrom("203.0.113.30", "GET", "/api/v1/campaigns/active").statusCode()).isEqualTo(200);
+        // Only Razorpay's POST is public; nothing else is served under that path.
+        assertThat(sendFrom("203.0.113.30", "GET", "/api/v1/webhooks/razorpay").statusCode()).isEqualTo(401);
+    }
+
+    @Test
     void aServiceThatDoesNotAnswerInTimeGetsTheCallerA504InsteadOfAWait() throws Exception {
         String token = TestTokens.token(31, "DONOR");
         Instant start = Instant.now();

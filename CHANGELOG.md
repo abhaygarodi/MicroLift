@@ -369,6 +369,11 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- Razorpay's payment notifications (`POST /api/v1/webhooks/**`) have their own limit in the
+  gateway, 300 at once refilled at 100 per second per sending address
+  (`RATE_LIMIT_WEBHOOK_BURST`, `RATE_LIMIT_WEBHOOK_PER_SECOND`), instead of the visitor limit
+  of 40 at once and 20 per second. Razorpay sends from a few addresses, so a busy campaign
+  could have its notifications delayed by `429` retries.
 - **Breaking:** the public API moved under `/api/v1`: `/api/campaigns/active` is now
   `/api/v1/campaigns/active`, and likewise for `auth`, `admin`, `donations`, `payouts`,
   `media` and `reconciliation`. The old addresses answer `404`. The payment provider's

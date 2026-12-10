@@ -153,7 +153,13 @@ up to its remaining lifetime; sessions still end because refresh tokens live in 
 |---|---|---|
 | Failed sign-ins per email address before a lockout | 5, then locked for 15 minutes (`429`, `Retry-After`) | `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_WINDOW` |
 | Sign-in, registration and renewal requests per client address | 10 at once, refilled at 1 per second | `RATE_LIMIT_LOGIN_BURST`, `RATE_LIMIT_LOGIN_PER_SECOND` |
-| All other requests per signed-in user, or per address for visitors | 40 at once, refilled at 20 per second | `RATE_LIMIT_BURST`, `RATE_LIMIT_PER_SECOND` |
+| Razorpay's payment notifications (`POST /api/v1/webhooks/**`) per sending address | 300 at once, refilled at 100 per second | `RATE_LIMIT_WEBHOOK_BURST`, `RATE_LIMIT_WEBHOOK_PER_SECOND` |
+| All other requests per signed-in user, or per address for visitors, for each service | 40 at once, refilled at 20 per second | `RATE_LIMIT_BURST`, `RATE_LIMIT_PER_SECOND` |
+
+Each limit is counted on its own: using up the sign-in budget does not touch the general one,
+and the general budget is kept per service (auth, campaigns, donations, media). Razorpay
+sends a notification again when it gets `429`, so a notification over its budget arrives
+late, not never.
 
 Behind a load balancer set `TRUSTED_PROXY_HOPS=1` on the gateway so the client address is
 read from `X-Forwarded-For`; with the default `0` that header is ignored, because a client
