@@ -450,7 +450,7 @@ public class ReconciliationService {
             if (!lastReason.isEmpty()) {
                 why.add("asking about a payment on its own failed: " + lastReason);
             }
-            report.failed(null, unanswered + " captured donations could not be compared with the payment provider. "
+            report.failed(null, unanswered + " captured donations could not be compared with the payment provider: "
                     + String.join("; ", why) + ".");
         }
     }
