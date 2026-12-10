@@ -36,6 +36,12 @@
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.4.0</checkstyle.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <!-- The least test coverage a module may have, as a share of its lines and branches
+             (unit and integration tests together). Set a little under what the modules have
+             (2026-12-10: lines 92-96%, branches 74-84%), so a change that drops tests fails
+             the build. A module can set its own. -->
+        <coverage.lines.minimum>0.90</coverage.lines.minimum>
+        <coverage.branches.minimum>0.70</coverage.branches.minimum>
         <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
         <!-- SonarQube project; the server and token come from the pipeline (withSonarQubeEnv). -->
         <sonar.projectKey>microlift-backend</sonar.projectKey>
@@ -136,7 +142,8 @@
             </plugin>
             <!-- Test coverage. The agent is added to the unit and the integration test runs (both
                  read the argLine property), which record into one file, target/jacoco.exec; the
-                 report in target/site/jacoco (jacoco.xml) is what SonarQube reads. -->
+                 report in target/site/jacoco (jacoco.xml) is what SonarQube reads. The check
+                 fails the build below the minimums above. -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
@@ -154,6 +161,32 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.lines.minimum}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.branches.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

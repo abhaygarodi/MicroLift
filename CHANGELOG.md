@@ -114,6 +114,10 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- A minimum test coverage per backend module, checked by JaCoCo in `./mvnw verify`: 90% of
+  lines and 70% of branches (`microlift-common`: 60% and 65%, as most of it is exercised by
+  the services' tests). Set a little under what the modules have, so a change that drops
+  tests fails the build.
 - A load test (`tests/load`, k6 2.4.0 pinned by digest, run by `ci/scripts/load-test.sh`):
   visitors browsing and donors giving at the same time after a warm-up, with the plan's
   limits (page views p95 under 300 ms, order creation p95 under 800 ms, errors under 0.1%).

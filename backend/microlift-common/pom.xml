@@ -13,6 +13,13 @@
     <name>MicroLift Common</name>
     <description>Shared building blocks for the servlet services: error format, validation, API docs and token checks.</description>
 
+    <properties>
+        <!-- Most of this module is exercised by the services' tests, which count towards the
+             services' own coverage, not this one's (2026-12-10: lines 64%, branches 68%). -->
+        <coverage.lines.minimum>0.60</coverage.lines.minimum>
+        <coverage.branches.minimum>0.65</coverage.branches.minimum>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
