@@ -13,12 +13,14 @@ image="microlift/jenkins-plugin-lock:local"
 lock="$REPO_ROOT/ci/jenkins/plugins.lock.txt"
 
 step "newest plugin versions for $jenkins_image"
-docker build --quiet --tag "$image" - >/dev/null <<DOCKERFILE
-# syntax=docker/dockerfile:1
+# No "# syntax" line: Docker's built-in Dockerfile reader is enough and needs no download.
+# LOCK_TIME changes on every run, so Docker never reuses an earlier answer to "newest".
+docker build --quiet --tag "$image" --build-arg "LOCK_TIME=$(date +%s)" - >/dev/null <<DOCKERFILE
 FROM $jenkins_image
 COPY <<'PLUGINS' /tmp/plugins.txt
 $(grep -vE '^\s*(#|$)' "$REPO_ROOT/ci/jenkins/plugins.txt")
 PLUGINS
+ARG LOCK_TIME
 RUN jenkins-plugin-cli --plugin-file /tmp/plugins.txt
 DOCKERFILE
 

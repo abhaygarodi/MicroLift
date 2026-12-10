@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts local CI (ci/local/compose.yaml) and sets up each part. Safe to run again: it only
-# changes what is missing or different.
+# changes what is missing or different, except that it always restarts Jenkins (so a build in
+# progress would end; it refuses to run during one) and recreates SonarQube's webhook to Jenkins.
 #   1. ci/local/.env: random passwords and secrets, made once and kept (git-ignored; nothing is
 #      printed);
 #   2. the Jenkins images (controller and agent), and the SSH keys between them;
@@ -76,12 +77,24 @@ for name in JENKINS_ADMIN_PASSWORD SONARQUBE_ADMIN_PASSWORD SONARQUBE_DB_PASSWOR
 done
 [[ -n "$(env_get SONARQUBE_TOKEN)" ]] || env_set SONARQUBE_TOKEN ""
 
+# --- A build in progress ----------------------------------------------------------------------
+
+# Jenkins is restarted below, which would end it.
+busy="$(call "admin:$(env_get JENKINS_ADMIN_PASSWORD)" GET "$jenkins_url/computer/api/json?tree=busyExecutors" \
+  2>/dev/null | grep -o '"busyExecutors":[0-9]*' | cut -d: -f2 || true)"
+if [[ -n "$busy" && "$busy" != 0 ]]; then
+  echo "Jenkins is running a build; this script restarts Jenkins and would end it." >&2
+  echo "Wait for it to finish (or stop it at $jenkins_url), then run this again." >&2
+  exit 1
+fi
+
 # --- Memory -----------------------------------------------------------------------------------
 
 if [[ "$with_app" == false ]]; then
   app="$(docker ps --filter label=com.docker.compose.project=microlift --format '{{.Names}}' | wc -l)"
   memory="$(docker info --format '{{.MemTotal}}')"
-  if ((app > 0 && memory < 12 * 1024 * 1024 * 1024)); then
+  # Docker reports a little less than it was given (12 GB shows as about 11.7 GiB).
+  if ((app > 0 && memory < 23 * 512 * 1024 * 1024)); then
     echo "The app stack is running and Docker has $((memory / 1024 / 1024)) MB, not enough for both." >&2
     echo "Stop the app first (docker compose stop), or give Docker more memory and use --with-app." >&2
     exit 1
@@ -92,8 +105,9 @@ fi
 
 step "Jenkins images (controller and agent)"
 compose build --quiet jenkins jenkins-agent
-# Creates the volumes (and containers) without starting anything.
-compose create >/dev/null
+# Creates the volumes (and containers) without starting anything. Existing containers are
+# left as they are; each is recreated where it is started below.
+compose create --no-recreate >/dev/null
 
 step "SSH keys between the Jenkins controller and the agent"
 docker run --rm --entrypoint bash -v microlift-ci-keys:/keys microlift/jenkins-agent:local -c '
@@ -148,13 +162,19 @@ else
 fi
 
 step "SonarQube: webhook to Jenkins"
+# SonarQube sends webhooks to private addresses only where allowed. Jenkins is on the CI
+# network, so that network's addresses are allowed, and nothing else.
+subnet="$(docker network inspect microlift-ci --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' \
+  | grep -m 1 -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$' || true)"
+[[ -n "$subnet" ]] || { echo "no IPv4 address range on the network microlift-ci" >&2; exit 1; }
+call "$sonar_admin" POST "$sonar_url/api/settings/set" "key=sonar.validateWebhooks.allowedAddresses&values=$subnet"
 for key in $(call "$sonar_admin" GET "$sonar_url/api/webhooks/list" \
   | jq -r '.webhooks[] | select(.name == "jenkins") | .key' | tr -d '\r'); do
   call "$sonar_admin" POST "$sonar_url/api/webhooks/delete" "webhook=$key"
 done
 call "$sonar_admin" POST "$sonar_url/api/webhooks/create" \
   "name=jenkins&url=http://jenkins:8080/sonarqube-webhook/&secret=$(env_get SONARQUBE_WEBHOOK_SECRET)" >/dev/null
-echo "http://jenkins:8080/sonarqube-webhook/ (signed)"
+echo "http://jenkins:8080/sonarqube-webhook/ (signed; addresses allowed: $subnet)"
 
 # --- Nexus ------------------------------------------------------------------------------------
 
@@ -190,6 +210,8 @@ else
   echo "Read the licence at https://links.sonatype.com/products/nxrm/ce-eula, then run"
   echo "ci/local/up.sh --accept-nexus-eula"
 fi
+# Kept in ci/local/.env too, so Jenkins started later with docker compose itself agrees.
+env_set MICROLIFT_PUBLISH "$MICROLIFT_PUBLISH"
 
 step "Nexus: no anonymous access; Docker sign-in enabled"
 nexus PUT "$nexus_url/service/rest/v1/security/anonymous" \

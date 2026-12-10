@@ -14,8 +14,8 @@ port=18099
 jenkinsfile="$(cd "$(dirname "${1:-$REPO_ROOT/Jenkinsfile}")" && pwd)/$(basename "${1:-Jenkinsfile}")"
 
 step "Jenkins with the pipeline's plugins"
+# No "# syntax" line: Docker's built-in Dockerfile reader is enough and needs no download.
 docker build --quiet --tag "$image" - >/dev/null <<DOCKERFILE
-# syntax=docker/dockerfile:1
 FROM $JENKINS_IMAGE
 ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=false"
 COPY --chown=jenkins:jenkins <<'PLUGINS' /usr/share/jenkins/ref/plugins.txt
