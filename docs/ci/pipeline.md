@@ -1,7 +1,9 @@
 # The pipeline
 
-The [`Jenkinsfile`](../../Jenkinsfile) checks every branch and pull request, and publishes the
-images from `main`. Each stage runs the project's own build commands or a script in
+The [`Jenkinsfile`](../../Jenkinsfile) checks every branch and pull request, and analyses and
+publishes the release branch (`MICROLIFT_RELEASE_BRANCH`: `main`, or `v2` in local CI). It
+runs in Jenkins on this machine today: see [local.md](local.md). Each stage runs the
+project's own build commands or a script in
 [`ci/scripts`](../../ci/scripts), so every check can be repeated on a developer's machine.
 The scripts need only bash and Docker (Git Bash works on Windows): every tool runs from a
 Docker image pinned by digest in [`ci/scripts/tools.sh`](../../ci/scripts/tools.sh), so Jenkins
@@ -14,17 +16,17 @@ and a laptop use exactly the same versions. Why it is built this way:
 | # | Stage | Runs | Fails the build on |
 |---|---|---|---|
 | 1 | Secrets | `ci/scripts/scan-secrets.sh <commits>` (gitleaks) | Any secret in the commits being checked |
-| 2 | Backend | `./mvnw verify` in `backend/` | A Checkstyle violation or a failing unit or integration test |
-| 3 | Web | `npm ci`, `npm run verify`, `npm run build` in `web/` | A type error, an ESLint or Prettier finding, a failing Jest test, a failed build |
+| 2 | Backend | `./mvnw verify` in `backend/` | A Checkstyle violation, a failing unit or integration test, or test coverage under a module's minimum (90% of lines and 70% of branches; 60% and 65% for `microlift-common`) |
+| 3 | Web | `npm ci`, `npm run check:install`, `npm run verify`, `npm run build` in `web/` | A package for this system that npm skipped (it does so without an error when a download fails); a type error, an ESLint or Prettier finding, a failing Jest test, a failed build |
 | 4 | API compatibility | `ci/scripts/check-api.sh <base>` (oasdiff) | A breaking change to an API specification in `docs/api` |
 | 5 | Dependencies | `ci/scripts/scan-dependencies.sh` (Trivy) | A HIGH or CRITICAL vulnerability with a fix in a declared dependency (npm lock files, Maven POMs) |
 | 6 | Chart and Dockerfiles | `ci/scripts/check-chart.sh` (Helm, kubeconform, Trivy) | A lint or Kubernetes schema error; a HIGH or CRITICAL misconfiguration |
 | 7 | Terraform | `ci/scripts/check-terraform.sh` (Terraform, Trivy) | Unformatted code; a module that does not set up from its lock file or is invalid; a HIGH or CRITICAL misconfiguration |
 | 8 | Monitoring | `ci/scripts/check-observability.sh` (promtool, amtool, Loki, Alloy, Jaeger, jq) | An invalid configuration for any monitoring component; a failing alert rule test; a dashboard that is not valid JSON, uses a data source that is not provisioned, or has a query that is not valid PromQL |
 | 9 | Images | `ci/scripts/build-image.sh` and `scan-image.sh` for each service (Trivy) | A HIGH or CRITICAL vulnerability with a fix; a HIGH or CRITICAL secret in an image |
-| | *Pull requests stop here.* | | |
-| 10 | SonarQube | Maven's SonarQube analysis, then the quality gate | A failed quality gate |
-| 11 | Publish images | `ci/scripts/push-image.sh` for each service | A push or SBOM upload that fails |
+| | *Pull requests and other branches stop here.* | | |
+| 10 | SonarQube | Maven's SonarQube analysis of the backend (with JaCoCo coverage), then its quality gate; `ci/scripts/sonar-web.sh` for the web app (with Jest coverage), then its quality gate | A failed quality gate in either project |
+| 11 | Publish | `ci/scripts/push-image.sh` for each service; the parent POM and `microlift-common` to the Maven repository (`mvnw deploy`). Skipped while Jenkins' `MICROLIFT_PUBLISH` is `false`, as in local CI until Nexus' licence is accepted | A push, SBOM upload or package upload that fails |
 
 Stage 8 runs each monitoring tool in the version [compose.yaml](../../compose.yaml) runs, read from
 that file, so the check and the stack cannot drift apart.
@@ -44,8 +46,8 @@ image digests.
   (`org.opencontainers.image.revision`). No image is ever tagged `latest`.
 - Built with `--pull`, and every image installs the operating system's security fixes when it
   is built, so a fix released after the base image is not missed.
-- Scanned before they are pushed. Published to Amazon ECR as
-  `<registry>/microlift/<service>:<commit>`, with the SBOM attached to the image in the
+- Scanned before they are pushed. Published to the registry (Amazon ECR; Nexus in local CI)
+  as `<registry>/microlift/<service>:<commit>`, with the SBOM attached to the image in the
   registry (an OCI referrer, `application/vnd.cyclonedx+json`), so the registry can tell
   which packages each image carries. `oras discover <image>` lists it.
 
@@ -63,6 +65,8 @@ ci/scripts/check-observability.sh
 ci/scripts/build-image.sh auth-service local
 ci/scripts/scan-image.sh auth-service local
 ci/jenkins/lint.sh                         # the Jenkinsfile, in a throwaway Jenkins (about 3 minutes)
+SONAR_HOST_URL=... SONAR_TOKEN=... ci/scripts/sonar-web.sh   # the web app to a SonarQube
+ci/local/build.sh                          # the whole pipeline in local Jenkins (docs/ci/local.md)
 ci/scripts/load-test.sh                    # k6 against the running stack (PAYMENT_GATEWAY=fake)
 ```
 

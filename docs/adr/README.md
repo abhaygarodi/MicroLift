@@ -20,3 +20,4 @@ Records are never rewritten; a later record supersedes an earlier one.
 | [0013](0013-terraform-state-sign-in-and-account-baseline.md) | Terraform state, signing in to AWS, and the account baseline | Accepted |
 | [0014](0014-monitoring-logs-traces-and-alerts.md) | Monitoring, logs, traces and alerts | Accepted |
 | [0015](0015-api-versioning.md) | API versioning in the path (`/api/v1`) | Accepted |
+| [0016](0016-local-ci.md) | Jenkins, SonarQube and Nexus on this machine until AWS | Accepted |

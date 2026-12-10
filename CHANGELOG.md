@@ -114,10 +114,47 @@ All notable changes are recorded here. The format follows
 - Removed committed credentials, uploaded files, logs and IDE metadata from the tree.
 
 ### Added
+- Local CI (`ci/local`, see `docs/ci/local.md` and ADR 0016): Jenkins with one build agent,
+  SonarQube Community Build with PostgreSQL, and Nexus Community Edition run in Docker on the
+  development machine and run the real pipeline.
+  - Set up only from repository files: the controller image with plugins locked to exact
+    versions (`ci/jenkins/plugins.lock.txt`, `ci/jenkins/lock-plugins.sh`), the agent image
+    (JDK 21, Node.js 24, git, the Docker CLI with buildx), and `ci/jenkins/casc.yaml`
+    (Configuration as Code: users, agent, credentials, SonarQube server, and the multibranch
+    job in Job DSL).
+  - `ci/local/up.sh` writes random passwords to a git-ignored `ci/local/.env` and sets up
+    each tool through its API: new admin passwords, a SonarQube user `jenkins` with a token,
+    a signed webhook for quality gate results, and in Nexus no anonymous access, a Docker
+    registry `microlift-images` whose tags cannot be overwritten, and a user `ci` that may
+    push only there and to the Maven repositories. Secrets never appear on a command line
+    or in the output.
+  - The controller starts the agent over SSH and checks its host key. The agent builds on
+    the machine's Docker engine, with its work folder and caches at the same path on both,
+    so tools and Testcontainers can mount them.
+  - `ci/local/build.sh [branch]` runs the pipeline and streams its log. Nothing starts a
+    build by itself, because the app stack and a build do not fit in memory together.
+  - Nexus' licence is accepted only with `up.sh --accept-nexus-eula`, after the owner has
+    read it. Until then the pipeline skips its Publish stage (`MICROLIFT_PUBLISH`), so a
+    build can pass without publishing.
+  - `up.sh` can be run again. It refuses while Jenkins is building, since it restarts
+    Jenkins, and it leaves the other containers as they are until it starts each one.
+  - SonarQube refuses webhooks to private addresses unless they are allowed, so `up.sh`
+    allows the address range of the CI network (`sonar.validateWebhooks.allowedAddresses`)
+    and nothing else. A run with Jenkins already started used to fail there.
+  - Testcontainers reaches the tests' containers at `host.docker.internal`, because Docker
+    Desktop opens their ports on the computer rather than inside its VM.
+  - `ci/local/seed-caches.sh` fills the agent's cache from this machine's downloads (Maven's
+    packages, and the npm packages named in the lock files) for a first build on a slow
+    connection.
+- SonarQube analysis of the web app (`ci/scripts/sonar-web.sh`, project `microlift-web`) with
+  Jest's coverage. The backend's analysis now has coverage too: JaCoCo records the unit and
+  integration tests (`target/site/jacoco/jacoco.xml`).
 - A minimum test coverage per backend module, checked by JaCoCo in `./mvnw verify`: 90% of
   lines and 70% of branches (`microlift-common`: 60% and 65%, as most of it is exercised by
   the services' tests). Set a little under what the modules have, so a change that drops
   tests fails the build.
+- The pipeline publishes the parent POM and `microlift-common` to a Maven repository (Nexus'
+  `maven-snapshots` or `maven-releases`), next to the images.
 - A load test (`tests/load`, k6 2.4.0 pinned by digest, run by `ci/scripts/load-test.sh`):
   visitors browsing and donors giving at the same time after a warm-up, with the plan's
   limits (page views p95 under 300 ms, order creation p95 under 800 ms, errors under 0.1%).
@@ -321,10 +358,45 @@ All notable changes are recorded here. The format follows
   payments, 100 to a call, and compares every captured donation against it. Only a payment
   missing from the list is asked about on its own. The setting `max-payments` is replaced by
   `provider-page-size` (default 100, Razorpay's limit).
+- One page of Razorpay's payment list that did not come left every donation of the night
+  uncompared. A page is now asked for twice more after a growing pause
+  (`provider-retry-pause`, default 2 s). If it still does not come, the donations missing
+  from what was read are asked about one at a time (at most 2,000 in a run), and only those
+  that could not be asked about are reported as not checked.
+- A web build could pass `npm ci` without the compiler Next.js needs on Linux: npm skips a
+  package built for one system without an error when its download fails. `npm run
+  check:install` (in the pipeline and the web image) fails when any such package for the
+  system is missing, and local CI gives npm 30 minutes per download.
+- Coverage counted earlier builds' tests too: JaCoCo adds to `target/jacoco.exec`, which a
+  kept Jenkins workspace keeps. The file is removed at the start of each build, and the
+  pipeline runs `clean verify`. `-DskipITs` no longer fails on the coverage minimum, which
+  needs the integration tests.
+- The SonarQube stage waited for the backend's quality gate twice and never for the web
+  app's: Jenkins links the first analysis report below the folder it starts in, so each
+  analysis now starts in its own folder.
+- `push-image.sh` took any failure to read the registry (a refused sign-in, a registry that
+  does not answer) for "not published yet" and pushed anyway; it now stops with the
+  registry's error. It reads the pushed digest from the registry rather than from Docker,
+  which can name another digest, and attaches the SBOM to an image published by an earlier
+  build that stopped before attaching it.
+- `ci/jenkins/lock-plugins.sh` could write the plugin versions of an earlier run: Docker
+  reused its cached answer to "newest". Neither it nor `lint.sh` nor the Jenkins images
+  download Docker's Dockerfile reader any more (`# syntax` lines), which failed on a slow
+  connection.
+- `backend/mvnw` was not executable in git (a Windows checkout does not record it), so
+  `./mvnw` failed on every Linux machine, Jenkins' agents included.
+- The secret scan of the whole history (a branch's first Jenkins build) always failed on four
+  findings in the original project's commits: a Stripe key, the old JWT secret, and a token
+  in the old README. They are listed in `.gitleaksignore` by exact fingerprint until the
+  Phase 0 history clean-up removes those commits. The Stripe key and the JWT secret are
+  still to be treated as leaked. Locked Jenkins plugin versions, which look like random keys,
+  are allowed in `.gitleaks.toml`, but only as `name:version` lines in that one file.
 - A request could wait 50 to 60 seconds in the gateway without ever reaching a service (seen
   a few times in load tests, until the caller gave up). The gateway waited forever for a
   service's answer and kept idle connections to the services forever. Now a service has 15
-  seconds to answer (longer than any call it makes itself, such as Razorpay's 13); idle
+  seconds to answer (longer than one call it makes itself, such as Razorpay's 13; confirming a
+  donation can make two, and a `504` there still leaves the donation to be recorded by
+  Razorpay's notification or the job that settles pending donations); idle
   connections close after 10 seconds and none lives longer than 5 minutes; and every
   request has a 20-second deadline covering the gateway's own steps as well. Past either
   limit the caller gets `504` and a warning names the request (`GATEWAY_RESPONSE_TIMEOUT`,
@@ -373,6 +445,17 @@ All notable changes are recorded here. The format follows
   and tokens carry their issue time in milliseconds (`iat_ms`).
 
 ### Changed
+- The Jenkinsfile no longer assumes AWS or `main`:
+  - the analysed and published branch is `MICROLIFT_RELEASE_BRANCH` (default `main`; `v2`
+    locally);
+  - the registry is `MICROLIFT_IMAGE_REGISTRY`, which replaces `MICROLIFT_ECR_REGISTRY`: ECR
+    is still signed in to with the instance role, and any other registry with the
+    `image-registry` credentials;
+  - the Publish stage keeps the registry sign-in in the build's temporary folder;
+  - the SonarQube Maven plugin is pinned (5.9.0.7382).
+- `push-image.sh` keeps an image already published for the same commit instead of failing on
+  the immutable tag.
+- `ci/jenkins/lint.sh` validates with the same Jenkins release and locked plugins as local CI.
 - Razorpay's payment notifications (`POST /api/v1/webhooks/**`) have their own limit in the
   gateway, 300 at once refilled at 100 per second per sending address
   (`RATE_LIMIT_WEBHOOK_BURST`, `RATE_LIMIT_WEBHOOK_PER_SECOND`), instead of the visitor limit

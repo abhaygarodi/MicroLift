@@ -2,7 +2,8 @@
 
 > **Status: version 2, in development, not deployed yet.** These parts work and are tested
 > on a local stack: the services, payments in Razorpay test mode, file handling, the new
-> web app, the pipeline's checks, and monitoring with alerts. Deployment to AWS comes next; see
+> web app, the pipeline in Jenkins with SonarQube and Nexus, and monitoring with alerts.
+> Deployment to AWS is postponed; see
 > [Roadmap](#-roadmap). Decisions are recorded in [docs/adr](docs/adr/) and changes in
 > [CHANGELOG.md](CHANGELOG.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 > Version 1 must not be exposed to the internet.
@@ -182,8 +183,13 @@ graph TB
   [deploy/helm/README.md](deploy/helm/README.md).
 - **Jenkins pipeline** (`Jenkinsfile`, scripts in `ci/scripts`): **gitleaks** for secrets,
   **oasdiff** for breaking API changes, **Trivy** for dependencies, Dockerfiles, the chart and
-  every image, **kubeconform** for the Kubernetes objects, and an SBOM (CycloneDX) for each
-  image. See [docs/ci/pipeline.md](docs/ci/pipeline.md).
+  every image, **kubeconform** for the Kubernetes objects, **SonarQube** quality gates for
+  the backend and the web app (with JaCoCo and Jest coverage), and an SBOM (CycloneDX) for
+  each image. See [docs/ci/pipeline.md](docs/ci/pipeline.md).
+- **Local CI** (`ci/local`): **Jenkins** (controller and an SSH agent), **SonarQube** and
+  **Nexus** (Docker registry and Maven repositories) in Docker, set up from code
+  (Configuration as Code, locked plugin versions) with one command. See
+  [docs/ci/local.md](docs/ci/local.md).
 - **Terraform** (`infra/terraform`): the state bucket and the account baseline (audit trail,
   budget emails, image repositories, account-wide security settings), checked with
   `terraform validate` and Trivy. See [infra/terraform/README.md](infra/terraform/README.md).
@@ -199,8 +205,8 @@ graph TB
   donors giving at the same time, with limits on response times and errors, and afterwards
   checks that every campaign total matches its donations and that no event was left behind.
   See [tests/load/README.md](tests/load/README.md).
-- Planned (see [Roadmap](#-roadmap)): Jenkins, SonarQube and Nexus servers, OWASP
-  Dependency-Check, EKS with Argo CD, the load test run nightly against staging.
+- Planned (see [Roadmap](#-roadmap)): the CI servers on AWS, OWASP Dependency-Check, EKS
+  with Argo CD, the load test run nightly against staging.
 
 ---
 
@@ -308,8 +314,8 @@ RustFS (file storage) in containers.
 
 | Command | What it does |
 |---|---|
-| `./mvnw verify` | Code rules (Checkstyle), unit tests and integration tests for every service |
-| `./mvnw verify -DskipITs` | The same without the integration tests (no Docker needed) |
+| `./mvnw verify` | Code rules (Checkstyle), unit tests, integration tests and the test coverage minimum for every module |
+| `./mvnw verify -DskipITs` | The same without the integration tests (no Docker needed); coverage is reported but its minimum is not checked |
 | `./mvnw -pl auth-service -am verify` | One service and what it depends on |
 | `./mvnw validate` | Code rules only |
 
@@ -350,6 +356,17 @@ Paying journeys need `PAYMENT_GATEWAY=fake`; with Razorpay the donor journey sto
 Razorpay's checkout has opened and the payout journey is skipped. Every journey fails if the
 site's Content Security Policy blocks anything. Never run it against production: it creates accounts and data. See
 [tests/e2e/README.md](tests/e2e/README.md).
+
+### The pipeline on your machine
+Jenkins, SonarQube and Nexus run in Docker next to the code and run the whole pipeline on a
+branch. They need the memory the app stack uses, so stop the app first:
+```bash
+docker compose stop
+ci/local/up.sh          # Jenkins http://localhost:8180, SonarQube :9100, Nexus :8181
+ci/local/build.sh       # the pipeline on the branch checked out (commit first)
+ci/local/down.sh        # stop CI; then docker compose start for the app
+```
+The passwords are in `ci/local/.env` (git-ignored). See [docs/ci/local.md](docs/ci/local.md).
 
 ---
 
@@ -483,6 +500,8 @@ microlift/
 ├── deploy/helm/                  # One Helm chart for every service, values per service
 ├── deploy/observability/         # Prometheus, alert rules, Alertmanager, Loki, Alloy, Jaeger, Grafana
 ├── ci/scripts/                   # The pipeline's checks, also run by hand
+├── ci/jenkins/                   # Jenkins: controller and agent images, plugins, Configuration as Code
+├── ci/local/                     # Jenkins, SonarQube and Nexus on this machine
 ├── infra/terraform/              # AWS: state bucket, account baseline, later the environments
 ├── docs/                         # ADRs, API specs, pipeline, security, payments, files, monitoring
 ├── docs/runbooks/                # What to do when each alert fires
@@ -609,12 +628,12 @@ Version 2 is built in phases; each ends with its checks passing and a written re
 |---|---|---|
 | 0 | Clean start: new branch, backdoors and committed secrets removed | Done; history clean-up and key rotation are waiting on the owner |
 | 1 | Backend foundation: Spring Boot 4.1, Flyway, validation, error format, tests | Done |
-| 2 | CI: Jenkins, SonarQube, Nexus on AWS | Next, after the account baseline |
+| 2 | CI: Jenkins, SonarQube, Nexus | Running on this machine (`ci/local`); the servers on AWS wait for the account |
 | 3 | Identity and access: tokens, sessions, email flows, rate limits, audit | Done |
 | 4 | Money path: Razorpay, ledger, outbox, payouts, reconciliation | Done in test mode; webhook needs a public address, settlement comparison to come |
 | 5 | Files and identity documents on object storage | Done |
 | 6 | New web app (Next.js) and browser tests | Done |
-| 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Done on this machine; running in Jenkins and pushing to ECR wait for the AWS account |
+| 7 | Containers and full pipeline: Helm chart, Trivy, SBOM, image registry | Done on this machine, in Jenkins; publishing to Nexus waits for its licence to be accepted, pushing to ECR for the AWS account |
 | 8 | AWS with Terraform, EKS, Argo CD | Started: the state bucket and account baseline are written and checked, waiting to be applied to the account |
 | 9 | Monitoring, logs, tracing, alerts | Done on this machine (alerts by email, fault drills passed); Slack, CloudWatch and the cluster setup come with Phase 8 |
 | 10 | Production launch: load test, restore drill, security review, live keys | Planned |
