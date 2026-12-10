@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class AdminUserService {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     static final Duration ADMIN_INVITE_LIFETIME = Duration.ofHours(24);
 
     private final UserRepository users;
@@ -77,7 +79,7 @@ public class AdminUserService {
     /** 256 random bits that are hashed and then forgotten. Short enough for BCrypt, which stops at 72 bytes. */
     private static String throwawayPassword() {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
