@@ -75,6 +75,11 @@ services:
       - cache:/var/lib/docker/volumes/microlift-ci-cache/_data
       - ../..:/repo:ro
       - keys:/etc/microlift-keys:ro
+    # The ports the tests' containers publish are reached at host.docker.internal
+    # (TESTCONTAINERS_HOST_OVERRIDE in casc.yaml). Docker Desktop defines that name; on Linux
+    # this maps it to the Docker host.
+    extra_hosts:
+      - host.docker.internal:host-gateway
     healthcheck:
       test: ["CMD", "pgrep", "-x", "sshd"]
       interval: 10s

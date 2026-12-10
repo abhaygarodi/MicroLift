@@ -80,6 +80,12 @@ jenkins:
                   value: -Xmx768m
                 - key: npm_config_cache
                   value: /var/lib/docker/volumes/microlift-ci-cache/_data/npm
+                # Testcontainers reaches the containers it starts at the ports published for
+                # them. Docker Desktop opens those ports on the computer itself, not inside its
+                # Linux VM, so the bridge gateway Testcontainers would use refuses them;
+                # host.docker.internal is the computer (compose maps it on Linux too).
+                - key: TESTCONTAINERS_HOST_OVERRIDE
+                  value: host.docker.internal
 
 credentials:
   system:
