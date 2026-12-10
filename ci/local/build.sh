@@ -40,10 +40,12 @@ post "$job/build?delay=0"
 until jenkins -o /dev/null "$job/$number/api/json" 2>/dev/null; do sleep 3; done
 
 # The log as it grows: Jenkins says how far it has sent (X-Text-Size) and whether more is coming.
+# Its hidden markup (links between log lines and steps, ESC[8m...ESC[0m) is removed.
 offset=0
 while true; do
   headers="$(mktemp)"
-  jenkins -D "$(host_path "$headers")" "$job/$number/logText/progressiveText?start=$offset"
+  jenkins -D "$(host_path "$headers")" "$job/$number/logText/progressiveText?start=$offset" \
+    | sed -u -E $'s/\x1b\\[8mha:[^\x1b]*\x1b\\[0m//g'
   offset="$(tr -d '\r' < "$headers" | sed -n 's/^[Xx]-[Tt]ext-[Ss]ize: //p')"
   more="$(tr -d '\r' < "$headers" | grep -ci '^x-more-data: true' || true)"
   rm -f "$headers"

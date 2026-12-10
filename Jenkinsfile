@@ -70,7 +70,9 @@ pipeline {
                 // Type check, ESLint, Prettier and Jest (with coverage, for SonarQube), then the
                 // production build.
                 dir('web') {
-                    sh 'npm ci --no-audit --no-fund'
+                    // Packages already in the agent's cache are not fetched again; each is still
+                    // checked against the lock file's hash.
+                    sh 'npm ci --prefer-offline --no-audit --no-fund'
                     sh 'npm run verify'
                     sh 'npm run build'
                 }
