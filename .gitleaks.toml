@@ -1,0 +1,15 @@
+# Gitleaks settings (read by ci/scripts/scan-secrets.sh): the default rules, plus text that is
+# known not to be a secret. Single findings checked by hand go in .gitleaksignore instead.
+[extend]
+useDefault = true
+
+# The locked Jenkins plugin versions (ci/jenkins/lock-plugins.sh writes the file): public
+# release numbers such as 4.5.14-269.vfa_2321039a_83 look random enough to match the generic
+# key rule. Only findings that are exactly "plugin-name:version" (the version starting with a
+# digit), in that one file, are skipped.
+[[allowlists]]
+description = "Jenkins plugin versions in ci/jenkins/plugins.lock.txt"
+condition = "AND"
+paths = ['''^ci/jenkins/plugins\.lock\.txt$''']
+regexTarget = "match"
+regexes = ['''^[a-z0-9][a-z0-9-]*:[0-9][0-9A-Za-z._-]*$''']
