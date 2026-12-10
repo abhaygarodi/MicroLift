@@ -6,6 +6,7 @@ import com.microlift.common.audit.LoggingAuditSink;
 import com.microlift.common.error.ApiExceptionHandler;
 import com.microlift.common.error.SecurityExceptionHandler;
 import com.microlift.common.files.MediaFiles;
+import com.microlift.common.warmup.RequestWarmUp;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -21,8 +22,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -52,6 +56,18 @@ public class MicroliftCommonAutoConfiguration {
     @ConditionalOnMissingBean
     public AuditLog auditLog(List<AuditSink> sinks) {
         return new AuditLog(sinks);
+    }
+
+    /** The requests a service sends itself while starting (see RequestWarmUp). */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(name = "microlift.warm-up.enabled", havingValue = "true", matchIfMissing = true)
+    public RequestWarmUp requestWarmUp(Environment environment,
+            @Value("${microlift.warm-up.timeout:30s}") Duration timeout) {
+        List<String> requests = Binder.get(environment)
+                .bind("microlift.warm-up.requests", Bindable.listOf(String.class))
+                .orElse(List.of());
+        return new RequestWarmUp(environment, requests, timeout);
     }
 
     /**

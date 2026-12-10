@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,10 @@ import org.testcontainers.containers.GenericContainer;
 class GatewaySecurityIT {
 
     private static final String WEB_APP = "https://app.microlift.example";
+    /** The stub answers requests under this path only after SLOW_ANSWER, longer than the gateway waits here. */
+    private static final String SLOW_PATH = "/api/v1/campaigns/slow";
+    private static final Duration SLOW_ANSWER = Duration.ofSeconds(5);
+    private static final Duration GATEWAY_WAITS = Duration.ofSeconds(1);
     private static final Backend BACKEND = Backend.start();
 
     /** A real Redis for the request counters and the cancelled-token list. */
@@ -57,6 +62,7 @@ class GatewaySecurityIT {
         // As behind a load balancer: the client address comes from X-Forwarded-For, which
         // lets each test below appear as a different visitor.
         registry.add("TRUSTED_PROXY_HOPS", () -> 1);
+        registry.add("GATEWAY_RESPONSE_TIMEOUT", () -> GATEWAY_WAITS.toMillis() + "ms");
     }
 
     @Value("${local.server.port}")
@@ -235,6 +241,20 @@ class GatewaySecurityIT {
     }
 
     @Test
+    void aServiceThatDoesNotAnswerInTimeGetsTheCallerA504InsteadOfAWait() throws Exception {
+        String token = TestTokens.token(31, "DONOR");
+        Instant start = Instant.now();
+
+        HttpResponse<String> answer = send("GET", SLOW_PATH, token);
+
+        Duration waited = Duration.between(start, Instant.now());
+        assertThat(answer.statusCode()).isEqualTo(504);
+        assertThat(waited).isGreaterThanOrEqualTo(GATEWAY_WAITS).isLessThan(SLOW_ANSWER);
+        // A quick answer right after is not affected.
+        assertThat(send("GET", "/api/v1/campaigns/active", null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
     void apiDocumentationOfEachServiceIsReachableThroughTheGateway() throws Exception {
         assertThat(send("GET", "/api-docs/auth", null).statusCode()).isEqualTo(200);
 
@@ -286,12 +306,17 @@ class GatewaySecurityIT {
             try {
                 HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
                 Backend backend = new Backend(server);
+                // One thread per request, so a slow answer does not hold up the others.
+                server.setExecutor(Executors.newCachedThreadPool());
                 server.createContext("/", exchange -> {
                     String path = exchange.getRequestURI().toString();
                     boolean keys = path.equals("/.well-known/jwks.json");
                     if (!keys) {
                         backend.calls.add(exchange.getRequestMethod() + " " + path
                                 + " [" + exchange.getRequestHeaders().getFirst("Authorization") + "]");
+                    }
+                    if (path.startsWith(SLOW_PATH)) {
+                        sleep(SLOW_ANSWER);
                     }
                     byte[] body = (keys ? TestTokens.publicJwkSetJson() : "{}").getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -309,6 +334,14 @@ class GatewaySecurityIT {
 
         String baseUrl() {
             return "http://localhost:" + server.getAddress().getPort();
+        }
+
+        private static void sleep(Duration duration) {
+            try {
+                Thread.sleep(duration);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 }

@@ -16,11 +16,15 @@ x-service-defaults: &service-defaults
     - ALL
   security_opt:
     - no-new-privileges:true
+  # A service is checked every 5 s while it starts and counts as healthy at its first answer.
+  # Failures during the first 5 minutes do not count, because a start on a busy machine has
+  # been seen to take that long; after that, a minute of failures makes it unhealthy.
   healthcheck:
     interval: 10s
     timeout: 5s
-    retries: 18
-    start_period: 30s
+    retries: 6
+    start_period: 5m
+    start_interval: 5s
 
 # Added to each backend service's environment: JSON log lines, which Alloy passes to Loki,
 # and traces sent to Jaeger. Metrics are read by Prometheus from port 9464.
@@ -127,11 +131,16 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
+    # Healthy once the broker accepts connections. Not "rabbitmq-diagnostics ping": that
+    # starts a whole Erlang runtime for every check, which kept two CPU cores busy for a
+    # second every 10 s on a busy machine.
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "nc", "-z", "127.0.0.1", "5672"]
       interval: 10s
-      timeout: 10s
-      retries: 18
+      timeout: 5s
+      retries: 6
+      start_period: 5m
+      start_interval: 5s
 
   mailpit:
     # Catches every email the stack sends, so nothing leaves your machine.
@@ -304,6 +313,8 @@ services:
       RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-40}
       RATE_LIMIT_LOGIN_PER_SECOND: ${RATE_LIMIT_LOGIN_PER_SECOND:-1}
       RATE_LIMIT_LOGIN_BURST: ${RATE_LIMIT_LOGIN_BURST:-10}
+      GATEWAY_RESPONSE_TIMEOUT: ${GATEWAY_RESPONSE_TIMEOUT:-15s}
+      GATEWAY_REQUEST_DEADLINE: ${GATEWAY_REQUEST_DEADLINE:-20s}
 
   # The web app (Next.js). The browser talks only to it; it calls the gateway on the
   # browser's behalf and keeps the session in httpOnly cookies. See web/README.md.

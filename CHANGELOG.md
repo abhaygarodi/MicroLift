@@ -311,6 +311,24 @@ All notable changes are recorded here. The format follows
   `username` in user responses. Every amount in the API is now in paise.
 
 ### Fixed
+- A request could wait 50 to 60 seconds in the gateway without ever reaching a service (seen
+  a few times in load tests, until the caller gave up). The gateway waited forever for a
+  service's answer and kept idle connections to the services forever. Now a service has 15
+  seconds to answer (longer than any call it makes itself, such as Razorpay's 13); idle
+  connections close after 10 seconds and none lives longer than 5 minutes; and every
+  request has a 20-second deadline covering the gateway's own steps as well. Past either
+  limit the caller gets `504` and a warning names the request (`GATEWAY_RESPONSE_TIMEOUT`,
+  `GATEWAY_REQUEST_DEADLINE`).
+- The first request to a service after it started took 10 to 15 seconds on a busy machine,
+  so the first sign-in after a restart failed in the web app, which waits 10 seconds. Each
+  service now sends itself a few requests that change nothing while it starts, before it
+  reports ready (`microlift.warm-up.requests`); the campaign service, for example, reads
+  its lists and summary.
+- RabbitMQ's health check started a whole Erlang runtime every 10 seconds, which kept two
+  CPU cores busy each time on a busy machine; it now checks that the broker accepts
+  connections. A service starting slowly is no longer reported unhealthy before it could
+  finish: failures in the first 5 minutes do not count, and it is checked every 5 seconds
+  until it answers.
 - One event the broker had no queue for held back every event behind it in the outbox: the
   whole batch was sent again every second (so consumers received duplicates, which they
   ignored) and none of it was marked as sent. This would have happened whenever the

@@ -33,7 +33,8 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError" \
 EXPOSE ${PORT} 9464
 # For Docker and Compose; Kubernetes uses the chart's probes instead. Readiness answers on the
 # service's own port (/readyz), which follows the same settings as the service (PORT, then
-# SERVER_PORT, then its own default).
-HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=6 \
+# SERVER_PORT, then its own default). Checked every 5 s while starting; failures in the first
+# 5 minutes do not count, as a start on a busy machine can take that long.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=5m --start-interval=5s --retries=6 \
     CMD wget -qO- "http://127.0.0.1:${PORT:-${SERVER_PORT:-$MICROLIFT_DEFAULT_PORT}}/readyz" | grep -q UP || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]

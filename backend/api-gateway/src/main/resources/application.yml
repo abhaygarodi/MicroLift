@@ -22,6 +22,20 @@ spring:
     gateway:
       server:
         webflux:
+          # Calls to the services. Without limits a request lost on its way to a service,
+          # or a service that never answers, holds the caller until the caller gives up
+          # (seen in load tests: 50-60 s). The answer limit is longer than anything a service
+          # may legitimately take (a Razorpay call: 3 s to connect + 10 s to answer); past
+          # it the caller gets 504. Idle connections are closed well before a service would
+          # close them (Tomcat: 60 s), and none is kept for long, so a connection to a
+          # service that was restarted or moved is not reused.
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:15s}
+            pool:
+              max-idle-time: 10s
+              max-life-time: 5m
+              eviction-interval: 5s
           # Explicit routes only. Each service is reached by its address: locally a
           # localhost port, in containers and Kubernetes the service name.
           routes:
@@ -113,6 +127,10 @@ microlift:
     trusted-proxy-hops: ${TRUSTED_PROXY_HOPS:0}
     # How long to wait for Redis when checking for a cancelled token
     denylist-timeout: 300ms
+    # The most any request may take in the gateway, its own steps and the service's answer
+    # together; past it the caller gets 504. Longer than the response timeout above, so a
+    # slow service is reported by that one.
+    request-deadline: ${GATEWAY_REQUEST_DEADLINE:20s}
 
 # API documentation: one Swagger UI at /swagger-ui.html listing every service.
 # Turn it off in production with API_DOCS_ENABLED=false.
