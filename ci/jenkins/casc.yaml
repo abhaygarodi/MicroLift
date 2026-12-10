@@ -37,6 +37,10 @@ jenkins:
           # JARs go to Nexus' Maven repositories (maven-releases, maven-snapshots).
           - key: MICROLIFT_MAVEN_REPOSITORIES
             value: http://nexus:8081/repository
+          # "false" skips the Publish stage. up.sh sets it to "true" once Nexus' licence is
+          # accepted, because Nexus refuses every upload before that.
+          - key: MICROLIFT_PUBLISH
+            value: ${MICROLIFT_PUBLISH:-false}
           # Tools started on the Docker engine that must reach SonarQube or Nexus by name.
           - key: SONAR_DOCKER_NETWORK
             value: microlift-ci

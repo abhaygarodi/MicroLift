@@ -12,6 +12,8 @@
 //                                     or another registry, such as Nexus (localhost:8182)
 //       MICROLIFT_MAVEN_REPOSITORIES  Nexus' repository address; the shared library goes to its
 //                                     maven-snapshots or maven-releases (unset: not published)
+//       MICROLIFT_PUBLISH             "false" skips the Publish stage (local CI, until Nexus'
+//                                     licence is accepted); anything else or unset publishes
 //       SONAR_DOCKER_NETWORK          the Docker network to reach SonarQube from a tool's
 //                                     container, when SonarQube runs in Docker
 //   - credentials: "image-registry" (user name and password) for a registry that is not ECR,
@@ -157,7 +159,13 @@ pipeline {
         }
 
         stage('Publish') {
-            when { expression { isReleaseBranch() } }
+            when {
+                allOf {
+                    expression { isReleaseBranch() }
+                    // Local CI turns publishing off until Nexus' licence is accepted.
+                    expression { env.MICROLIFT_PUBLISH != 'false' }
+                }
+            }
             environment {
                 // Registry sign-in is kept in the build's own temporary folder, not the agent's.
                 DOCKER_CONFIG = "${env.WORKSPACE}@tmp/docker"

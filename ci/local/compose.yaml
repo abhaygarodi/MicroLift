@@ -32,6 +32,8 @@ services:
         -Xms256m -Xmx768m
         -Djenkins.install.runSetupWizard=false
         -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true
+      # Whether the pipeline publishes to Nexus (casc.yaml); up.sh sets it from Nexus' licence.
+      MICROLIFT_PUBLISH: ${MICROLIFT_PUBLISH:-false}
     secrets:
       - jenkins-admin-password
       - nexus-ci-password

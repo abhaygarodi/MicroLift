@@ -173,17 +173,22 @@ nexus GET "$nexus_url/service/rest/v1/status/check" >/dev/null \
 echo "ok"
 
 step "Nexus: licence (Community Edition)"
+# Jenkins publishes to Nexus only once the licence is accepted (MICROLIFT_PUBLISH, casc.yaml).
+export MICROLIFT_PUBLISH=false
 eula="$(nexus GET "$nexus_url/service/rest/v1/system/eula")"
 if printf '%s' "$eula" | jq -e '.accepted' >/dev/null; then
+  MICROLIFT_PUBLISH=true
   echo "accepted"
 elif [[ "$accept_eula" == true ]]; then
   # The acceptance is Sonatype's own text with "accepted" set to true.
   nexus POST "$nexus_url/service/rest/v1/system/eula" "$(printf '%s' "$eula" | jq -c '.accepted = true')" \
     -H 'Content-Type: application/json'
+  MICROLIFT_PUBLISH=true
   echo "accepted now (--accept-nexus-eula)"
 else
-  echo "NOT accepted: Nexus refuses uploads until it is. Read the licence at"
-  echo "https://links.sonatype.com/products/nxrm/ce-eula, then run ci/local/up.sh --accept-nexus-eula"
+  echo "NOT accepted: Nexus refuses uploads until it is, so the pipeline skips its Publish stage."
+  echo "Read the licence at https://links.sonatype.com/products/nxrm/ce-eula, then run"
+  echo "ci/local/up.sh --accept-nexus-eula"
 fi
 
 step "Nexus: no anonymous access; Docker sign-in enabled"
@@ -257,7 +262,7 @@ Local CI is up. Sign in as admin; the passwords are in ci/local/.env.
   Nexus      $nexus_url   (Docker registry: localhost:8182)
 Run the pipeline: ci/local/build.sh [branch]. Stop it all: ci/local/down.sh.
 EOF
-if ! nexus GET "$nexus_url/service/rest/v1/system/eula" | jq -e '.accepted' >/dev/null; then
+if [[ "$MICROLIFT_PUBLISH" != true ]]; then
   echo
-  echo "Nexus' licence is not accepted yet, so the pipeline's Publish stage will fail: see above."
+  echo "Nexus' licence is not accepted yet, so the pipeline skips its Publish stage: see above."
 fi
