@@ -97,10 +97,11 @@ been checked and does not apply, it is recorded, with the reason, in:
 | The chart in a cluster | `deploy/helm/local-cluster/up.sh` (k3s, restricted Pod Security): live checks 156/156 and browser tests 9/9 against it; see [deploy/helm/README.md](../../deploy/helm/README.md) |
 | Stages 2 and 3 | The project's own build commands, run locally at every change |
 | The Jenkinsfile's syntax | Validated by Jenkins 2.580.3's own validator with the plugins in [`ci/jenkins/plugins.txt`](../../ci/jenkins/plugins.txt) (`ci/jenkins/lint.sh`); a copy with a misspelt option and condition is refused |
-| Jenkins itself (agents, plugins, SonarQube, the ECR sign-in) | Not run yet: Jenkins, SonarQube and ECR come with the AWS account (Phase 2) |
+| The whole pipeline in Jenkins | Run in local CI ([local.md](local.md)) on `v2`, 2026-12-10, build 6: every stage passed (314 backend tests, 120 web tests, every coverage minimum met, six images built and scanned); Publish skipped, as Nexus' licence is not accepted. Builds 3 to 5 found the problems fixed that day (npm skipping a package, a quality gate waited for twice, Terraform files the next build could not delete) |
+| SonarQube | Both projects analysed with coverage in build 6, each quality gate waited for on its own analysis, both passed. Backend coverage 88.1%, web 15.6% (pages are covered by the browser tests, which SonarQube does not see). The default gate judges new code only, so the first analyses had nothing to judge. Of 13 bugs and vulnerabilities reported, one was fixed (a `SecureRandom` made per call) and 12 are marked as false positives in SonarQube, each with its reason |
+| Publishing to Nexus (images with SBOMs, Maven packages) | Not run: Nexus refuses uploads until its licence is accepted. `push-image.sh` was checked against a local registry (a new image, the same tag again, an image without its SBOM, a registry that does not answer) |
+| The ECR sign-in | Waits for the AWS account |
 | Deploying to staging, browser and load tests there, promotion to production, Slack | Phase 8 and 9; written then, with the GitOps repository |
-| Maven artefacts to Nexus | With Nexus (Phase 2) |
-| SonarQube analysis of the web app | With SonarQube (Phase 2) |
 
 Results on 2026-12-08, all six images built from the same commit:
 

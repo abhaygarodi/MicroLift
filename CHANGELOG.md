@@ -372,8 +372,12 @@ All notable changes are recorded here. The format follows
   pipeline runs `clean verify`. `-DskipITs` no longer fails on the coverage minimum, which
   needs the integration tests.
 - The SonarQube stage waited for the backend's quality gate twice and never for the web
-  app's: Jenkins links the first analysis report below the folder it starts in, so each
-  analysis now starts in its own folder.
+  app's. Jenkins links the first analysis report below the folder it starts in, so each
+  analysis now starts in its own folder; and the web scanner kept its report inside its
+  container (`/tmp/.scannerwork`), so it now writes it to `web/.scannerwork`.
+- The Terraform stage failed on every build after the first in a kept Jenkins workspace:
+  Terraform ran as root in its container and left `.terraform` folders the next build could
+  not delete. Its data folder now stays inside the container.
 - `push-image.sh` took any failure to read the registry (a refused sign-in, a registry that
   does not answer) for "not published yet" and pushed anyway; it now stops with the
   registry's error. It reads the pushed digest from the registry rather than from Docker,
