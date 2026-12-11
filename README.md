@@ -149,6 +149,8 @@ graph TB
 
 ## 💻 Tech Stack
 
+The full list, with versions and what each tool is used for: [TECH_STACK.md](TECH_STACK.md).
+
 ### Backend
 | Technology | Purpose |
 |-----------|---------|
